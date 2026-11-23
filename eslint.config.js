@@ -26,6 +26,25 @@ export default defineConfig([
     },
   },
   {
+    // Screens never touch browser storage directly: they go through TripRepository (TP-06).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/persistence/**'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'localStorage', message: 'Use a TripRepository from src/persistence.' },
+        { name: 'sessionStorage', message: 'Use a TripRepository from src/persistence.' },
+        { name: 'indexedDB', message: 'Use a TripRepository from src/persistence.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'localStorage', message: 'Use a TripRepository.' },
+        { object: 'window', property: 'sessionStorage', message: 'Use a TripRepository.' },
+        { object: 'window', property: 'indexedDB', message: 'Use a TripRepository.' },
+      ],
+    },
+  },
+  {
     files: ['**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
