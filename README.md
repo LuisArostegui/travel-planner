@@ -15,8 +15,18 @@ npm run dev    # start the dev server at http://localhost:5173
 | --- | --- |
 | `npm run dev` | Start the Vite dev server with hot reload. |
 | `npm run typecheck` | Type-check the app and the Vite config (`tsc -b`, `strict: true`). |
+| `npm run lint` | Lint with ESLint (typescript-eslint strict type-checked rules, React hooks). |
+| `npm run format` / `npm run format:check` | Format with Prettier, or only check formatting. |
+| `npm test` / `npm run test:watch` | Run unit and component tests with Vitest and React Testing Library, once or in watch mode. |
 | `npm run build` | Type-check, then build for production into `dist/`. |
 | `npm run preview` | Serve the production build locally. |
+| `npm run check` | Run every CI step in order: typecheck, lint, formatting, tests, build. |
+
+### Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` and then typecheck, lint, formatting, tests and build on every pull request and on pushes to `main`. It only checks: it publishes and deploys nothing. End-to-end tests (TP-16) and deployment (TP-18) come later.
+
+Tests describe what the person sees and does (queries by role and visible text), not component internals.
 
 ### Tooling choices
 
