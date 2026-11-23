@@ -4,3 +4,4 @@ A modern travel planning app to organise trips, create day-by-day itineraries, a
 ## Documentation
 
 - [Product vision and MVP scope](docs/vision.md)
+- [User journeys and information architecture](docs/user-journeys.md)
