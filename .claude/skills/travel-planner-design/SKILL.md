@@ -20,7 +20,7 @@ The itinerary is a transit line. Day = **station** (past: filled navy; today: la
 | Background / surface | `bg-niebla` / `bg-papel` (past cards `bg-pasado`) |
 | Text, route line, primary button | `abismo`; secondary text `pizarra` |
 | Borders, empty segments, dashed | `grava` |
-| Today and focus only | `senal` (never text on light, never alone); `senal-clara` as emphasis background only |
+| Today, focus and "Ver en la ruta" | `senal` (never text on light, never alone); the one approved fill use is the "Ver en la ruta" button, `bg-senal` with `text-abismo` (8.21:1). `senal-clara` as emphasis background only |
 | Stays only | `estancia`, `estancia-clara`, `estancia-oscura` (text) |
 | Errors only | `alerta`, `alerta-clara` |
 | Categories | `transport`, `food`, `visit`, always with a text label |

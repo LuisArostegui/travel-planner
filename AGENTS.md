@@ -19,9 +19,9 @@ Travel Planner is a personal trip planner (Vite, React 19, strict TypeScript, Ta
 
 The Superpowers plugin drives the process; the project agents below do the work.
 
-1. `superpowers:brainstorming` to settle scope and open questions with the owner before anything new.
-2. `superpowers:writing-plans` (with `tp-planner`) to turn the ticket into file-disjoint tasks with failing tests first. Save planning tickets as described in the docs workflow (English doc in `docs/`, Spanish notes in the vault).
-3. `superpowers:using-git-worktrees` or a `feat/tp-xx-…` branch; never work on `main`.
+1. `superpowers:using-git-worktrees` or a `feat/tp-xx-…` / `docs/tp-xx-…` branch before writing anything, including the spec or plan. Never commit on `main`.
+2. `superpowers:brainstorming` to settle scope and open questions with the owner before anything new.
+3. `superpowers:writing-plans` (with `tp-planner`) to turn the ticket into file-disjoint tasks with failing tests first. Save planning tickets as described in the docs workflow (English doc in `docs/`, Spanish notes in the vault).
 4. `superpowers:subagent-driven-development` to execute the plan, dispatching each task to the matching `tp-*` agent; `superpowers:test-driven-development` inside every task.
 5. `superpowers:systematic-debugging` for any failure before proposing a fix.
 6. `superpowers:requesting-code-review` with `tp-reviewer`, then `superpowers:receiving-code-review`.
@@ -46,7 +46,7 @@ Rules:
 
 ## Skills
 
-Project skills live in `.claude/skills/` and are pinned in `skills-lock.json` (restore with `npx skills experimental_install`). Use them when the task matches:
+Project skills live in `.claude/skills/` and are pinned in `skills-lock.json` (restore with `npx skills experimental_install`; when adding a skill, copy its upstream LICENSE next to it). Use them when the task matches:
 
 | Skill | Use for |
 | --- | --- |
@@ -57,6 +57,6 @@ Project skills live in `.claude/skills/` and are pinned in `skills-lock.json` (r
 | `vercel-react-best-practices` | Writing or reviewing React components for render and bundle performance (skip the Next.js and server-only rules) |
 | `react-router` | Routes, navigation and URL params (this app uses declarative mode) |
 
-`travel-planner-design` is written for this repo and is not in the lock file. User-level skills such as `design-taste-frontend` (tasteskill) target marketing sites; use them only for details, never over `travel-planner-design`.
+`travel-planner-design` and `web-design-guidelines` are written for this repo (the latter bundles Vercel's MIT guidelines) and are not in the lock file. Third-party copies keep their license notices; see `.claude/skills/THIRD_PARTY_NOTICES.md` and add a row there for every new skill. User-level skills such as `design-taste-frontend` (tasteskill) target marketing sites; use them only for details, never over `travel-planner-design`.
 
 Add a skill only when a ticket needs it (for example Playwright with TP-16), vet it first (source, installs, contents), install it at project level with `npx skills add <owner/repo> -s <skill> -a claude-code --copy -y`, and list it here.
