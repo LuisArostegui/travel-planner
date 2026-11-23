@@ -20,12 +20,12 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 2. Create a trip with a name, destination, start date and end date (end on or after start). One day is generated for each date in the range.
 3. Open the trip and see the itinerary as a route, one block per day.
 4. Jot down ideas for the trip without a day or time yet, and keep or discard them freely.
-5. Add activities to a day, or place an idea on a day: title, optional time, category, optional cost, optional location, optional links and optional note. Within a day, activities are ordered by time; activities without a time go last, in creation order. An activity can be moved back to ideas without losing it.
+5. Add activities to a day, or place an idea on a day: title, optional time, category, optional cost, optional location, optional links and optional note. By default, activities within a day are ordered by time, and activities without a time go last, in creation order. Choosing a manual position within a day (for example, an untimed activity between two timed ones) depends on a data-model decision still open in TP-06; until then, the default order applies. An activity can be moved back to ideas without losing it.
 6. Add stays (hotels, apartments) that span several nights, with address, phone, booking code, links, cost and notes. Stays show which city you sleep in each night.
 7. From an activity or stay with a location, open it in Google Maps, Apple Maps or Waze, or copy its coordinates; open its links; call or message a contact.
 8. Keep pinned notes and contacts for the trip (insurance, host, key-box code) always at hand.
 9. Edit or delete activities and stays. Change the trip dates, with a warning when activities or stays would fall outside the new range.
-10. Search, filter by category and change the sort order to find activities and ideas; see the planned cost per day and for the whole trip.
+10. Search, filter by category and change the sort order to find activities and ideas; see the planned cost per day and for the whole trip (budget rules below).
 11. Reload the browser and find everything as it was. Export the trip to a JSON file and import it back, with validation.
 
 ## MVP scope
@@ -40,7 +40,7 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 | Links | Labelled `http(s)` links on activities and stays, opened in a new tab. No link previews. |
 | Trip info | Pinned notes and contacts for the trip, with call, message, email and copy actions. |
 | Find | Local text search, category filters and a user-selectable sort order (accessible controls, no drag and drop). |
-| Budget | Optional cost per activity and stay; totals per day and per trip in a single currency. No charts or currency conversion. |
+| Budget | Optional cost per activity and stay, in a single currency per trip. **Day total:** activities placed on that day. **Trip total:** all placed activities plus all stays. Stays count only towards the trip total and are not split across days. Ideas without a day count towards neither total; their costs are shown as a separate "in ideas" subtotal. No charts or currency conversion. |
 | Location | Optional address, coordinates or pasted Google Maps link on activities and stays; "Open in" links for Google Maps, Apple Maps and Waze; copy coordinates. No external APIs or keys. |
 | Storage | Browser storage behind a small persistence module, with clear recovery when stored data is invalid or saving fails. |
 | Backup | JSON export and import, validated before anything is overwritten. |
@@ -70,7 +70,7 @@ Ordered roughly by expected priority; each needs its own decision before work st
 
 The MVP is done when all of these hold:
 
-1. **Fast first trip:** a first-time user creates a 3-day trip with 5 activities on different days in under 3 minutes, without instructions (timed manually, and covered by an end-to-end test of the journey).
+1. **Fast first trip:** a first-time user creates a 3-day trip with five activities spread across all three days in under 3 minutes, without instructions (timed manually, and covered by an end-to-end test of the journey).
 2. **Reliable persistence:** 100% of data (trips, activities, ideas, stays and trip info) is restored after a reload (end-to-end test); corrupted stored data shows a recovery message, never a blank screen.
 3. **Exact backup:** export followed by import reproduces an identical trip (deep-equality test); an invalid file is rejected without changing existing data.
 4. **Accessible:** zero serious or critical axe issues on the dashboard, trip form and trip detail; the full journey works by keyboard with visible focus.
