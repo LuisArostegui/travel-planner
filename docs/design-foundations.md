@@ -2,7 +2,7 @@
 
 Status: reviewed and approved by the author on 2026-11-23 (ticket TP-03). Builds on the [product vision](vision.md) and the [user journeys](user-journeys.md). Tokens and components are implemented later (TP-07); this document fixes the decisions they start from.
 
-**Wireframes:** private claude.ai canvas [Travel Planner — la ruta](https://claude.ai/artifact/P4WgraiwBWJtmyUqmGkHWm). Spanish interface copy lives there; labels below are the same Spanish strings.
+**Wireframes:** private claude.ai canvas [Travel Planner — la ruta](https://claude.ai/artifact/P4WgraiwBWJtmyUqmGkHWm) (version 9, after the PR #3 review). The prototype shows a trip in progress, so its floating button reads "Añadir a hoy"; the rules for other trips are specified under Layout. Spanish interface copy lives there; labels below are the same Spanish strings.
 
 ## Concept: the route
 
@@ -37,7 +37,16 @@ Shown statically only: real form validation, desktop search, filters, sort and i
 
 ## Layout
 
-- **Mobile:** fixed header with back link, "Hoy" and trip menu; content scrolls; bottom tab bar "Ruta · Ideas · Info"; a floating primary button above it ("Añadir a hoy" on Ruta, "Nueva idea" on Ideas, hidden on Info). Primary actions sit in the lower half; secondary dialogs are bottom sheets.
+- **Mobile:** fixed header with back link and trip menu; the content scrolls above a bottom tab bar ("Ruta · Ideas · Info"). Primary actions sit in the lower half, and secondary dialogs are bottom sheets.
+- **"Hoy" button:** shown in the header only for a trip in progress. Upcoming, past and undated trips have no day that matches today, so they don't show it.
+- **Selected tab:** a 4 px navy bar above the label carries the selection (15.97:1 on white), together with `aria-current="page"`. The light-yellow background is extra emphasis only, because on its own it is 1.03:1 on Niebla and 1.10:1 on white.
+- **Floating primary button** (above the tab bar), depending on the tab and the trip:
+
+  | Tab | Trip in progress | Other trips with dates | Undated trip |
+  | --- | --- | --- | --- |
+  | Ruta | "Añadir a hoy": opens today's quick-add | "Añadir actividad": opens a day picker, then that day's quick-add | Hidden: Ruta shows "Añadir fechas" |
+  | Ideas | "Nueva idea" | "Nueva idea" | "Nueva idea" |
+  | Info | Hidden | Hidden | Hidden |
 - **Desktop:** one centred column up to 1180 px. Trip detail: header with destination and total cost, trip info, search toolbar, then the route (grid: day label, line, stops, stay band) beside the ideas column. Rows wrap to one column at phone width.
 - My trips keeps "Nuevo viaje" in the header on desktop and as a fixed bottom button on mobile.
 
@@ -92,7 +101,7 @@ The starting palette is kept. Yellow is the only accent: it marks today and focu
 | Pizarra | `#5B6577` | Secondary text |
 | Grava | `#6B7772` | Field borders, empty segments, dashed borders (new) |
 | Señal | `#E8B200` | Today station, focus halo |
-| Señal clara | `#FFF4CC` | "Hoy" button, active tab, pinned note (new) |
+| Señal clara | `#FFF4CC` | Background of the "Hoy" button, the active tab and the pinned note; never the only sign of a state (new) |
 | Estancia | `#6F52A0` | Stay borders (new role) |
 | Estancia clara | `#F1ECF8` | Stay band and rows (new) |
 | Estancia oscura | `#4A3A75` | Text on mauve (new) |
@@ -113,7 +122,9 @@ Checked with the WCAG 2.2 relative-luminance formula. Text needs 4.5:1; large te
 | Pizarra / Papel | Stop metadata | 5.88:1 | Pass |
 | Pizarra / `#E3E9E6` | Past trip metadata | 4.78:1 | Pass |
 | Papel / Abismo | Primary button, toast | 15.97:1 | Pass |
-| Abismo / Señal clara | "Hoy" button, active tab | 14.50:1 | Pass |
+| Abismo / Señal clara | Text on the "Hoy" button and the active tab | 14.50:1 | Pass |
+| Abismo bar / Papel | Selected-tab indicator | 15.97:1 | Pass (3:1) |
+| Señal clara / Niebla, Papel | Tab background: emphasis only, not the indicator | 1.03:1, 1.10:1 | Not used alone |
 | Abismo / Señal | "Ver en la ruta" button | 8.21:1 | Pass |
 | Estancia oscura / Estancia clara | Stay text | 8.40:1 | Pass |
 | Alerta / Alerta clara | Error message | 5.75:1 | Pass |
@@ -131,6 +142,7 @@ Checked with the WCAG 2.2 relative-luminance formula. Text needs 4.5:1; large te
 - Empty-day segments and dashed borders: `#B7C2BD` (1.62:1) replaced by Grava (4.13:1).
 - Past trip route line: `#9AA6A1` (2.05:1 on the past card) replaced by Grava (3.79:1).
 - Señal on Niebla is 1.72:1, so it never appears alone: the today station always has a navy border and the "Hoy" tag.
+- Selected tab: the navy bar is now specified as the indicator, because the light-yellow background alone fails 3:1 (added after the PR #3 review).
 
 ## Focus and errors
 
@@ -143,7 +155,7 @@ One orchestrated moment: the line draws itself day by day when a trip opens. Eve
 
 ## Decisions
 
-Recorded as D-42 to D-49 in the planning notes:
+Recorded as D-42 to D-50 in the planning notes:
 
 | ID | Decision |
 | --- | --- |
@@ -151,7 +163,8 @@ Recorded as D-42 to D-49 in the planning notes:
 | D-43 | Replace the low-contrast greys with Grava; yellow never stands alone. |
 | D-44 | Focus: navy outline plus yellow halo, `:focus-visible` only. |
 | D-45 | Errors: red border, icon and text; focus to the first error on submit. |
-| D-46 | Mobile trip: bottom tabs "Ruta · Ideas · Info", contextual floating add button, "Hoy" in the header. |
+| D-46 | Mobile trip: bottom tabs "Ruta · Ideas · Info" and a contextual floating add button. "Hoy" and "Añadir a hoy" only for a trip in progress; other trips with dates get "Añadir actividad" with a day picker. |
 | D-47 | Stays: band beside the stops on desktop, one row per night below 900 px; check-in and check-out as dashed mauve stops. |
 | D-48 | Station states: past filled navy, today large yellow, future white; empty days get a grey segment. |
 | D-49 | Remove the "Alojamiento" category; mauve is reserved for stays. |
+| D-50 | Selected tab: a navy bar plus `aria-current`; the light-yellow background is never the only indicator. |
