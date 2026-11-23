@@ -24,7 +24,7 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 6. Add stays (hotels, apartments) that span several nights, with address, phone, booking code, links, cost and notes. Stays show which city you sleep in each night.
 7. From an activity or stay with a location, open it in Google Maps, Apple Maps or Waze, or copy its coordinates; open its links; call or message a contact.
 8. Keep pinned notes and contacts for the trip (insurance, host, key-box code) always at hand.
-9. Edit or delete activities and stays. Change the trip dates: when shortening, activities on removed days move back to ideas after a warning; stays outside the new range must be adjusted first.
+9. Edit or delete activities and stays. Change the trip dates: whenever dates leave the range (shortening or shifting), activities on those days move back to ideas after a warning, and stays outside the new range must be adjusted first.
 10. Search, filter by category and change the sort order to find activities and ideas; see the planned cost per day and for the whole trip (budget rules below).
 11. Reload the browser and find everything as it was. Export the trip to a JSON file and import it back, with validation.
 
@@ -32,7 +32,7 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 
 | Area | Included in the MVP |
 | --- | --- |
-| Trips | Create, edit and delete trips with a destination, optional dates and a currency (euro by default). Trip list with the trip in progress first (opening on today), then upcoming, undated and past trips. Deleting a trip asks for confirmation and can be undone for 10 seconds. |
+| Trips | Create, edit and delete trips with a destination, optional dates and a currency (euro by default). Trip list with the trip in progress first, then upcoming, undated and past trips; opening the trip in progress lands on today, and a "Today" button returns there. Undated trips keep ideas and trip info. Deleting a trip asks for confirmation and can be undone for 10 seconds. |
 | Itinerary | Trip detail with a day-by-day itinerary. |
 | Activities | Quick-add with title and optional time; details (category, note, cost, location, links, booking code) added later. |
 | Ideas | Unscheduled ideas: activities without a day, kept in a separate list and placed on a day when decided (or moved back). |

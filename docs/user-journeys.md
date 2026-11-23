@@ -54,7 +54,9 @@ Search and filters include ideas, marked as such. After placing an idea, focus m
 | 5 | Trip, day 15 | Reads the changeover day | "Check-out · Hotel Alfama" and "Check-in · Apartment Belém" appear as automatic stops among the activities, in time order. Untimed check-out goes first in the day and untimed check-in last. They are not editable as activities, have no cost and open the stay. |
 | 6 | Trip | Selects a band | The stay sheet opens: address with "Open in…", call, WhatsApp, copy booking code, links and notes; edit or delete from there. |
 
-**Alternative paths:** overlapping nights show a warning but do not block saving. Deleting a stay offers "Undo" and does not affect activities. Nights without a stay (except the last) show a "Where are you sleeping tonight?" slot, and the trip shows "N nights to cover"; each slot can be dismissed with "Not needed". With search or filters active, check-in and check-out stops are hidden. On mobile, the band becomes a thin "Sleeping at Hotel Alfama" line at the top of each day.
+**Alternative paths:** overlapping nights show a warning but do not block saving. Deleting a stay offers "Undo" and does not affect activities. Nights without a stay (except the last) show a "Where are you sleeping tonight?" slot, and the trip shows "N nights to cover"; each slot can be dismissed with "Not needed". With search or filters active, check-in and check-out stops are hidden. On mobile, the band becomes a thin "Sleeping at Hotel Alfama" line at the top of each day; tapping it opens that stay's sheet.
+
+**Overlapping stays:** when two stays share a night, that night shows both. On desktop the bands stack, one above the other. On mobile the "Sleeping at" line becomes one row per stay, each with its own name and an overlap warning, and each row opens its own sheet with its own booking code. The check-in and check-out stops of both stays also appear in the day list.
 
 ## Journey 4: check a booking on the phone
 
@@ -62,8 +64,8 @@ Search and filters include ideas, marked as such. After placing an idea, focus m
 
 | Step | Screen | The person | The app |
 | --- | --- | --- | --- |
-| 1 | My trips | Opens the app (installed or in the browser) | The trip in progress comes first, with "Show today". The app opens without a connection after a first visit online. |
-| 2 | Trip | Selects "Show today" | The route scrolls to today, marked "Today". |
+| 1 | My trips | Opens the app (installed or in the browser) | My trips, with the trip in progress first and a "Show today" button. The app opens without a connection after a first visit online. |
+| 2 | Trip | Opens the trip in progress (card or "Show today") | The trip opens on today, marked "Today". A "Today" button in the header brings it back after scrolling. |
 | 3a | Trip, today | Taps "Check-in · Apartment Belém" or the "Sleeping at…" line | The stay sheet opens: address with "Open in…" (Google Maps, Apple Maps, Waze), copy coordinates, call and WhatsApp the host, copy booking code, notes (e.g. key-box code). |
 | 3b | Trip, today | Taps "Alfama free tour" | The activity expands: "Open booking (civitatis.com)", location, note and booking code to copy. |
 | 3c | Trip, Info | Opens "Trip info" | Pinned contacts (insurance, host) with call, WhatsApp, email and copy. |
@@ -78,10 +80,11 @@ Search and filters include ideas, marked as such. After placing an idea, focus m
 | Change | The app |
 | --- | --- |
 | Destination, name | Saved immediately. |
-| Extend dates | Adds empty days; activities do not move. |
-| Shorten dates | Warns "N activities will move to Ideas" before saving. Stays left outside the range must be adjusted or deleted first. |
+| Any change of start or end date | The rule depends only on which dates leave the range, whether the trip is extended, shortened or shifted (for example 12–16 → 13–17, which removes the 12th even though the length is the same). |
+| New dates only (extend) | Adds empty days; activities and stays do not move. |
+| Dates leave the range (shorten or shift) | Before saving, the app lists what is affected: "N activities on 12 March will move to Ideas". Activities keep all their data. Stays that would fall partly or fully outside the new range must be adjusted or deleted before the change can be saved. |
 | Add dates to an undated trip | Creates the days; ideas stay in Ideas. |
-| Remove dates | Warns that all activities move to Ideas; stays must be deleted first. |
+| Remove dates | Warns that all activities move to Ideas; stays must be deleted first. Trip info (notes and contacts) and ideas are kept. |
 | Change currency | Amounts are not converted, only the currency changes; warns before saving. |
 
 ### Delete a trip
@@ -111,17 +114,19 @@ My trips shows "Last backup: N days ago" and a gentle reminder when there has ne
 | --- | --- | --- | --- |
 | My trips | `/` | See in-progress, upcoming, undated and past trips; create, import, export all | Empty, with trips, read error with recovery |
 | New trip | `/trips/new` | Create a trip | Validation errors |
-| Trip | `/trips/:tripId` | Plan and check the route | Empty route, with activities, no search results, undated (Ideas only), trip not found |
+| Trip | `/trips/:tripId` | Plan and check the route | Empty route, with activities, no search results, undated (Ideas and Trip info, no route), trip not found |
 | Edit trip | `/trips/:tripId/edit` | Change destination, dates, currency; delete the trip | Shorten warning, stays out of range, delete confirmation |
 
 **Inside a trip (same screen):**
 
 - Itinerary: days with activities, automatic check-in and check-out stops, and stay bands.
 - Ideas: a column beside the route on desktop, a tab on mobile.
-- Trip info: collapsible section above the route.
+- Trip info: collapsible section above the route. It belongs to the trip, not to its dates, so it is always available, including in undated trips, and is never removed when dates change.
 - Search, category filters and sort order.
 - Trip actions: edit, export backup, add stay.
-- On mobile: "Route", "Ideas" and "Info" tabs and a fixed "Add" button.
+- On mobile: "Route", "Ideas" and "Info" tabs and a fixed "Add" button. In an undated trip the Route tab explains that dates are needed to organise days, and Ideas and Info work as usual.
+
+**Opening a trip in progress:** launching the app always shows My trips, with the trip in progress first. Opening that trip, by its card or its "Show today" button, lands on today. Inside the trip, a "Today" button in the header scrolls back to today after moving elsewhere. Opening any other trip starts at its first day.
 
 Routes are conceptual; the router is chosen in TP-07.
 
