@@ -16,14 +16,7 @@ export function TripPage() {
   const trip = useLoad(`trip:${tripId}`, () => repository.getTrip(tripId))
 
   if (trip.status === 'loading') return <LoadingMessage>{strings.trip.loading}</LoadingMessage>
-  if (trip.status === 'error') {
-    return (
-      <>
-        <BackLink />
-        <ErrorMessage title={strings.loadError.title}>{strings.loadError.body}</ErrorMessage>
-      </>
-    )
-  }
+  if (trip.status === 'error') return <TripLoadError />
   if (!trip.data) return <TripNotFound />
   return <TripSummary trip={trip.data} />
 }
@@ -35,12 +28,23 @@ function TripSummary({ trip }: { trip: Trip }) {
   return (
     <>
       <BackLink />
-      <PageTitle className="mt-4 font-display text-destination break-words">{name}</PageTitle>
+      <PageTitle className="mt-4 font-display text-destination wrap-anywhere">{name}</PageTitle>
       <p className="mt-4 text-meta text-pizarra tabular-nums">
         {trip.dates
           ? `${formatTripDates(trip.dates)} · ${strings.trip.dayCount(tripDays(trip).length)}`
           : strings.trip.undated}
       </p>
+    </>
+  )
+}
+
+function TripLoadError() {
+  useDocumentTitle(strings.trip.loadErrorTitle)
+
+  return (
+    <>
+      <BackLink />
+      <ErrorMessage title={strings.trip.loadErrorTitle}>{strings.loadError.body}</ErrorMessage>
     </>
   )
 }

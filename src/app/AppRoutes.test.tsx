@@ -129,6 +129,23 @@ describe('Trip (/trips/:tripId)', () => {
     expect(screen.getByText('Sin fechas')).toBeVisible()
   })
 
+  it('updates the title when loading a trip from the list fails', async () => {
+    const working = await repositoryWith([lisbon])
+    const failingTrip: TripRepository = {
+      ...working,
+      getTrip: () => Promise.reject(new Error('boom')),
+    }
+    const user = renderAt('/', failingTrip)
+    await screen.findByRole('list', { name: 'Tus viajes' })
+    expect(document.title).toBe('Mis viajes · Travel Planner')
+
+    await user.click(screen.getByRole('link', { name: /Lisboa/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido cargar el viaje')
+    expect(screen.getByTestId('path')).toHaveTextContent(`/trips/${lisbon.id}`)
+    expect(document.title).toBe('No se ha podido cargar el viaje · Travel Planner')
+  })
+
   it('says when the trip does not exist', async () => {
     renderAt('/trips/00000000-0000-4000-8000-999999999999', await repositoryWith([lisbon]))
 

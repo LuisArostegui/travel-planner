@@ -55,16 +55,22 @@ function EmptyState() {
   )
 }
 
+/**
+ * `grid-cols-1` sizes the mobile column to the viewport (`minmax(0, 1fr)`) instead of to the
+ * longest word, and names wrap anywhere, so a long unbroken name never widens the page.
+ */
 function TripList({ trips }: { trips: Trip[] }) {
   return (
-    <ul aria-label={strings.home.tripsLabel} className="mt-8 grid gap-3 md:grid-cols-2">
+    <ul aria-label={strings.home.tripsLabel} className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-2">
       {trips.map((trip) => (
-        <li key={trip.id}>
+        <li key={trip.id} className="min-w-0">
           <Link
             to={`/trips/${trip.id}`}
             className="block rounded-2xl bg-papel p-6 hover:text-transport"
           >
-            <span className="block font-display text-card">{tripDisplayName(trip)}</span>
+            <span className="block font-display text-card wrap-anywhere">
+              {tripDisplayName(trip)}
+            </span>
             <span className="mt-2 block text-meta text-pizarra">
               {trip.dates ? formatTripDates(trip.dates) : strings.trip.undated}
             </span>

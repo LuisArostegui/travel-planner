@@ -28,6 +28,7 @@ export const strings = {
     loading: 'Cargando el viaje…',
     notFoundTitle: 'No encontramos este viaje',
     notFoundBody: 'Puede que se haya borrado o que el enlace no sea correcto.',
+    loadErrorTitle: 'No se ha podido cargar el viaje',
     undated: 'Sin fechas',
     dayCount: (count: number) => (count === 1 ? '1 día' : `${String(count)} días`),
   },
