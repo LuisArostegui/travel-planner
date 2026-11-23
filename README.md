@@ -1,6 +1,30 @@
 # travel-planner
 A modern travel planning app to organise trips, create day-by-day itineraries, and manage activities in one place. Built with React, TypeScript, and Tailwind CSS.
 
+## Getting started
+
+Requirements: Node.js 22.23.5 (pinned in `.nvmrc`; any 22.x from 22.22.2 works) and npm, which ships with Node.
+
+```bash
+fnm use        # or: nvm use
+npm ci         # clean install from package-lock.json
+npm run dev    # start the dev server at http://localhost:5173
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the Vite dev server with hot reload. |
+| `npm run typecheck` | Type-check the app and the Vite config (`tsc -b`, `strict: true`). |
+| `npm run build` | Type-check, then build for production into `dist/`. |
+| `npm run preview` | Serve the production build locally. |
+
+### Tooling choices
+
+- **npm** as package manager: it ships with Node, so a clean machine and CI need nothing else; `package-lock.json` is committed and installs use `npm ci`.
+- **Node 22**: the minimum several dependencies require (`^22.12` for Vite and Vitest, `>=22.22` for React Router and jsdom), and an LTS line.
+- **TypeScript 6.0** rather than 7.0: typescript-eslint, used for linting, supports TypeScript up to 6.0. Upgrade once it supports 7.
+- Interface copy is Spanish and lives in `src/shared/strings.ts`; code and documentation are in English.
+
 ## Documentation
 
 - [Product vision and MVP scope](docs/vision.md)
