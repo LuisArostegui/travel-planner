@@ -2,7 +2,7 @@
 
 Status: reviewed and approved by the author on 2026-11-23 (ticket TP-03). Builds on the [product vision](vision.md) and the [user journeys](user-journeys.md). Tokens and components are implemented later (TP-07); this document fixes the decisions they start from.
 
-**Wireframes:** private claude.ai canvas [Travel Planner — la ruta](https://claude.ai/artifact/P4WgraiwBWJtmyUqmGkHWm) (version 9, after the PR #3 review). The prototype shows a trip in progress, so its floating button reads "Añadir a hoy"; the rules for other trips are specified under Layout. Spanish interface copy lives there; labels below are the same Spanish strings.
+**Wireframes:** private claude.ai canvas [Travel Planner — la ruta](https://claude.ai/artifact/P4WgraiwBWJtmyUqmGkHWm) (version 11, after the PR #3 review). The prototype shows a trip in progress, so its floating button reads "Añadir a hoy"; the rules for other trips are specified under Layout. Spanish interface copy lives there; labels below are the same Spanish strings.
 
 ## Concept: the route
 
@@ -32,6 +32,8 @@ The interactive mobile prototype covers:
 - Placing an idea on a day from a bottom sheet; the person stays on "Ideas" with "Deshacer" and "Ver en la ruta"; moving an activity back to ideas.
 - Opening the stay sheet from the "Duermes en…" row or the check-in and check-out stops; "Copiar código" confirms.
 - An undated trip opening on "Ideas", with "Ruta" explaining that dates are needed and an "Añadir fechas" sheet.
+
+In the canvas, quick-add, saving an idea and saving dates use buttons and the Enter key instead of submitting a form, because Play runs in a sandbox that blocks form submission. The app itself keeps semantic `<form>` elements.
 
 Shown statically only: real form validation, desktop search, filters, sort and idea placing, import and export, call, WhatsApp and "Open in" maps, day generation after adding dates, the time limit on "Deshacer", and save-error, offline and trip-not-found states.
 
