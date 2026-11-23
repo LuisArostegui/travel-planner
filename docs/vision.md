@@ -1,6 +1,6 @@
 # Product vision and MVP scope
 
-Status: agreed for the MVP on 2026-11-23 (ticket TP-01).
+Status: agreed for the MVP on 2026-11-23 (ticket TP-01), including ideas, stays, links and trip info.
 
 ## Problem
 
@@ -19,11 +19,14 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 1. Open the app and see an empty dashboard that invites you to create your first trip.
 2. Create a trip with a name, destination, start date and end date (end on or after start). One day is generated for each date in the range.
 3. Open the trip and see the itinerary as a route, one block per day.
-4. Add activities to a day: title, optional time, category, optional cost, optional location and optional note. Within a day, activities are ordered by time; activities without a time go last, in creation order.
-5. From an activity with a location, open it in Google Maps, Apple Maps or Waze, or copy its coordinates.
-6. Edit or delete activities. Change the trip dates, with a warning when activities would fall outside the new range.
-7. Search, filter by category and change the sort order to find activities; see the planned cost per day and for the whole trip.
-8. Reload the browser and find everything as it was. Export the trip to a JSON file and import it back, with validation.
+4. Jot down ideas for the trip without a day or time yet, and keep or discard them freely.
+5. Add activities to a day, or place an idea on a day: title, optional time, category, optional cost, optional location, optional links and optional note. Within a day, activities are ordered by time; activities without a time go last, in creation order. An activity can be moved back to ideas without losing it.
+6. Add stays (hotels, apartments) that span several nights, with address, phone, booking code, links, cost and notes. Stays show which city you sleep in each night.
+7. From an activity or stay with a location, open it in Google Maps, Apple Maps or Waze, or copy its coordinates; open its links; call or message a contact.
+8. Keep pinned notes and contacts for the trip (insurance, host, key-box code) always at hand.
+9. Edit or delete activities and stays. Change the trip dates, with a warning when activities or stays would fall outside the new range.
+10. Search, filter by category and change the sort order to find activities and ideas; see the planned cost per day and for the whole trip.
+11. Reload the browser and find everything as it was. Export the trip to a JSON file and import it back, with validation.
 
 ## MVP scope
 
@@ -31,10 +34,14 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 | --- | --- |
 | Trips | Create, edit and delete trips with destination and dates. Dashboard grouped into upcoming and past trips, ordered by date. |
 | Itinerary | Trip detail with a day-by-day itinerary. |
-| Activities | Create, edit and delete activities with time, category, note, cost and location. |
+| Activities | Create, edit and delete activities with time, category, note, cost, location and links. |
+| Ideas | Unscheduled ideas: activities without a day, kept in a separate list and placed on a day when decided (or moved back). |
+| Stays | Accommodation spanning several nights, shown as a band along the route: check-in and check-out, location, phone, booking code, links, cost and notes. Replaces an "accommodation" activity category. |
+| Links | Labelled `http(s)` links on activities and stays, opened in a new tab. No link previews. |
+| Trip info | Pinned notes and contacts for the trip, with call, message, email and copy actions. |
 | Find | Local text search, category filters and a user-selectable sort order (accessible controls, no drag and drop). |
-| Budget | Optional cost per activity; totals per day and per trip in a single currency. No charts or currency conversion. |
-| Location | Optional address, coordinates or pasted Google Maps link; "Open in" links for Google Maps, Apple Maps and Waze; copy coordinates. No external APIs or keys. |
+| Budget | Optional cost per activity and stay; totals per day and per trip in a single currency. No charts or currency conversion. |
+| Location | Optional address, coordinates or pasted Google Maps link on activities and stays; "Open in" links for Google Maps, Apple Maps and Waze; copy coordinates. No external APIs or keys. |
 | Storage | Browser storage behind a small persistence module, with clear recovery when stored data is invalid or saving fails. |
 | Backup | JSON export and import, validated before anything is overwritten. |
 | Quality | Empty and error states, semantic forms, full keyboard use, visible focus, responsive layout from 360 px, reduced-motion support. |
@@ -43,8 +50,9 @@ Travel Planner turns a trip into a **route**: each day is a stop on a line, and 
 
 Ordered roughly by expected priority; each needs its own decision before work starts.
 
-- Installable app with offline access (PWA).
-- Photos on activities and a trip cover image (needs IndexedDB and a ZIP backup format), later linked to a separate photo-memories project.
+- Installable app with offline access (PWA), with a "Today" view for use during the trip.
+- Attachments: photos and PDFs (such as a hotel booking) on activities, stays and trips, plus a trip cover image. Needs IndexedDB and a ZIP backup format; later linked to a separate photo-memories project.
+- Adding ideas from the phone's share menu.
 - A map per day showing the activities with a location as numbered points joined in itinerary order. This may require an explicit manual order within a day, so activities without a time can sit between timed ones.
 - Calendar export (.ics), print-friendly itinerary, packing list, dark mode.
 - Destination time zones, place search and geocoding, trip statistics, travel journal.
@@ -53,7 +61,8 @@ Ordered roughly by expected priority; each needs its own decision before work st
 
 - Backend, user accounts, authentication or a server database.
 - Sync between devices, sharing trips, real-time collaboration.
-- External APIs: maps tiles, geocoding, weather, currency rates, recommendations.
+- External APIs: maps tiles, geocoding, weather, currency rates, link previews, recommendations.
+- File attachments (photos, PDFs).
 - Complex drag and drop.
 - Guaranteed durability: data lives in one browser; JSON export is the backup.
 
@@ -62,7 +71,7 @@ Ordered roughly by expected priority; each needs its own decision before work st
 The MVP is done when all of these hold:
 
 1. **Fast first trip:** a first-time user creates a 3-day trip with 5 activities on different days in under 3 minutes, without instructions (timed manually, and covered by an end-to-end test of the journey).
-2. **Reliable persistence:** 100% of data is restored after a reload (end-to-end test); corrupted stored data shows a recovery message, never a blank screen.
+2. **Reliable persistence:** 100% of data (trips, activities, ideas, stays and trip info) is restored after a reload (end-to-end test); corrupted stored data shows a recovery message, never a blank screen.
 3. **Exact backup:** export followed by import reproduces an identical trip (deep-equality test); an invalid file is rejected without changing existing data.
 4. **Accessible:** zero serious or critical axe issues on the dashboard, trip form and trip detail; the full journey works by keyboard with visible focus.
 5. **Polished and fast:** no horizontal scrolling from 360 px to 1440 px; mobile Lighthouse scores of at least 90 for performance and 95 for accessibility; animations disabled under `prefers-reduced-motion`.
@@ -74,4 +83,4 @@ The itinerary is drawn as a transit-style route line: days are stations, activit
 
 ## Technical direction
 
-React, TypeScript (strict), Vite and Tailwind CSS, organised by feature, with domain logic kept out of components. Storage sits behind a small interface so a future HTTP backend can replace browser storage without rewriting screens. Versions and tooling are fixed when the project is initialised (TP-04).
+React, TypeScript (strict), Vite and Tailwind CSS, organised by feature, with domain logic kept out of components. Storage sits behind a small asynchronous interface, with client-generated IDs and a versioned schema, so IndexedDB and later an HTTP backend can replace browser storage without rewriting screens. A backend arrives only when the product needs multiple devices, sharing, server-side files or services with private keys. Versions and tooling are fixed when the project is initialised (TP-04).
