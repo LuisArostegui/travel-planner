@@ -80,7 +80,7 @@ The MVP is done when all of these hold:
 
 ## Design direction
 
-The itinerary is drawn as a transit-style route line: days are stations, activities are stops with their time. Destination names are set large in an expressive grotesque; the interface uses a highly legible sans-serif. Motion is reserved for one orchestrated moment (the route drawing itself when a trip opens) and for feedback on user actions. The interface is in Spanish, with strings kept in one place for later translation. Details are settled in the design foundations ticket (TP-03).
+The itinerary is drawn as a transit-style route line: days are stations, activities are stops with their time. Destination names are set large in an expressive grotesque; the interface uses a highly legible sans-serif. Motion is reserved for one orchestrated moment (the route drawing itself when a trip opens) and for feedback on user actions. The interface is in Spanish, with strings kept in one place for later translation. Details are settled in the [design foundations](design-foundations.md) (TP-03).
 
 ## Technical direction
 
