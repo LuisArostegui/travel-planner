@@ -1,25 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { createTrip } from '../domain'
 import { testDeps } from '../test/fixtures'
+import { memoryStore } from '../test/memoryStore'
 import {
   createKeyValueTripRepository,
   DEFAULT_STORAGE_KEY,
   type KeyValueStore,
 } from './keyValueTripRepository'
 import { describeTripRepositoryContract } from './tripRepositoryContract'
-
-function memoryStore(initial: Record<string, string> = {}): KeyValueStore & {
-  entries: Map<string, string>
-} {
-  const entries = new Map(Object.entries(initial))
-  return {
-    entries,
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => {
-      entries.set(key, value)
-    },
-  }
-}
 
 describeTripRepositoryContract('Key-value adapter', () => {
   const store = memoryStore()

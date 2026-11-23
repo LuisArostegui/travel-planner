@@ -89,4 +89,4 @@ Reading runs: JSON parse → version check (newer versions are refused) → migr
 
 ## Adapter in this ticket
 
-`createKeyValueTripRepository(store, key)` keeps the document under one key of any `getItem`/`setItem` store; `window.localStorage` fits. It exists to test the contract and is deliberately minimal. TP-11 owns the real persistence: wiring it into the app, recovery screens, save-failure messages and checking storage limits.
+`createKeyValueTripRepository(store, key)` keeps the document under one key of any `getItem`/`setItem` store; `window.localStorage` fits. It exists to test the contract and is deliberately minimal. Since TP-07 the app reads through it (`createBrowserTripRepository`) so routes can show loading, empty, not-found and error states. TP-11 owns the real persistence: recovery screens, save-failure messages and storage limits.
