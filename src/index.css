@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+
+/*
+ * Design tokens from docs/design-foundations.md (TP-03). Tailwind's default palette,
+ * fonts and type scale are removed, so only approved tokens can be used.
+ */
+@theme {
+  --color-*: initial;
+  --color-niebla: #eef2f0; /* background */
+  --color-papel: #ffffff; /* surfaces */
+  --color-abismo: #14213d; /* text, route line, primary buttons */
+  --color-pizarra: #5b6577; /* secondary text */
+  --color-grava: #6b7772; /* field borders, empty segments, dashed borders */
+  --color-senal: #e8b200; /* today station, focus halo; never text on light */
+  --color-senal-clara: #fff4cc; /* "Hoy" button, active tab, pinned note */
+  --color-estancia: #6f52a0; /* stay borders */
+  --color-estancia-clara: #f1ecf8; /* stay band and rows */
+  --color-estancia-oscura: #4a3a75; /* text on mauve */
+  --color-alerta: #b42318; /* errors */
+  --color-alerta-clara: #fdecea; /* error message background */
+  --color-pasado: #e3e9e6; /* past trip cards */
+  --color-transport: #2f6690; /* category, always with a label; link hover */
+  --color-food: #b35f12;
+  --color-visit: #2e7d5b;
+
+  --font-*: initial;
+  --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+
+  /* Type scale: mobile to desktop sizes from the design foundations, fluid in between. */
+  --text-*: initial;
+  --text-destination: clamp(2.75rem, 1.2rem + 8vw, 9.5rem);
+  --text-destination--line-height: 0.92;
+  --text-destination--letter-spacing: -0.045em;
+  --text-destination--font-weight: 800;
+  --text-card: clamp(1.625rem, 1.2rem + 1.6vw, 2.75rem);
+  --text-card--line-height: 1;
+  --text-card--font-weight: 800;
+  --text-section: clamp(1.625rem, 1.45rem + 0.5vw, 2rem);
+  --text-section--line-height: 1.1;
+  --text-section--font-weight: 700;
+  --text-day: clamp(1.375rem, 1.3rem + 0.2vw, 1.5rem);
+  --text-day--line-height: 1.15;
+  --text-day--font-weight: 700;
+  --text-stop: clamp(1rem, 0.97rem + 0.1vw, 1.0625rem);
+  --text-stop--line-height: 1.3;
+  --text-stop--font-weight: 700;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-meta: 0.9375rem;
+  --text-meta--line-height: 1.4;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.2;
+  --text-label--letter-spacing: 0.04em;
+  --text-label--font-weight: 700;
+
+  /* 4 px spacing scale: p-1 = 4px, p-4 = 16px, p-12 = 48px. */
+  --spacing: 0.25rem;
+  --container-page: 73.75rem; /* 1180px centred column */
+}
+
+@layer base {
+  html {
+    background-color: var(--color-niebla);
+    color: var(--color-abismo);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  /* Focus (D-44): 3 px navy outline, 2 px offset, 6 px yellow halo; keyboard focus only. */
+  :focus-visible {
+    outline: 3px solid var(--color-abismo);
+    outline-offset: 2px;
+    box-shadow:
+      0 0 0 2px var(--color-papel),
+      0 0 0 11px var(--color-senal);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Bricolage Grotesque at width 88 for destinations, section titles and days. */
+  .font-display {
+    font-stretch: 88%;
+  }
+}

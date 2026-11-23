@@ -1,0 +1,146 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useLocation } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { createTrip, type Trip } from '../domain'
+import { createKeyValueTripRepository, type TripRepository } from '../persistence'
+import { testDeps } from '../test/fixtures'
+import { memoryStore } from '../test/memoryStore'
+import { AppRoutes } from './AppRoutes'
+import { RepositoryContext } from './repositoryContext'
+
+function CurrentPath() {
+  return <p data-testid="path">{useLocation().pathname}</p>
+}
+
+async function repositoryWith(trips: Trip[]): Promise<TripRepository> {
+  const repository = createKeyValueTripRepository(memoryStore())
+  for (const trip of trips) await repository.saveTrip(trip)
+  return repository
+}
+
+function renderAt(path: string, repository: TripRepository) {
+  render(
+    <RepositoryContext value={repository}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+        <CurrentPath />
+      </MemoryRouter>
+    </RepositoryContext>,
+  )
+  return userEvent.setup()
+}
+
+const deps = testDeps()
+const lisbon = createTrip(
+  { destination: 'Lisboa', dates: { start: '2026-03-12', end: '2026-03-16' } },
+  deps,
+)
+const porto = createTrip({ destination: 'Oporto' }, deps)
+
+describe('My trips (/)', () => {
+  it('shows a loading message, then the empty state', async () => {
+    renderAt('/', await repositoryWith([]))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando tus viajes…')
+    expect(await screen.findByRole('heading', { name: 'Aún no tienes viajes' })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toBeVisible()
+    expect(document.title).toBe('Mis viajes · Travel Planner')
+  })
+
+  it('lists saved trips with their dates', async () => {
+    renderAt('/', await repositoryWith([lisbon, porto]))
+
+    const list = await screen.findByRole('list', { name: 'Tus viajes' })
+    expect(within(list).getByRole('link', { name: /Lisboa/ })).toHaveTextContent(
+      '12–16 de marzo de 2026',
+    )
+    expect(within(list).getByRole('link', { name: /Oporto/ })).toHaveTextContent('Sin fechas')
+  })
+
+  it('explains a read failure instead of showing a blank screen', async () => {
+    const failing: TripRepository = {
+      listTrips: () => Promise.reject(new Error('boom')),
+      getTrip: () => Promise.reject(new Error('boom')),
+      saveTrip: () => Promise.resolve(),
+      deleteTrip: () => Promise.resolve(),
+    }
+    renderAt('/', failing)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se han podido cargar tus viajes')
+  })
+})
+
+describe('navigation', () => {
+  it('opens a trip from the list and moves focus to its destination', async () => {
+    const user = renderAt('/', await repositoryWith([lisbon]))
+
+    await user.click(await screen.findByRole('link', { name: /Lisboa/ }))
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    expect(screen.getByTestId('path')).toHaveTextContent(`/trips/${lisbon.id}`)
+    expect(heading).toHaveFocus()
+    expect(screen.getByText('12–16 de marzo de 2026 · 5 días')).toBeVisible()
+    expect(document.title).toBe('Lisboa · Travel Planner')
+  })
+
+  it('reaches New trip from the header and marks it as the current page', async () => {
+    const user = renderAt('/', await repositoryWith([]))
+    const nav = screen.getByRole('navigation', { name: 'Principal' })
+
+    await user.click(within(nav).getByRole('link', { name: 'Nuevo viaje' }))
+
+    expect(screen.getByTestId('path')).toHaveTextContent('/trips/new')
+    expect(screen.getByRole('heading', { level: 1, name: 'Nuevo viaje' })).toHaveFocus()
+    expect(within(nav).getByRole('link', { name: 'Nuevo viaje' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('returns to My trips with the logo link', async () => {
+    const user = renderAt('/trips/new', await repositoryWith([]))
+
+    await user.click(screen.getByRole('link', { name: 'Travel Planner, ir a Mis viajes' }))
+
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+  })
+
+  it('offers a skip link as the first keyboard stop', async () => {
+    const user = renderAt('/', await repositoryWith([]))
+
+    await user.tab()
+
+    expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveAttribute(
+      'href',
+      '#main',
+    )
+  })
+})
+
+describe('Trip (/trips/:tripId)', () => {
+  it('shows a loading message, then the trip', async () => {
+    renderAt(`/trips/${porto.id}`, await repositoryWith([porto]))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando el viaje…')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Oporto' })).toBeVisible()
+    expect(screen.getByText('Sin fechas')).toBeVisible()
+  })
+
+  it('says when the trip does not exist', async () => {
+    renderAt('/trips/00000000-0000-4000-8000-999999999999', await repositoryWith([lisbon]))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'No encontramos este viaje' }),
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Volver a Mis viajes' })).toHaveAttribute('href', '/')
+  })
+})
+
+it('shows a not-found page for unknown addresses', async () => {
+  renderAt('/nowhere', await repositoryWith([]))
+
+  expect(screen.getByRole('heading', { level: 1, name: 'Página no encontrada' })).toBeVisible()
+})

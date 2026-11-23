@@ -34,6 +34,7 @@ Tests describe what the person sees and does (queries by role and visible text),
 - **Node 22**: the minimum several dependencies require (`^22.12` for Vite and Vitest, `>=22.22` for React Router and jsdom), and an LTS line.
 - **TypeScript 6.0** rather than 7.0: typescript-eslint, used for linting, supports TypeScript up to 6.0. Upgrade once it supports 7.
 - **Zod** validates domain data and stored data; domain types are inferred from its schemas.
+- **React Router 8** (declarative mode) and **Tailwind CSS 4** with the approved design tokens; fonts are self-hosted with Fontsource.
 - Interface copy is Spanish and lives in `src/shared/strings.ts`; code and documentation are in English.
 
 ## Documentation
@@ -42,3 +43,4 @@ Tests describe what the person sees and does (queries by role and visible text),
 - [User journeys and information architecture](docs/user-journeys.md)
 - [Responsive wireframes and design foundations](docs/design-foundations.md)
 - [Domain model and persistence contract](docs/domain-model.md)
+- [Frontend architecture: folders, routes, layout and tokens](docs/architecture.md)
