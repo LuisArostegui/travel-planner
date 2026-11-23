@@ -33,6 +33,7 @@ Tests describe what the person sees and does (queries by role and visible text),
 - **npm** as package manager: it ships with Node, so a clean machine and CI need nothing else; `package-lock.json` is committed and installs use `npm ci`.
 - **Node 22**: the minimum several dependencies require (`^22.12` for Vite and Vitest, `>=22.22` for React Router and jsdom), and an LTS line.
 - **TypeScript 6.0** rather than 7.0: typescript-eslint, used for linting, supports TypeScript up to 6.0. Upgrade once it supports 7.
+- **Zod** validates domain data and stored data; domain types are inferred from its schemas.
 - Interface copy is Spanish and lives in `src/shared/strings.ts`; code and documentation are in English.
 
 ## Documentation
@@ -40,3 +41,4 @@ Tests describe what the person sees and does (queries by role and visible text),
 - [Product vision and MVP scope](docs/vision.md)
 - [User journeys and information architecture](docs/user-journeys.md)
 - [Responsive wireframes and design foundations](docs/design-foundations.md)
+- [Domain model and persistence contract](docs/domain-model.md)

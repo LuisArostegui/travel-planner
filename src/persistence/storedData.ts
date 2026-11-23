@@ -1,0 +1,82 @@
+import { z } from 'zod'
+import { tripSchema, type Trip } from '../domain'
+
+/**
+ * Versioned envelope for persisted trips. The same shape will serve JSON backups (TP-15).
+ * Bump `CURRENT_SCHEMA_VERSION` and add a migration whenever the stored shape changes.
+ */
+export const CURRENT_SCHEMA_VERSION = 1
+
+export interface StoredData {
+  schemaVersion: typeof CURRENT_SCHEMA_VERSION
+  trips: Trip[]
+}
+
+const storedDataSchema = z
+  .object({
+    schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
+    trips: z.array(tripSchema),
+  })
+  .refine((data) => new Set(data.trips.map((t) => t.id)).size === data.trips.length, {
+    error: 'Duplicate trip ids',
+    path: ['trips'],
+  })
+
+/**
+ * Migrations from version N to N + 1, keyed by N. Empty while only version 1 exists.
+ * Each one receives unvalidated data and returns the next version's shape.
+ */
+const migrations: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {}
+
+export type ParseResult =
+  | { ok: true; data: StoredData }
+  | { ok: false; reason: 'invalid-json' | 'invalid-data' | 'unsupported-version'; detail: string }
+
+export function emptyStoredData(): StoredData {
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, trips: [] }
+}
+
+/** Parses raw stored text. `null` (nothing saved yet) is a valid, empty collection. */
+export function parseStoredData(raw: string | null): ParseResult {
+  if (raw === null) return { ok: true, data: emptyStoredData() }
+
+  let json: unknown
+  try {
+    json = JSON.parse(raw)
+  } catch (error) {
+    return { ok: false, reason: 'invalid-json', detail: String(error) }
+  }
+
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) {
+    return { ok: false, reason: 'invalid-data', detail: 'Expected an object' }
+  }
+  let data = json as Record<string, unknown>
+  const version = data.schemaVersion
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    return { ok: false, reason: 'invalid-data', detail: 'Missing or invalid schemaVersion' }
+  }
+  if (version > CURRENT_SCHEMA_VERSION) {
+    return {
+      ok: false,
+      reason: 'unsupported-version',
+      detail: `Schema version ${String(version)} is newer than ${String(CURRENT_SCHEMA_VERSION)}`,
+    }
+  }
+  for (let v = version; v < CURRENT_SCHEMA_VERSION; v++) {
+    const migrate = migrations[v]
+    if (!migrate) {
+      return { ok: false, reason: 'invalid-data', detail: `No migration from version ${String(v)}` }
+    }
+    data = migrate(data)
+  }
+
+  const result = storedDataSchema.safeParse(data)
+  if (!result.success) {
+    return { ok: false, reason: 'invalid-data', detail: z.prettifyError(result.error) }
+  }
+  return { ok: true, data: result.data }
+}
+
+export function serializeStoredData(data: StoredData): string {
+  return JSON.stringify(data)
+}
