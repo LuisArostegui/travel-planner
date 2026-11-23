@@ -46,7 +46,7 @@ Rules that change data, such as moving activities to ideas when dates leave the 
 
 ## Order within a day
 
-**Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). Ideas are listed newest first.
+**Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.
 
 **Manual order (open):** whether a person can place an activity at a chosen position within a day, for example an untimed activity between two timed ones, is still undecided. It matters for the later per-day map (D-18). The model does **not** include a position field yet. Adding one later is a schema migration from version 1 to 2 (an explicit `position` per activity, initialised from the default order), which the versioned format below already supports. Until the decision is made, the default order applies everywhere.
 

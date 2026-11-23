@@ -94,6 +94,40 @@ describe('ideas', () => {
   })
 })
 
+describe('creation order with UTC offsets', () => {
+  // 10:00+02:00 is 08:00 UTC, an hour before 09:00Z, although it sorts later as text.
+  const earlierWithOffset = '2026-11-23T10:00:00+02:00'
+  const laterInUtc = '2026-11-23T09:00:00Z'
+
+  function idea(id: number, createdAt: string, date: string | null = null) {
+    return {
+      ...createActivity({ title: `Idea ${String(id)}`, date }, testDeps()),
+      id: `00000000-0000-4000-8000-00000000000${String(id)}`,
+      createdAt,
+    }
+  }
+
+  it('orders untimed activities in a day by instant, not by text', () => {
+    const day = '2026-03-12'
+    const trip = lisbonTrip({
+      activities: [idea(1, laterInUtc, day), idea(2, earlierWithOffset, day)],
+    })
+
+    expect(activitiesOnDay(trip, day).map((a) => a.createdAt)).toEqual([
+      earlierWithOffset,
+      laterInUtc,
+    ])
+  })
+
+  it('lists the newest idea first by instant, not by text', () => {
+    const trip = lisbonTrip({
+      activities: [idea(1, earlierWithOffset), idea(2, laterInUtc)],
+    })
+
+    expect(tripIdeas(trip).map((a) => a.createdAt)).toEqual([laterInUtc, earlierWithOffset])
+  })
+})
+
 describe('trip rules', () => {
   const deps = testDeps()
   const now = '2026-03-01T10:00:00.000Z'

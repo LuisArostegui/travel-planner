@@ -82,6 +82,14 @@ export function tripDays(trip: Pick<Trip, 'dates'>): TripDay[] {
 }
 
 /**
+ * Compares two creation timestamps by the instant they describe. Stored timestamps may carry
+ * a UTC offset, so text order is not time order (10:00+02:00 is before 09:00Z).
+ */
+function compareCreatedAt(a: Activity, b: Activity): number {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt)
+}
+
+/**
  * Default order within a day: by time, then untimed activities last, each group in
  * creation order. Manual ordering within a day is an open decision (see docs/domain-model.md).
  */
@@ -91,7 +99,7 @@ export function compareByDefaultOrder(a: Activity, b: Activity): number {
   }
   if (a.time !== undefined && b.time === undefined) return -1
   if (a.time === undefined && b.time !== undefined) return 1
-  return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
+  return compareCreatedAt(a, b)
 }
 
 export function activitiesOnDay(trip: Pick<Trip, 'activities'>, date: IsoDate): Activity[] {
@@ -100,7 +108,5 @@ export function activitiesOnDay(trip: Pick<Trip, 'activities'>, date: IsoDate): 
 
 /** Ideas are activities without a day; the newest appears first. */
 export function tripIdeas(trip: Pick<Trip, 'activities'>): Activity[] {
-  return trip.activities
-    .filter((a) => a.date === null)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+  return trip.activities.filter((a) => a.date === null).sort((a, b) => compareCreatedAt(b, a))
 }
