@@ -156,6 +156,27 @@ describe('confirming', () => {
     expect(await repository.getTrip(trip.id)).toBeUndefined()
   })
 
+  it('reaches Deshacer with one Tab from the heading, before the other trips', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip)
+    await repository.saveTrip(
+      createTrip(
+        { destination: 'Oporto' },
+        { ...testDeps('2026-03-02T10:00:00.000Z'), createId: () => crypto.randomUUID() },
+      ),
+    )
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await screen.findByText('Has borrado «Lisboa».')
+    expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+
+    await user.tab()
+
+    expect(screen.getByRole('button', { name: 'Deshacer' })).toHaveFocus()
+  })
+
   it('while deleting, Borrando…, a second click and Escape do nothing', async () => {
     let release = () => {}
     const pending = new Promise<void>((resolve) => {

@@ -43,6 +43,16 @@ export function HomePage() {
       <PageTitle className="font-display text-section">{strings.home.title}</PageTitle>
       <p className="mt-1 text-meta text-pizarra">{strings.home.intro}</p>
 
+      {/* Right after the intro in DOM order so keyboard users reach Deshacer before the trip links. */}
+      <UndoToast
+        onRestored={(trip) => {
+          // The list unmounts while it reloads: park focus on the heading until the link exists.
+          document.querySelector<HTMLElement>('main h1')?.focus()
+          setRestored(trip)
+          setRefresh((n) => n + 1)
+        }}
+      />
+
       {trips.status === 'loading' && <LoadingMessage>{strings.home.loading}</LoadingMessage>}
       {trips.status === 'error' && (
         <ErrorMessage title={strings.loadError.title}>{strings.loadError.body}</ErrorMessage>
@@ -56,15 +66,6 @@ export function HomePage() {
       <p role="status" className="sr-only">
         {restored ? strings.undoDelete.restored(tripDisplayName(restored)) : ''}
       </p>
-      <UndoToast
-        onRestored={(trip) => {
-          // The list unmounts while it reloads: park focus on the heading until the link exists.
-          document.querySelector<HTMLElement>('main h1')?.focus()
-          setRestored(trip)
-          setRefresh((n) => n + 1)
-        }}
-      />
-
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link
         to="/trips/new"

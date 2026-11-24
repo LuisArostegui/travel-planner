@@ -85,12 +85,12 @@ function EditTripForm({ trip }: { trip: Trip }) {
     })
   }
 
-  const warnings: string[] = []
+  const warnings: { key: string; text: string }[] = []
   if (plan) {
     const moved = plan.movedToIdeas
     if (moved.length > 0) {
       if (values.start === '' && values.end === '') {
-        warnings.push(copy.movedAll(moved.length))
+        warnings.push({ key: 'moved-all', text: copy.movedAll(moved.length) })
       } else {
         const counts = new Map<string, number>()
         for (const activity of moved) {
@@ -98,12 +98,15 @@ function EditTripForm({ trip }: { trip: Trip }) {
           counts.set(activity.date, (counts.get(activity.date) ?? 0) + 1)
         }
         for (const [date, count] of counts) {
-          warnings.push(copy.movedOnDay(count, formatShortDate(date)))
+          warnings.push({
+            key: `moved-${date}`,
+            text: copy.movedOnDay(count, formatShortDate(date)),
+          })
         }
       }
-      warnings.push(copy.keepData(moved.length))
+      warnings.push({ key: 'keep-data', text: copy.keepData(moved.length) })
     }
-    if (plan.currencyChanged) warnings.push(copy.currencyNotConverted)
+    if (plan.currencyChanged) warnings.push({ key: 'currency', text: copy.currencyNotConverted })
   }
 
   let stayError: string | null = null
@@ -228,7 +231,7 @@ function EditTripForm({ trip }: { trip: Trip }) {
               <InfoIcon />
               <div className="space-y-1">
                 {warnings.map((line) => (
-                  <p key={line}>{line}</p>
+                  <p key={line.key}>{line.text}</p>
                 ))}
               </div>
             </div>
