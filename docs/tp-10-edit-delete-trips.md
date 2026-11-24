@@ -193,12 +193,18 @@ Reviews by `tp-reviewer` per task and for the whole branch, plus a Codex second 
 - **Focus after undo:** focus parks on the My trips heading while the list reloads, then moves to the restored trip's link.
 - **Warning keys:** moved-activity warnings are keyed by ISO date.
 
-Not changed, proposed for TP-11 (async persistence and recovery):
-
-- **Stale tabs:** saving from an editor opened before another tab changed or deleted the trip overwrites or recreates it, and an undo after deleting from such a tab restores the older snapshot. Proposal: compare `updatedAt` with the stored trip before saving or deleting, and ask to reload when it changed.
-- **Saving while deleting:** "Borrar viaje…" is not locked while a save is pending, and a stale restore can clear a newer in-flight restore. Both need an asynchronous adapter to matter; the current repository settles synchronously.
+Not changed, proposed for TP-11 (async persistence and recovery): "Borrar viaje…" is not locked while a save is pending, and a stale restore can clear a newer in-flight restore. Both need an asynchronous adapter to matter; the current repository settles synchronously.
 
 Verification (local, `960c447`): typecheck, lint, Prettier on tracked files, 214 tests and build pass; `npm run format:check` fails only on the untracked local `pnpm-lock.yaml`. Browser (Chrome pane at 800 and 390 px, seeded data): stay error with focus on "Ida" and nothing saved; "Volver a las fechas actuales"; modal dialog with initial focus on "Cancelar"; Escape returns focus to "Borrar viaje…"; keyboard delete lands on My trips with the toast; "Deshacer" restores a deep-equal trip and focuses its link; forced save and delete failures keep the data and show alerts; a shifted range moves activities to Ideas with their data and keeps dismissed nights inside the range.
+
+## Changes after the owner's review of PR #11 (2026-11-24)
+
+- **[P1] Stale tabs:** before saving or deleting, the screen re-reads the stored trip. If it is gone, nothing is written and the alert says "Este viaje ya no existe" with "Ir a Mis viajes" (a deleted trip is never recreated). If its `updatedAt` differs from the loaded one, nothing is written and the alert says the trip changed in another tab, with "Recargar el viaje", which reloads the form and focuses the heading. Delete remembers the stored version it actually deleted, so undo restores that version. The check and the write are not atomic; TP-11 owns stronger guarantees.
+- **[P2] Adjustable undo time (WCAG 2.2.1):** the delete dialog offers "Sin límite de tiempo para deshacer" (unchecked by default, remembered in memory for the session). With it, no countdown runs and the toast keeps "Deshacer" and a "Cerrar" that ends the offer and focuses the My trips heading. The dialog note switches to "Podrás deshacerlo hasta que cierres el aviso.". A new offer always clears the previous countdown.
+- **[P2] Long names:** the toast message is clamped to two lines (full text kept for assistive technology and in a `title`), and its buttons never shrink, so "Deshacer" stays on screen.
+- Follow-ups from the review of these fixes: "Cerrar" is `aria-disabled` and ignored while a restore or retry runs; alert actions sit on their own line; the toast's "Cerrar" uses papel text on the navy surface.
+
+Verification (local, `9e7abac`): typecheck, lint, Prettier on tracked files, 232 tests and build pass. Browser (Chrome pane): two real tabs, renaming in one and saving the destination from the other keeps the name and shows the stale alert; "Recargar el viaje" loads the other tab's version; deleting from the stale tab is refused and the trip stays; at 390 px the alert actions sit below the text and the fixed bar does not cover the delete area; a 3000-character name keeps "Deshacer" and "Cerrar" inside a 72 px toast; with no time limit, "Cerrar" ends the offer and focuses "Mis viajes". Not checked: VoiceOver.
 
 ## Implementation plan
 
