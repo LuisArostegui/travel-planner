@@ -460,4 +460,60 @@ describe('undo toast', () => {
       expect(deshacer()).not.toBeInTheDocument()
     })
   })
+
+  describe('with a very long name', () => {
+    const long = 'A'.repeat(3000)
+    const longTrip = createTrip({ destination: long }, deps)
+    function RememberLong() {
+      const { remember } = useRecentlyDeleted()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            remember(longTrip)
+          }}
+        >
+          Recordar largo
+        </button>
+      )
+    }
+    function renderLong(repository: TripRepository) {
+      render(
+        <RepositoryContext value={repository}>
+          <RecentlyDeletedProvider>
+            <RememberLong />
+            <UndoToast onRestored={vi.fn()} />
+          </RecentlyDeletedProvider>
+        </RepositoryContext>,
+      )
+    }
+
+    it('clamps the message, keeps the full text and keeps Deshacer reachable', () => {
+      renderLong(memoryRepository().repository)
+      click('Recordar largo')
+
+      const message = screen.getByText(`Has borrado «${long}».`)
+      expect(message).toHaveClass('line-clamp-2', 'min-w-0', 'wrap-anywhere')
+      expect(message).toHaveAttribute('title', `Has borrado «${long}».`)
+      expect(screen.getByRole('button', { name: 'Deshacer' })).toHaveClass('shrink-0')
+    })
+
+    it('clamps the restore error title and keeps its buttons reachable', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () => Promise.reject(new RepositoryError('write-failed', 'quota')),
+      })
+      renderLong(repository)
+      click('Recordar largo')
+      await act(async () => {
+        click('Deshacer')
+        await Promise.resolve()
+      })
+
+      const title = screen.getByText(`No se ha podido restaurar «${long}».`)
+      expect(title).toHaveClass('line-clamp-2', 'wrap-anywhere')
+      expect(title).toHaveAttribute('title', `No se ha podido restaurar «${long}».`)
+      expect(screen.getByRole('button', { name: 'Volver a intentarlo' })).toHaveClass('shrink-0')
+      expect(screen.getByRole('button', { name: 'Cerrar' })).toHaveClass('shrink-0')
+    })
+  })
 })

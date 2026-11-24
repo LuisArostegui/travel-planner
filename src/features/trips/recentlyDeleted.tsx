@@ -225,17 +225,26 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
                   settle()
                 }}
               >
-                <p className="min-w-0 flex-1 wrap-anywhere">{strings.undoDelete.deleted(name)}</p>
+                <p
+                  title={strings.undoDelete.deleted(name)}
+                  className="line-clamp-2 min-w-0 flex-1 wrap-anywhere"
+                >
+                  {strings.undoDelete.deleted(name)}
+                </p>
                 <button
                   type="button"
                   aria-disabled={busy}
                   onClick={undo}
-                  className="inline-flex min-h-11 items-center rounded-xl bg-senal-clara px-4 font-bold text-abismo"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-senal-clara px-4 font-bold text-abismo"
                 >
                   {busy ? strings.undoDelete.undoing : strings.undoDelete.undo}
                 </button>
                 {noTimeLimit && (
-                  <button type="button" onClick={close} className={ui.secondaryAction}>
+                  <button
+                    type="button"
+                    onClick={close}
+                    className={`${ui.secondaryAction} shrink-0`}
+                  >
                     {strings.undoDelete.close}
                   </button>
                 )}
@@ -250,20 +259,25 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
             >
               <AlertIcon />
               <div className="min-w-0 flex-1">
-                <p className="font-bold">{strings.undoDelete.restoreErrorTitle(name)}</p>
+                <p
+                  title={strings.undoDelete.restoreErrorTitle(name)}
+                  className="line-clamp-2 font-bold wrap-anywhere"
+                >
+                  {strings.undoDelete.restoreErrorTitle(name)}
+                </p>
                 <p>{strings.undoDelete.restoreErrorBody}</p>
               </div>
-              <div className="flex w-full flex-wrap gap-2 md:w-auto">
+              <div className="flex w-full shrink-0 flex-wrap gap-2 md:w-auto">
                 <button
                   ref={retry}
                   type="button"
                   aria-disabled={busy}
                   onClick={undo}
-                  className="inline-flex min-h-11 items-center rounded-xl bg-abismo px-4 font-bold text-papel"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-abismo px-4 font-bold text-papel"
                 >
                   {busy ? strings.undoDelete.undoing : strings.undoDelete.retry}
                 </button>
-                <button type="button" onClick={close} className={ui.secondaryAction}>
+                <button type="button" onClick={close} className={`${ui.secondaryAction} shrink-0`}>
                   {strings.undoDelete.close}
                 </button>
               </div>
