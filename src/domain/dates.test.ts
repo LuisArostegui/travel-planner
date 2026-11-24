@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, eachDateInRange, isIsoDate, isLocalTime } from './dates'
+import { addDays, eachDateInRange, isIsoDate, isLocalTime, localIsoDate } from './dates'
 
 describe('calendar dates', () => {
   it('accepts real dates and rejects impossible or malformed ones', () => {
@@ -33,5 +33,26 @@ describe('calendar dates', () => {
     expect(isLocalTime('23:59')).toBe(true)
     expect(isLocalTime('24:00')).toBe(false)
     expect(isLocalTime('9:30')).toBe(false)
+  })
+})
+
+describe('localIsoDate', () => {
+  it('returns the local calendar date', () => {
+    expect(localIsoDate(new Date(2026, 2, 12, 10, 0))).toBe('2026-03-12')
+  })
+
+  it('uses the local calendar date just before and after midnight', () => {
+    expect(localIsoDate(new Date(2026, 2, 12, 23, 59))).toBe('2026-03-12')
+    expect(localIsoDate(new Date(2026, 2, 13, 0, 0))).toBe('2026-03-13')
+  })
+
+  it('uses the local date when it differs from the UTC date', () => {
+    // Tests run in Pacific/Auckland (vite.config.ts), UTC+13 in March: noon UTC on the 11th
+    // is already the 12th there, so a UTC-based implementation would fail here.
+    expect(localIsoDate(new Date(Date.UTC(2026, 2, 11, 12, 0)))).toBe('2026-03-12')
+  })
+
+  it('zero-pads month and day', () => {
+    expect(localIsoDate(new Date(2026, 0, 5))).toBe('2026-01-05')
   })
 })

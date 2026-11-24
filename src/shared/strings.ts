@@ -16,9 +16,20 @@ export const strings = {
     title: 'Mis viajes',
     intro: 'Organiza cada viaje día a día, como una ruta.',
     loading: 'Cargando tus viajes…',
-    emptyTitle: 'Aún no tienes viajes',
-    emptyBody: 'Crea tu primer viaje con solo un destino. Las fechas pueden esperar.',
-    tripsLabel: 'Tus viajes',
+    emptyTitle: 'Tu primera ruta empieza aquí',
+    emptyBody:
+      'Crea un viaje con su destino. Las fechas pueden esperar: mientras tanto, guarda ideas.',
+    storageNote: 'Tus viajes se guardan en este navegador.',
+    groups: {
+      inProgress: 'En curso',
+      upcoming: 'Próximos',
+      undated: 'Sin fecha',
+      past: 'Pasados',
+    },
+    todayTag: (day: number, total: number) => `Hoy, día ${String(day)} de ${String(total)}`,
+    seeToday: 'Ver hoy',
+    /** Visually hidden after "Ver hoy" so each link has its own name: "Ver hoy en Lisboa". */
+    seeTodayContext: (name: string) => `en ${name}`,
   },
   newTrip: {
     title: 'Nuevo viaje',
