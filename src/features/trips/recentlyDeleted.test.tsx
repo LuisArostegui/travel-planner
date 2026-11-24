@@ -257,6 +257,31 @@ describe('undo toast', () => {
       return view
     }
 
+    it('Cerrar is disabled and ignored while a retry runs', async () => {
+      const write = gate()
+      const { repository } = memoryRepository()
+      const saveTrip = vi
+        .fn<TripRepository['saveTrip']>()
+        .mockRejectedValueOnce(new RepositoryError('write-failed', 'quota'))
+        .mockImplementation(() => write.promise)
+      await failRestore({ ...repository, saveTrip })
+
+      await act(async () => {
+        click('Volver a intentarlo')
+        await Promise.resolve()
+      })
+      const close = screen.getByRole('button', { name: 'Cerrar' })
+      expect(close).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(close)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Deshaciendo…' })).toBeInTheDocument()
+
+      await act(async () => {
+        write.release()
+        await write.promise
+      })
+    })
+
     it('turns the toast into an alert with no countdown, and Volver a intentarlo can succeed', async () => {
       const { repository, allow } = failingOnce()
       const { onRestored } = await failRestore(repository)

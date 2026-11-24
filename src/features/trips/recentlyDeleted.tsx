@@ -247,7 +247,7 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
                     onClick={(event) => {
                       if (!busy) close(event)
                     }}
-                    className={`${ui.secondaryAction} shrink-0 aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+                    className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-4 font-bold text-papel underline aria-disabled:cursor-not-allowed aria-disabled:no-underline"
                   >
                     {strings.undoDelete.close}
                   </button>
@@ -281,7 +281,14 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
                 >
                   {busy ? strings.undoDelete.undoing : strings.undoDelete.retry}
                 </button>
-                <button type="button" onClick={close} className={`${ui.secondaryAction} shrink-0`}>
+                <button
+                  type="button"
+                  aria-disabled={busy}
+                  onClick={(event) => {
+                    if (!busy) close(event)
+                  }}
+                  className={`${ui.secondaryAction} shrink-0 aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+                >
                   {strings.undoDelete.close}
                 </button>
               </div>
