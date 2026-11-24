@@ -22,7 +22,7 @@ import {
 } from './recentlyDeletedContext'
 
 /**
- * Holds the last deleted trip in memory for 10 seconds so it can be restored (D-xx undo).
+ * Holds the last deleted trip in memory for 10 seconds (or until closed, if the person chose no time limit) so it can be restored (D-xx undo).
  * The countdown can pause (focus or pointer in the toast) and resumes with the time left,
  * and it never runs while a restore is writing or after one failed, so the trip is never
  * dropped before the write settles and a failure always has something to retry.
@@ -31,6 +31,8 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   const repository = useTripRepository()
   const [trip, setTrip] = useState<Trip | null>(null)
   const [status, setStatus] = useState<UndoStatus>('offer')
+  const [noTimeLimit, setNoTimeLimit] = useState(false)
+  const noLimit = useRef(false)
   const tripRef = useRef<Trip | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const remainingMs = useRef(UNDO_WINDOW_MS)
@@ -58,14 +60,17 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   }, [stop, forget])
 
   const remember = useCallback(
-    (next: Trip) => {
+    (next: Trip, options?: { timeLimit?: boolean }) => {
+      const limitless = options?.timeLimit === false
+      noLimit.current = limitless
+      setNoTimeLimit(limitless)
       tripRef.current = next
       restoring.current = null
       locked.current = false
       remainingMs.current = UNDO_WINDOW_MS
       setStatus('offer')
       setTrip(next)
-      start()
+      if (!limitless) start()
     },
     [start],
   )
@@ -77,7 +82,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   }, [stop])
 
   const resume = useCallback(() => {
-    if (!tripRef.current || locked.current || timer.current !== undefined) return
+    if (!tripRef.current || noLimit.current || locked.current || timer.current !== undefined) return
     start()
   }, [start])
 
@@ -107,8 +112,8 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   useEffect(() => stop, [stop])
 
   const value = useMemo<RecentlyDeleted>(
-    () => ({ status, trip, remember, restore, dismiss: forget, pause, resume }),
-    [status, trip, remember, restore, forget, pause, resume],
+    () => ({ status, trip, noTimeLimit, remember, restore, dismiss: forget, pause, resume }),
+    [status, trip, noTimeLimit, remember, restore, forget, pause, resume],
   )
 
   return <RecentlyDeletedContext value={value}>{children}</RecentlyDeletedContext>
@@ -123,7 +128,7 @@ const cardBase =
  * A failed restore swaps the offer for an alert with "Volver a intentarlo" and "Cerrar".
  */
 export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) {
-  const { status, trip, restore, dismiss, pause, resume } = useRecentlyDeleted()
+  const { status, trip, noTimeLimit, restore, dismiss, pause, resume } = useRecentlyDeleted()
   const busy = status === 'restoring' || status === 'retrying'
   const guard = useRef(false)
   const toast = useRef<HTMLDivElement>(null)
@@ -229,6 +234,11 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
                 >
                   {busy ? strings.undoDelete.undoing : strings.undoDelete.undo}
                 </button>
+                {noTimeLimit && (
+                  <button type="button" onClick={close} className={ui.secondaryAction}>
+                    {strings.undoDelete.close}
+                  </button>
+                )}
               </div>
             )}
           </div>

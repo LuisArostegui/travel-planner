@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { AppLayout } from '../../app/AppLayout'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -40,6 +40,7 @@ async function renderSection(
             </Route>
           </Routes>
           <CurrentPath />
+          <Link to="/edit">Volver a editar</Link>
         </MemoryRouter>
       </RecentlyDeletedProvider>
     </RepositoryContext>,
@@ -361,5 +362,53 @@ describe('another tab changed the trip', () => {
 
     expect(await screen.findByText('Viaje restaurado: «Lisboa».')).toBeInTheDocument()
     expect(await repository.getTrip(trip.id)).toStrictEqual(stored)
+  })
+})
+
+describe('time limit for undoing', () => {
+  const noLimit = (dialog: HTMLElement) =>
+    within(dialog).getByRole('checkbox', { name: 'Sin límite de tiempo para deshacer' })
+
+  it('offers an unchecked checkbox described by its help, and the note follows it', async () => {
+    const { user } = await renderSection(lisbonTrip())
+    const dialog = await openDialog(user)
+
+    expect(noLimit(dialog)).not.toBeChecked()
+    expect(noLimit(dialog)).toHaveAccessibleDescription(
+      'El aviso se queda en Mis viajes hasta que lo cierres.',
+    )
+    const limited =
+      'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.'
+    const unlimited =
+      'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.'
+    expect(within(dialog).getByText(limited)).toBeVisible()
+
+    await user.click(noLimit(dialog))
+    expect(within(dialog).getByText(unlimited)).toBeVisible()
+    expect(within(dialog).queryByText(limited)).not.toBeInTheDocument()
+
+    await user.click(noLimit(dialog))
+    expect(within(dialog).getByText(limited)).toBeVisible()
+  })
+
+  it('chosen without a limit, the toast has Cerrar and the choice is prefilled next time', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip)
+    const dialog = await openDialog(user)
+    await user.click(noLimit(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+
+    expect(await screen.findByRole('button', { name: 'Deshacer' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeVisible()
+
+    await user.click(screen.getByRole('link', { name: 'Volver a editar' }))
+    await repository.saveTrip(trip)
+    const again = await openDialog(user)
+    expect(noLimit(again)).toBeChecked()
+    expect(
+      within(again).getByText(
+        'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.',
+      ),
+    ).toBeVisible()
   })
 })

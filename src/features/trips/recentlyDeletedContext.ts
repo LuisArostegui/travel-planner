@@ -14,8 +14,13 @@ export interface RecentlyDeleted {
   status: UndoStatus
   /** The trip that can still be restored, if any. */
   trip: Trip | null
-  /** Offers to undo this deletion; replaces any previous offer and restarts the 10 s window. */
-  remember: (trip: Trip) => void
+  /** True when the last deletion was made without a time limit; prefills the dialog's checkbox. */
+  noTimeLimit: boolean
+  /**
+   * Offers to undo this deletion; replaces any previous offer and restarts the 10 s window.
+   * With `timeLimit: false` no countdown runs: the offer stays until it is closed (WCAG 2.2.1).
+   */
+  remember: (trip: Trip, options?: { timeLimit?: boolean }) => void
   /** Stops the countdown, then saves the trip. Resolves with it and forgets it; rejects and keeps it without countdown. */
   restore: () => Promise<Trip>
   dismiss: () => void

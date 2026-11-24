@@ -67,6 +67,14 @@ function Remember() {
       >
         Recordar Oporto
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          remember(lisboa, { timeLimit: false })
+        }}
+      >
+        Recordar Lisboa sin límite
+      </button>
     </>
   )
 }
@@ -333,6 +341,7 @@ describe('undo toast', () => {
     const value = {
       status: 'offer' as const,
       trip: lisboa,
+      noTimeLimit: false,
       remember: vi.fn(),
       restore: vi.fn(),
       dismiss: vi.fn(),
@@ -408,5 +417,47 @@ describe('undo toast', () => {
 
     unmount()
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  describe('without a time limit', () => {
+    it('keeps the offer for as long as it stays open, with a Cerrar button', () => {
+      renderToast(memoryRepository().repository)
+      click('Recordar Lisboa sin límite')
+
+      advance(60_000)
+      expect(deshacer()).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Lisboa».')
+      expect(vi.getTimerCount()).toBe(0)
+      expect(screen.getByRole('button', { name: 'Cerrar' })).toBeVisible()
+    })
+
+    it('Cerrar dismisses the offer for good', () => {
+      renderToast(memoryRepository().repository)
+      click('Recordar Lisboa sin límite')
+
+      click('Cerrar')
+
+      expect(deshacer()).not.toBeInTheDocument()
+      expect(screen.queryByText('Has borrado «Lisboa».')).not.toBeInTheDocument()
+    })
+
+    it('focus and pointer leaving the toast never start a countdown', () => {
+      renderToast(memoryRepository().repository)
+      click('Recordar Lisboa sin límite')
+      focusButton('Deshacer')
+      focusButton('Recordar Lisboa')
+
+      advance(60_000)
+      expect(deshacer()).toBeInTheDocument()
+    })
+
+    it('the default offer has no Cerrar button and still expires at 10 seconds', () => {
+      renderToast(memoryRepository().repository)
+      click('Recordar Lisboa')
+
+      expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument()
+      advance(10_000)
+      expect(deshacer()).not.toBeInTheDocument()
+    })
   })
 })

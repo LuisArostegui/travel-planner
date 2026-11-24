@@ -64,10 +64,13 @@ function DeleteDialog({
   onStale: () => void
 }) {
   const repository = useTripRepository()
-  const { remember } = useRecentlyDeleted()
+  const { remember, noTimeLimit: preferred } = useRecentlyDeleted()
   const navigate = useNavigate()
   const titleId = useId()
   const summaryId = useId()
+  const limitId = useId()
+  const limitHelpId = useId()
+  const [noLimit, setNoLimit] = useState(preferred)
   const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   const deleting = useRef(false)
@@ -107,7 +110,7 @@ function DeleteDialog({
       setFailed(true)
       return
     }
-    remember(stored)
+    remember(stored, { timeLimit: !noLimit })
     void navigate('/')
   }
 
@@ -145,7 +148,30 @@ function DeleteDialog({
         <p id={summaryId} className="mt-4 text-body">
           {formatDeleteSummary(tripContentCounts(trip))}
         </p>
-        <p className="mt-2 text-meta text-pizarra">{strings.deleteTrip.note}</p>
+        <p className="mt-2 text-meta text-pizarra">
+          {noLimit ? strings.deleteTrip.noteNoLimit : strings.deleteTrip.note}
+        </p>
+        <div className="mt-4 flex items-start gap-3">
+          <input
+            id={limitId}
+            type="checkbox"
+            checked={noLimit}
+            disabled={busy}
+            aria-describedby={limitHelpId}
+            onChange={(event) => {
+              setNoLimit(event.target.checked)
+            }}
+            className="mt-3 size-6 shrink-0 accent-abismo"
+          />
+          <div>
+            <label htmlFor={limitId} className="flex min-h-11 items-center text-body">
+              {strings.deleteTrip.noTimeLimit}
+            </label>
+            <p id={limitHelpId} className="text-meta text-pizarra">
+              {strings.deleteTrip.noTimeLimitHelp}
+            </p>
+          </div>
+        </div>
         {conflict === 'gone' && (
           <ErrorMessage title={strings.deleteTrip.goneTitle} className="mt-4">
             {strings.deleteTrip.goneBody}
