@@ -451,6 +451,61 @@ describe('undo toast', () => {
       expect(deshacer()).toBeInTheDocument()
     })
 
+    it('a no-limit offer is not dropped by the countdown of an earlier deletion', () => {
+      renderToast(memoryRepository().repository)
+      click('Recordar Lisboa')
+      advance(5_000)
+      click('Recordar Lisboa sin límite')
+
+      advance(60_000)
+      expect(deshacer()).toBeInTheDocument()
+    })
+
+    it('Cerrar leaves the offer gone and focus on the Mis viajes heading', () => {
+      render(
+        <RepositoryContext value={memoryRepository().repository}>
+          <RecentlyDeletedProvider>
+            <main>
+              <h1 tabIndex={-1}>Mis viajes</h1>
+              <Remember />
+              <UndoToast onRestored={vi.fn()} />
+            </main>
+          </RecentlyDeletedProvider>
+        </RepositoryContext>,
+      )
+      click('Recordar Lisboa sin límite')
+
+      click('Cerrar')
+
+      expect(deshacer()).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
+
+    it('Cerrar is disabled and ignored while restoring, and stays focusable', async () => {
+      const write = gate()
+      const { repository } = memoryRepository()
+      renderToast({ ...repository, saveTrip: () => write.promise })
+      click('Recordar Lisboa sin límite')
+
+      await act(async () => {
+        click('Deshacer')
+        await Promise.resolve()
+      })
+      const close = screen.getByRole('button', { name: 'Cerrar' })
+      expect(close).toHaveAttribute('aria-disabled', 'true')
+      act(() => {
+        close.focus()
+      })
+      expect(close).toHaveFocus()
+      fireEvent.click(close)
+      expect(screen.getByRole('button', { name: 'Deshaciendo…' })).toBeInTheDocument()
+
+      await act(async () => {
+        write.release()
+        await write.promise
+      })
+    })
+
     it('the default offer has no Cerrar button and still expires at 10 seconds', () => {
       renderToast(memoryRepository().repository)
       click('Recordar Lisboa')

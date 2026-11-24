@@ -62,6 +62,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   const remember = useCallback(
     (next: Trip, options?: { timeLimit?: boolean }) => {
       const limitless = options?.timeLimit === false
+      stop()
       noLimit.current = limitless
       setNoTimeLimit(limitless)
       tripRef.current = next
@@ -72,7 +73,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
       setTrip(next)
       if (!limitless) start()
     },
-    [start],
+    [start, stop],
   )
 
   const pause = useCallback(() => {

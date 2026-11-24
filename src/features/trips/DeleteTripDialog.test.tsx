@@ -350,11 +350,10 @@ describe('another tab changed the trip', () => {
     expect(await repository.getTrip(trip.id)).toStrictEqual(theirs)
   })
 
-  it('with a matching version it deletes, and Deshacer restores exactly the stored version', async () => {
+  it('with a matching version it deletes and Deshacer restores it', async () => {
     const trip = lisbonTrip({ stays: true })
     const { user, repository } = await renderSection(trip)
     const dialog = await openDialog(user)
-    // Same updatedAt, but the stored copy is the one that must come back.
     const stored = await repository.getTrip(trip.id)
 
     await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))

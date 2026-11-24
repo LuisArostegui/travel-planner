@@ -164,7 +164,8 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
     savingRef.current = true
     setSaving(true)
     try {
-      // Another tab may have renamed or deleted the trip since this form loaded.
+      // Another tab may have renamed or deleted the trip since this form loaded. This check is
+      // not atomic; TP-11 owns stronger persistence guarantees.
       const current = await repository.getTrip(trip.id)
       if (!current || current.updatedAt !== trip.updatedAt) {
         if (mountedRef.current) setConflict(current ? 'stale' : 'gone')

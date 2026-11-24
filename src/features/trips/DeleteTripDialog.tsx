@@ -94,7 +94,8 @@ function DeleteDialog({
     setConflict(null)
     let stored: Trip
     try {
-      // Another tab may have changed or deleted the trip since this screen loaded.
+      // Another tab may have changed or deleted the trip since this screen loaded. This check is
+      // not atomic; TP-11 owns stronger persistence guarantees.
       const current = await repository.getTrip(trip.id)
       if (!current || current.updatedAt !== trip.updatedAt) {
         deleting.current = false
