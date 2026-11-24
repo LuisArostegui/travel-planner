@@ -271,21 +271,25 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
           {conflict === 'gone' && (
             <ErrorMessage title={copy.goneTitle} className="mb-3">
               {copy.goneBody}
-              <Link to="/" className="mt-2 flex min-h-11 items-center font-bold underline">
-                {copy.goToTrips}
-              </Link>
+              <span className="mt-2 flex">
+                <Link to="/" className="flex min-h-11 items-center font-bold underline">
+                  {copy.goToTrips}
+                </Link>
+              </span>
             </ErrorMessage>
           )}
           {conflict === 'stale' && (
             <ErrorMessage title={copy.staleTitle} className="mb-3">
               {copy.staleBody}
-              <button
-                type="button"
-                onClick={onReload}
-                className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
-              >
-                {copy.reload}
-              </button>
+              <span className="mt-2 flex">
+                <button
+                  type="button"
+                  onClick={onReload}
+                  className={`${ui.secondaryAction} border-2 border-grava`}
+                >
+                  {copy.reload}
+                </button>
+              </span>
             </ErrorMessage>
           )}
           {saveFailed && (

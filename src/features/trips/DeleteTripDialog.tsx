@@ -176,21 +176,25 @@ function DeleteDialog({
         {conflict === 'gone' && (
           <ErrorMessage title={strings.deleteTrip.goneTitle} className="mt-4">
             {strings.deleteTrip.goneBody}
-            <Link to="/" className="mt-2 flex min-h-11 items-center font-bold underline">
-              {strings.deleteTrip.goToTrips}
-            </Link>
+            <span className="mt-2 flex">
+              <Link to="/" className="flex min-h-11 items-center font-bold underline">
+                {strings.deleteTrip.goToTrips}
+              </Link>
+            </span>
           </ErrorMessage>
         )}
         {conflict === 'stale' && (
           <ErrorMessage title={strings.deleteTrip.staleTitle} className="mt-4">
             {strings.deleteTrip.staleBody}
-            <button
-              type="button"
-              onClick={onStale}
-              className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
-            >
-              {strings.deleteTrip.reload}
-            </button>
+            <span className="mt-2 flex">
+              <button
+                type="button"
+                onClick={onStale}
+                className={`${ui.secondaryAction} border-2 border-grava`}
+              >
+                {strings.deleteTrip.reload}
+              </button>
+            </span>
           </ErrorMessage>
         )}
         {failed && (

@@ -243,8 +243,11 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
                 {noTimeLimit && (
                   <button
                     type="button"
-                    onClick={close}
-                    className={`${ui.secondaryAction} shrink-0`}
+                    aria-disabled={busy}
+                    onClick={(event) => {
+                      if (!busy) close(event)
+                    }}
+                    className={`${ui.secondaryAction} shrink-0 aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
                   >
                     {strings.undoDelete.close}
                   </button>
