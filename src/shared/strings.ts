@@ -33,7 +33,38 @@ export const strings = {
   },
   newTrip: {
     title: 'Nuevo viaje',
-    comingSoon: 'Muy pronto podrás crear aquí tu viaje con un destino y, si quieres, sus fechas.',
+    intro: 'Solo el destino es obligatorio. Lo demás puede esperar.',
+    destinationLabel: 'Destino',
+    nameLabel: 'Nombre del viaje',
+    optional: '(opcional)',
+    nameHelp: 'Si lo dejas vacío, se usa el destino.',
+    datesLegend: 'Fechas',
+    datesHelp:
+      'Van juntas: ida y vuelta, o ninguna. Sin fechas, el viaje guarda ideas e información útil.',
+    startLabel: 'Ida',
+    endLabel: 'Vuelta',
+    currencyLabel: 'Moneda',
+    currencies: {
+      EUR: 'Euro (€)',
+      USD: 'Dólar estadounidense ($)',
+      JPY: 'Yen japonés (¥)',
+      GBP: 'Libra esterlina (£)',
+    } as const,
+    submit: 'Crear viaje',
+    /** Shown on the submit button while the trip is being written. */
+    saving: 'Guardando…',
+    cancel: 'Cancelar',
+    errors: {
+      destinationRequired: 'Escribe un destino, por ejemplo «Lisboa».',
+      startMissing: 'Añade también la fecha de ida, o borra la de vuelta.',
+      endMissing: 'Añade también la fecha de vuelta, o borra la de ida.',
+      dateInvalid: 'Esta fecha no es válida. Corrígela o bórrala.',
+      endBeforeStart: (end: string, start: string) =>
+        `La vuelta (${end}) es anterior a la ida (${start}). Elige una vuelta igual o posterior.`,
+    },
+    saveErrorTitle: 'No se ha podido guardar el viaje',
+    saveErrorBody:
+      'Tus datos siguen en el formulario. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
   },
   trip: {
     loading: 'Cargando el viaje…',
