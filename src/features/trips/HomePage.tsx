@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import {
   groupTrips,
@@ -12,11 +12,12 @@ import {
 } from '../../domain'
 import { formatTripDates } from '../../shared/format'
 import { PageTitle } from '../../shared/PageTitle'
-import { ErrorMessage, LoadingMessage } from '../../shared/StatusMessage'
+import { LoadingMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
+import { StorageProblem } from './StorageProblem'
 import { UndoToast } from './recentlyDeleted'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
 
@@ -27,6 +28,10 @@ import { useRecentlyDeleted } from './recentlyDeletedContext'
 const FALLBACK_CLEARANCE_PX = 160
 /** Gap between the last card and the toast, one step of the 4 px scale (16). */
 const CLEARANCE_GAP_PX = 16
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 /**
  * My trips (`/`). Trips are grouped into in progress, upcoming, undated and past (D-29), and
@@ -41,7 +46,17 @@ export function HomePage() {
   const list = useRef<HTMLDivElement>(null)
   const { trip: offered } = useRecentlyDeleted()
   const [toastCovers, setToastCovers] = useState<number | null>(null)
-  const trips = useLoad(`trips:${String(refresh)}`, () => repository.listTrips())
+  const location = useLocation()
+  // The key changes on every navigation, so reaching `/` again (even from `/`) reloads the list.
+  const trips = useLoad(`trips:${location.key}:${String(refresh)}`, () => repository.listTrips())
+  const wasReset = isObject(location.state) && location.state.storageReset === true
+
+  // After "Empezar de nuevo" the reload lands here: focus the heading once the list settles.
+  useEffect(() => {
+    if (!wasReset || trips.status === 'loading') return
+    document.querySelector<HTMLElement>('main h1')?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per navigation, not per status change
+  }, [location.key, wasReset, trips.status === 'loading'])
 
   // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
   useEffect(() => {
@@ -67,7 +82,11 @@ export function HomePage() {
 
       {trips.status === 'loading' && <LoadingMessage>{strings.home.loading}</LoadingMessage>}
       {trips.status === 'error' && (
-        <ErrorMessage title={strings.loadError.title}>{strings.loadError.body}</ErrorMessage>
+        <StorageProblem
+          error={trips.error}
+          fallbackTitle={strings.loadError.title}
+          fallbackBody={strings.loadError.body}
+        />
       )}
       {trips.status === 'success' && (
         <div ref={list}>
@@ -85,7 +104,11 @@ export function HomePage() {
       )}
 
       <p role="status" className="sr-only">
-        {restored ? strings.undoDelete.restored(tripDisplayName(restored)) : ''}
+        {restored
+          ? strings.undoDelete.restored(tripDisplayName(restored))
+          : wasReset
+            ? strings.storage.reset.done
+            : ''}
       </p>
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link
