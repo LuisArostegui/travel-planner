@@ -79,6 +79,7 @@ describe('My trips (/)', () => {
       getTrip: () => Promise.reject(new Error('boom')),
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
+      setAsideDamagedData: () => Promise.resolve(null),
     }
     renderAt('/', failing)
 

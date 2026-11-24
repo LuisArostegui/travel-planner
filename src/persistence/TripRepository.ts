@@ -10,10 +10,31 @@ export interface TripRepository {
   listTrips(): Promise<Trip[]>
   /** One trip, or `undefined` when no trip has that id. */
   getTrip(id: Id): Promise<Trip | undefined>
-  /** Creates or replaces the trip with the same id. Rejects an invalid trip without writing. */
-  saveTrip(trip: Trip): Promise<void>
-  /** Removes the trip; deleting an unknown id is a no-op. */
-  deleteTrip(id: Id): Promise<void>
+  /**
+   * Creates or replaces the trip with the same id. Rejects an invalid trip without writing.
+   * With `options.expectedUpdatedAt` the write is guarded by the stored version.
+   */
+  saveTrip(trip: Trip, options?: WriteOptions): Promise<void>
+  /**
+   * Removes the trip; deleting an unknown id is a no-op unless a version is expected.
+   * With `options.expectedUpdatedAt` the delete is guarded by the stored version.
+   */
+  deleteTrip(id: Id, options?: WriteOptions): Promise<void>
+  /**
+   * Copies unreadable (corrupt) stored data under a separate key and clears the main one,
+   * so the app can start empty. Resolves the new key, or `null` when the data is readable
+   * or comes from a newer version (nothing is touched then).
+   */
+  setAsideDamagedData(): Promise<{ key: string } | null>
+}
+
+/**
+ * Optimistic-concurrency guard for writes. Leave it out for an unguarded write.
+ * - a string: the trip must exist with exactly this `updatedAt`;
+ * - `null`: no trip with this id may exist yet.
+ */
+export interface WriteOptions {
+  expectedUpdatedAt?: string | null
 }
 
 export type RepositoryErrorCode =
@@ -27,13 +48,27 @@ export type RepositoryErrorCode =
   | 'unavailable'
   /** The storage refused the write (quota exceeded, blocked). */
   | 'write-failed'
+  /** A guarded write found the stored trip in another state than expected (see `reason`). */
+  | 'conflict'
+
+/** Why a guarded write conflicted: changed elsewhere, deleted elsewhere, or already there. */
+export type ConflictReason = 'stale' | 'gone' | 'exists'
+/** Why the storage refused a write: out of space, or blocked by the browser. */
+export type WriteFailedReason = 'quota' | 'blocked'
+export type RepositoryErrorReason = ConflictReason | WriteFailedReason
 
 export class RepositoryError extends Error {
   override readonly name = 'RepositoryError'
   readonly code: RepositoryErrorCode
+  readonly reason?: RepositoryErrorReason
 
-  constructor(code: RepositoryErrorCode, message: string, options?: { cause?: unknown }) {
+  constructor(
+    code: RepositoryErrorCode,
+    message: string,
+    options?: { cause?: unknown; reason?: RepositoryErrorReason },
+  ) {
     super(message, options)
     this.code = code
+    if (options?.reason !== undefined) this.reason = options.reason
   }
 }

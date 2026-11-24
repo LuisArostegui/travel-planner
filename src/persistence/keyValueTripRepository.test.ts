@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTrip } from '../domain'
 import { testDeps } from '../test/fixtures'
 import { memoryStore } from '../test/memoryStore'
 import {
   createKeyValueTripRepository,
   DEFAULT_STORAGE_KEY,
+  damagedDataKey,
   type KeyValueStore,
 } from './keyValueTripRepository'
 import { describeTripRepositoryContract } from './tripRepositoryContract'
@@ -51,12 +52,14 @@ describe('Key-value adapter storage details', () => {
         throw new DOMException('Blocked', 'SecurityError')
       },
       setItem: () => undefined,
+      removeItem: () => undefined,
     }
     const full: KeyValueStore = {
       getItem: () => null,
       setItem: () => {
         throw new DOMException('Full', 'QuotaExceededError')
       },
+      removeItem: () => undefined,
     }
 
     await expect(createKeyValueTripRepository(blocked).listTrips()).rejects.toMatchObject({
@@ -73,5 +76,122 @@ describe('Key-value adapter storage details', () => {
     await repository.saveTrip(trip)
     await expect(repository.listTrips()).resolves.toEqual([trip])
     window.localStorage.clear()
+  })
+
+  it('classifies quota errors by name or legacy code, and anything else as blocked', async () => {
+    const causes: [unknown, string][] = [
+      [new DOMException('x', 'QuotaExceededError'), 'quota'],
+      [{ name: 'NS_ERROR_DOM_QUOTA_REACHED' }, 'quota'],
+      [Object.assign(new Error('x'), { code: 22 }), 'quota'],
+      [new DOMException('x', 'SecurityError'), 'blocked'],
+      ['nope', 'blocked'],
+    ]
+    for (const [cause, reason] of causes) {
+      const store: KeyValueStore = {
+        getItem: () => null,
+        setItem: () => {
+          throw cause
+        },
+        removeItem: () => undefined,
+      }
+      await expect(createKeyValueTripRepository(store).saveTrip(trip)).rejects.toMatchObject({
+        code: 'write-failed',
+        reason,
+      })
+    }
+  })
+
+  it('a second repository over the same store (another tab) cannot be overwritten by a stale save', async () => {
+    const store = memoryStore()
+    const tabA = createKeyValueTripRepository(store)
+    const tabB = createKeyValueTripRepository(store)
+    await tabA.saveTrip(trip)
+
+    await tabB.saveTrip(
+      { ...trip, name: 'Otra pestaña', updatedAt: '2026-12-01T10:00:00.000Z' },
+      { expectedUpdatedAt: trip.updatedAt },
+    )
+    await expect(
+      tabA.saveTrip({ ...trip, name: 'Pestaña A' }, { expectedUpdatedAt: trip.updatedAt }),
+    ).rejects.toMatchObject({ code: 'conflict', reason: 'stale' })
+
+    const stored: unknown = JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')
+    expect(stored).toMatchObject({ trips: [{ name: 'Otra pestaña' }] })
+  })
+
+  it('corrupt or newer data rejects before the version check', async () => {
+    const corrupt = '{"schemaVersion":1,"trips":[{'
+    const corruptStore = memoryStore({ [DEFAULT_STORAGE_KEY]: corrupt })
+    await expect(
+      createKeyValueTripRepository(corruptStore).saveTrip(trip, { expectedUpdatedAt: null }),
+    ).rejects.toMatchObject({ code: 'corrupt-data' })
+    expect(corruptStore.entries.get(DEFAULT_STORAGE_KEY)).toBe(corrupt)
+
+    const newer = '{"schemaVersion":2,"trips":[]}'
+    const newerStore = memoryStore({ [DEFAULT_STORAGE_KEY]: newer })
+    await expect(
+      createKeyValueTripRepository(newerStore).deleteTrip(trip.id, { expectedUpdatedAt: 'x' }),
+    ).rejects.toMatchObject({ code: 'unsupported-version' })
+    expect(newerStore.entries.get(DEFAULT_STORAGE_KEY)).toBe(newer)
+  })
+
+  describe('setting damaged data aside', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('sets damaged data aside under a key derived from its own key', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-11-24T10:00:00.000Z'))
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const store = memoryStore({ 'custom:key': raw })
+
+      await expect(
+        createKeyValueTripRepository(store, 'custom:key').setAsideDamagedData(),
+      ).resolves.toEqual({ key: 'custom:key:damaged-2026-11-24T10:00:00.000Z' })
+      expect(store.entries.get('custom:key:damaged-2026-11-24T10:00:00.000Z')).toBe(raw)
+      expect(store.entries.has('custom:key')).toBe(false)
+      expect(damagedDataKey('custom:key', new Date('2026-11-24T10:00:00.000Z'))).toBe(
+        'custom:key:damaged-2026-11-24T10:00:00.000Z',
+      )
+    })
+
+    it('never sets aside data from a newer version', async () => {
+      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: '{"schemaVersion":2,"trips":[]}' })
+
+      await expect(createKeyValueTripRepository(store).setAsideDamagedData()).resolves.toBeNull()
+      expect(store.entries.size).toBe(1)
+    })
+
+    it('a failed copy keeps the damaged data in place and rejects write-failed with quota', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const removeItem = vi.fn()
+      const store: KeyValueStore = {
+        getItem: () => raw,
+        setItem: () => {
+          throw new DOMException('Full', 'QuotaExceededError')
+        },
+        removeItem,
+      }
+
+      await expect(createKeyValueTripRepository(store).setAsideDamagedData()).rejects.toMatchObject(
+        { code: 'write-failed', reason: 'quota' },
+      )
+      expect(removeItem).not.toHaveBeenCalled()
+    })
+
+    it('an unreadable store cannot be set aside', async () => {
+      const store: KeyValueStore = {
+        getItem: () => {
+          throw new DOMException('Blocked', 'SecurityError')
+        },
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      }
+
+      await expect(createKeyValueTripRepository(store).setAsideDamagedData()).rejects.toMatchObject(
+        { code: 'unavailable' },
+      )
+    })
   })
 })

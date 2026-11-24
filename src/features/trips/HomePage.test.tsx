@@ -157,6 +157,7 @@ describe('My trips dashboard', () => {
       getTrip: () => Promise.reject(new Error('boom')),
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
+      setAsideDamagedData: () => Promise.resolve(null),
     }
     await renderHome([], failing)
 

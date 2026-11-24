@@ -34,6 +34,7 @@ function memoryRepository(overrides: Partial<TripRepository> = {}) {
       stored.delete(id)
       return Promise.resolve()
     },
+    setAsideDamagedData: () => Promise.resolve(null),
     ...overrides,
   }
   return { repository, stored }
