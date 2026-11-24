@@ -157,10 +157,13 @@ export function UndoToast({
   useLayoutEffect(() => {
     const bar = fixedBar.current
     if (!bar || !onClearance || typeof ResizeObserver === 'undefined') return
-    // What the toast hides is its height plus its offset above the viewport bottom.
+    // What the toast hides is its height plus its offset above the viewport bottom, minus the
+    // bottom padding `main` already reserves (for the fixed "Nuevo viaje" button on mobile).
     const report = () => {
       const { top, height } = bar.getBoundingClientRect()
-      onClearance(height > 0 ? Math.ceil(window.innerHeight - top) : 0)
+      const main = bar.closest('main')
+      const reserved = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0
+      onClearance(height > 0 ? Math.max(0, Math.ceil(window.innerHeight - top - reserved)) : 0)
     }
     report()
     const observer = new ResizeObserver(report)
