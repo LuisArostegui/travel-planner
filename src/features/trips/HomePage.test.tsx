@@ -1,0 +1,162 @@
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RepositoryContext } from '../../app/repositoryContext'
+import { createTrip, type Trip, type TripDates } from '../../domain'
+import { createKeyValueTripRepository, type TripRepository } from '../../persistence'
+import { testDeps } from '../../test/fixtures'
+import { memoryStore } from '../../test/memoryStore'
+import { HomePage } from './HomePage'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 2, 12, 10, 0))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const deps = testDeps()
+function trip(destination: string, dates: TripDates | null = null): Trip {
+  return createTrip({ destination, dates }, deps)
+}
+
+const lisboa = trip('Lisboa', { start: '2026-03-11', end: '2026-03-15' })
+const roma = trip('Roma', { start: '2026-04-02', end: '2026-04-05' })
+const sevilla = trip('Sevilla', { start: '2026-03-20', end: '2026-03-22' })
+const oporto = trip('Oporto')
+const berlin = trip('Berlín')
+const madrid = trip('Madrid', { start: '2026-01-10', end: '2026-01-12' })
+const paris = trip('París', { start: '2026-02-01', end: '2026-02-03' })
+
+async function renderHome(trips: Trip[], repositoryOverride?: TripRepository) {
+  const repository = createKeyValueTripRepository(memoryStore())
+  for (const t of trips) await repository.saveTrip(t)
+  render(
+    <RepositoryContext value={repositoryOverride ?? repository}>
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    </RepositoryContext>,
+  )
+}
+
+function h2s() {
+  return screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+}
+
+function h3sIn(region: HTMLElement) {
+  return within(region)
+    .getAllByRole('heading', { level: 3 })
+    .map((h) => h.textContent)
+}
+
+describe('My trips dashboard', () => {
+  it('empty state explains and offers one next step', async () => {
+    await renderHome([])
+
+    const region = await screen.findByRole('region', { name: 'Tu primera ruta empieza aquí' })
+    expect(within(region).getByText(/Crea un viaje con su destino/)).toBeVisible()
+    expect(within(region).getByText('Tus viajes se guardan en este navegador.')).toBeVisible()
+    const links = within(region).getAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAccessibleName('Nuevo viaje')
+    expect(links[0]).toHaveAttribute('href', '/trips/new')
+  })
+
+  it('shows only non-empty sections, in order', async () => {
+    await renderHome([madrid, oporto, paris, berlin, roma, sevilla, lisboa])
+    await screen.findByRole('heading', { level: 2, name: 'En curso' })
+    expect(h2s()).toEqual(['En curso', 'Próximos', 'Sin fecha', 'Pasados'])
+  })
+
+  it('omits empty sections', async () => {
+    await renderHome([oporto, madrid])
+    await screen.findByRole('heading', { level: 2, name: 'Sin fecha' })
+    expect(h2s()).toEqual(['Sin fecha', 'Pasados'])
+  })
+
+  it('puts the in-progress trip first with its day and a Ver hoy link', async () => {
+    await renderHome([roma, madrid, lisboa])
+
+    await screen.findByRole('heading', { level: 2, name: 'En curso' })
+    expect(h2s()[0]).toBe('En curso')
+    const region = screen.getByRole('region', { name: 'En curso' })
+    expect(within(region).getByText('Hoy, día 2 de 5')).toBeVisible()
+    expect(within(region).getByRole('heading', { level: 3, name: 'Lisboa' })).toBeVisible()
+    expect(within(region).getByRole('link', { name: 'Ver hoy en Lisboa' })).toHaveAttribute(
+      'href',
+      `/trips/${lisboa.id}`,
+    )
+    expect(screen.getAllByRole('link', { name: /^Ver hoy/ })).toHaveLength(1)
+  })
+
+  it('gives each trip in progress its own Ver hoy link, stacked in one column', async () => {
+    const faro = trip('Faro', { start: '2026-03-12', end: '2026-03-13' })
+    await renderHome([lisboa, faro])
+
+    const region = await screen.findByRole('region', { name: 'En curso' })
+    expect(h3sIn(region)).toEqual(['Lisboa', 'Faro'])
+    expect(within(region).getByText('Hoy, día 1 de 2')).toBeVisible()
+    expect(within(region).getByRole('link', { name: 'Ver hoy en Faro' })).toHaveAttribute(
+      'href',
+      `/trips/${faro.id}`,
+    )
+    expect(
+      within(region)
+        .getAllByRole('link', { name: /^Ver hoy/ })
+        .map((link) => link.textContent),
+    ).toEqual(['Ver hoy en Lisboa', 'Ver hoy en Faro'])
+  })
+
+  it('links every trip to its detail', async () => {
+    const all = [lisboa, roma, sevilla, oporto, madrid]
+    await renderHome(all)
+    await screen.findByRole('heading', { level: 2, name: 'En curso' })
+
+    for (const t of all) {
+      const links = screen.getAllByRole('link', { name: new RegExp(t.destination) })
+      for (const link of links) expect(link).toHaveAttribute('href', `/trips/${t.id}`)
+    }
+    expect(screen.getByRole('link', { name: /Sevilla/ })).toHaveTextContent(
+      '20–22 de marzo de 2026',
+    )
+    expect(screen.getByRole('link', { name: /Madrid/ })).toHaveTextContent('10–12 de enero de 2026')
+  })
+
+  it('orders upcoming by start and undated newest first', async () => {
+    await renderHome([roma, sevilla, oporto, berlin])
+
+    const upcoming = await screen.findByRole('region', { name: 'Próximos' })
+    expect(h3sIn(upcoming)).toEqual(['Sevilla', 'Roma'])
+    expect(h3sIn(screen.getByRole('region', { name: 'Sin fecha' }))).toEqual(['Berlín', 'Oporto'])
+  })
+
+  it('shows undated trips with Sin fechas', async () => {
+    await renderHome([oporto])
+
+    const region = await screen.findByRole('region', { name: 'Sin fecha' })
+    expect(within(region).getByRole('link', { name: /Oporto/ })).toHaveTextContent('Sin fechas')
+  })
+
+  it('orders past trips by most recent end first', async () => {
+    await renderHome([madrid, paris])
+
+    const region = await screen.findByRole('region', { name: 'Pasados' })
+    expect(h3sIn(region)).toEqual(['París', 'Madrid'])
+  })
+
+  it('keeps the loading message and the read error', async () => {
+    const failing: TripRepository = {
+      listTrips: () => Promise.reject(new Error('boom')),
+      getTrip: () => Promise.reject(new Error('boom')),
+      saveTrip: () => Promise.resolve(),
+      deleteTrip: () => Promise.resolve(),
+    }
+    await renderHome([], failing)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando tus viajes…')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se han podido cargar tus viajes')
+  })
+})

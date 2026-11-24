@@ -1,6 +1,14 @@
 import { Link } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
-import { tripDisplayName, type Trip } from '../../domain'
+import {
+  groupTrips,
+  localIsoDate,
+  tripDayCount,
+  tripDayNumber,
+  tripDisplayName,
+  type IsoDate,
+  type Trip,
+} from '../../domain'
 import { formatTripDates } from '../../shared/format'
 import { PageTitle } from '../../shared/PageTitle'
 import { ErrorMessage, LoadingMessage } from '../../shared/StatusMessage'
@@ -9,7 +17,11 @@ import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
 
-/** My trips (`/`). Grouping by in progress, upcoming, undated and past arrives in TP-08. */
+/**
+ * My trips (`/`). Trips are grouped into in progress, upcoming, undated and past (D-29), and
+ * trips in progress come first with "Ver hoy" (D-35). Today is the device's local date,
+ * worked out once per render and passed to the pure `groupTrips`.
+ */
 export function HomePage() {
   useDocumentTitle(strings.home.title)
   const repository = useTripRepository()
@@ -25,7 +37,7 @@ export function HomePage() {
         <ErrorMessage title={strings.loadError.title}>{strings.loadError.body}</ErrorMessage>
       )}
       {trips.status === 'success' &&
-        (trips.data.length === 0 ? <EmptyState /> : <TripList trips={trips.data} />)}
+        (trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />)}
 
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link
@@ -38,16 +50,27 @@ export function HomePage() {
   )
 }
 
+/** Decorative route from the canvas: a yellow first station, then two white ones on a dashed line. */
+function EmptyRoute() {
+  return (
+    <div aria-hidden="true" className="relative flex w-full max-w-90 items-center justify-between">
+      <span className="absolute inset-x-3 top-1/2 border-t-4 border-dashed border-grava" />
+      <span className="relative size-8 rounded-full border-4 border-abismo bg-senal" />
+      <span className="relative size-5 rounded-full border-2 border-abismo bg-papel" />
+      <span className="relative size-5 rounded-full border-2 border-abismo bg-papel" />
+    </div>
+  )
+}
+
 function EmptyState() {
   return (
-    <section
-      aria-labelledby="empty-title"
-      className="mt-8 rounded-2xl border-2 border-dashed border-grava bg-papel p-8"
-    >
-      <h2 id="empty-title" className="font-display text-card">
+    <section aria-labelledby="empty-title" className="mt-12 max-w-2xl">
+      <EmptyRoute />
+      <h2 id="empty-title" className="mt-6 font-display text-card text-balance wrap-anywhere">
         {strings.home.emptyTitle}
       </h2>
-      <p className="mt-2 text-pizarra">{strings.home.emptyBody}</p>
+      <p className="mt-4 text-body">{strings.home.emptyBody}</p>
+      <p className="mt-2 text-meta text-pizarra">{strings.home.storageNote}</p>
       <Link to="/trips/new" className={`${ui.primaryAction} mt-6 hidden md:inline-flex`}>
         {strings.nav.newTrip}
       </Link>
@@ -55,28 +78,112 @@ function EmptyState() {
   )
 }
 
+const groupOrder = ['inProgress', 'upcoming', 'undated', 'past'] as const
+
+function TripGroupsView({ trips }: { trips: Trip[] }) {
+  const today = localIsoDate(new Date())
+  const groups = groupTrips(trips, today)
+
+  return (
+    <div>
+      {groupOrder
+        .filter((key) => groups[key].length > 0)
+        .map((key) => (
+          <section key={key} aria-labelledby={`group-${key}`} className="mt-12 first:mt-8">
+            <h2 id={`group-${key}`} className="font-display text-day">
+              {strings.home.groups[key]}
+            </h2>
+            {/* In-progress cards stack in one column: their destination needs the full width. */}
+            <ul
+              className={`mt-4 grid grid-cols-1 gap-3 ${key === 'inProgress' ? '' : 'md:grid-cols-2'}`}
+            >
+              {groups[key].map((trip) => (
+                // In two-column groups a lone last card spans both, as the canvas draws single cards.
+                <li
+                  key={trip.id}
+                  className={`min-w-0 ${key === 'inProgress' ? '' : 'md:last:odd:col-span-2'}`}
+                >
+                  {key === 'inProgress' ? (
+                    <InProgressCard trip={trip} today={today} />
+                  ) : (
+                    <TripCard trip={trip} variant={key} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+    </div>
+  )
+}
+
+function InProgressCard({ trip, today }: { trip: Trip; today: IsoDate }) {
+  const name = tripDisplayName(trip)
+  const day = tripDayNumber(trip, today)
+  const total = tripDayCount(trip)
+
+  return (
+    <div className="rounded-3xl bg-papel p-6 ring-3 ring-abismo">
+      <Link to={`/trips/${trip.id}`} className="group block rounded-xl">
+        {day !== null && (
+          <span className="inline-flex min-h-8 items-center gap-2 rounded-full bg-senal-clara px-3 text-label font-bold">
+            <span
+              aria-hidden="true"
+              className="size-3 rounded-full border-2 border-abismo bg-senal"
+            />
+            {strings.home.todayTag(day, total)}
+          </span>
+        )}
+        <h3 className="mt-4 font-display text-destination wrap-anywhere group-hover:underline">
+          {name}
+        </h3>
+        <span className="mt-2 block text-body tabular-nums">
+          {trip.dates ? formatTripDates(trip.dates) : strings.trip.undated}
+        </span>
+      </Link>
+      <Link
+        to={`/trips/${trip.id}`}
+        className={`${ui.primaryAction} mt-6 flex w-full md:inline-flex md:w-auto`}
+      >
+        <span>
+          {strings.home.seeToday}{' '}
+          <span className="sr-only">{strings.home.seeTodayContext(name)}</span>
+        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="size-5 fill-none stroke-senal"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </Link>
+    </div>
+  )
+}
+
+const cardVariants = {
+  upcoming: { box: 'bg-papel', name: 'text-card' },
+  undated: { box: 'border-2 border-dashed border-grava', name: 'text-card' },
+  past: { box: 'bg-pasado', name: 'text-section' },
+} as const
+
 /**
  * `grid-cols-1` sizes the mobile column to the viewport (`minmax(0, 1fr)`) instead of to the
  * longest word, and names wrap anywhere, so a long unbroken name never widens the page.
  */
-function TripList({ trips }: { trips: Trip[] }) {
+function TripCard({ trip, variant }: { trip: Trip; variant: keyof typeof cardVariants }) {
+  const styles = cardVariants[variant]
   return (
-    <ul aria-label={strings.home.tripsLabel} className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-2">
-      {trips.map((trip) => (
-        <li key={trip.id} className="min-w-0">
-          <Link
-            to={`/trips/${trip.id}`}
-            className="block rounded-2xl bg-papel p-6 hover:text-transport"
-          >
-            <span className="block font-display text-card wrap-anywhere">
-              {tripDisplayName(trip)}
-            </span>
-            <span className="mt-2 block text-meta text-pizarra">
-              {trip.dates ? formatTripDates(trip.dates) : strings.trip.undated}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <Link to={`/trips/${trip.id}`} className={`group block h-full rounded-2xl p-6 ${styles.box}`}>
+      <h3 className={`font-display ${styles.name} wrap-anywhere group-hover:underline`}>
+        {tripDisplayName(trip)}
+      </h3>
+      <span className="mt-2 block text-meta tabular-nums text-pizarra">
+        {trip.dates ? formatTripDates(trip.dates) : strings.trip.undated}
+      </span>
+    </Link>
   )
 }

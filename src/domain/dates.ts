@@ -28,6 +28,14 @@ function fromUtcMs(ms: number): IsoDate {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
+/** Device-local calendar date of `now`, zero-padded `YYYY-MM-DD`. Not UTC. */
+export function localIsoDate(now: Date): IsoDate {
+  const year = String(now.getFullYear()).padStart(4, '0')
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 /** True for a real calendar date in `YYYY-MM-DD` form (rejects 2026-02-30). */
 export function isIsoDate(value: string): boolean {
   return !Number.isNaN(toUtcMs(value))
@@ -41,6 +49,16 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   const ms = toUtcMs(date)
   if (Number.isNaN(ms)) throw new RangeError(`Invalid ISO date: ${date}`)
   return fromUtcMs(ms + days * DAY_MS)
+}
+
+/** Whole days from `start` to `end` (negative when `end` is earlier), without listing dates. */
+export function daysBetween(start: IsoDate, end: IsoDate): number {
+  const startMs = toUtcMs(start)
+  const endMs = toUtcMs(end)
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    throw new RangeError(`Invalid ISO date range: ${start}..${end}`)
+  }
+  return Math.round((endMs - startMs) / DAY_MS)
 }
 
 /** Every date from `start` to `end`, both included. Empty when `end` is before `start`. */

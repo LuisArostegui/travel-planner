@@ -9,5 +9,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // A fixed non-UTC zone, so local-date tests catch UTC mistakes on CI (which runs in UTC).
+    env: { TZ: 'Pacific/Auckland' },
   },
 })

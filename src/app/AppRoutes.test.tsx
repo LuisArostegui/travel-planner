@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTrip, type Trip } from '../domain'
 import { createKeyValueTripRepository, type TripRepository } from '../persistence'
 import { testDeps } from '../test/fixtures'
@@ -31,6 +31,17 @@ function renderAt(path: string, repository: TripRepository) {
   return userEvent.setup()
 }
 
+// A fixed clock (1 June 2026), so the Lisboa fixture is always a past trip and these tests
+// never depend on the day they run.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 5, 1, 10, 0))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 const deps = testDeps()
 const lisbon = createTrip(
   { destination: 'Lisboa', dates: { start: '2026-03-12', end: '2026-03-16' } },
@@ -43,7 +54,9 @@ describe('My trips (/)', () => {
     renderAt('/', await repositoryWith([]))
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando tus viajes…')
-    expect(await screen.findByRole('heading', { name: 'Aún no tienes viajes' })).toBeVisible()
+    expect(
+      await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' }),
+    ).toBeVisible()
     expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toBeVisible()
     expect(document.title).toBe('Mis viajes · Travel Planner')
   })
@@ -51,11 +64,10 @@ describe('My trips (/)', () => {
   it('lists saved trips with their dates', async () => {
     renderAt('/', await repositoryWith([lisbon, porto]))
 
-    const list = await screen.findByRole('list', { name: 'Tus viajes' })
-    expect(within(list).getByRole('link', { name: /Lisboa/ })).toHaveTextContent(
+    expect(await screen.findByRole('link', { name: /Lisboa/ })).toHaveTextContent(
       '12–16 de marzo de 2026',
     )
-    expect(within(list).getByRole('link', { name: /Oporto/ })).toHaveTextContent('Sin fechas')
+    expect(screen.getByRole('link', { name: /Oporto/ })).toHaveTextContent('Sin fechas')
   })
 
   it('explains a read failure instead of showing a blank screen', async () => {
@@ -136,7 +148,7 @@ describe('Trip (/trips/:tripId)', () => {
       getTrip: () => Promise.reject(new Error('boom')),
     }
     const user = renderAt('/', failingTrip)
-    await screen.findByRole('list', { name: 'Tus viajes' })
+    await screen.findByRole('link', { name: /Lisboa/ })
     expect(document.title).toBe('Mis viajes · Travel Planner')
 
     await user.click(screen.getByRole('link', { name: /Lisboa/ }))
