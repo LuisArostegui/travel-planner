@@ -7,6 +7,7 @@ import { createKeyValueTripRepository, type TripRepository } from '../../persist
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from './HomePage'
+import { RecentlyDeletedProvider } from './recentlyDeleted'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -35,9 +36,11 @@ async function renderHome(trips: Trip[], repositoryOverride?: TripRepository) {
   for (const t of trips) await repository.saveTrip(t)
   render(
     <RepositoryContext value={repositoryOverride ?? repository}>
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
+      <RecentlyDeletedProvider>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
     </RepositoryContext>,
   )
 }
@@ -156,7 +159,14 @@ describe('My trips dashboard', () => {
     }
     await renderHome([], failing)
 
-    expect(screen.getByRole('status')).toHaveTextContent('Cargando tus viajes…')
+    expect(screen.getByText('Cargando tus viajes…')).toHaveAttribute('role', 'status')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se han podido cargar tus viajes')
+  })
+
+  it('shows no undo toast when nothing was deleted', async () => {
+    await renderHome([lisboa])
+
+    await screen.findByRole('heading', { level: 3, name: 'Lisboa' })
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeInTheDocument()
   })
 })

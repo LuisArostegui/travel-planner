@@ -1,0 +1,299 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RepositoryContext } from '../../app/repositoryContext'
+import { createTrip, type Trip } from '../../domain'
+import { RepositoryError, type TripRepository } from '../../persistence'
+import { testDeps } from '../../test/fixtures'
+import { RecentlyDeletedProvider, UndoToast } from './recentlyDeleted'
+import { useRecentlyDeleted } from './recentlyDeletedContext'
+
+// Fake setTimeout hangs Testing Library's async helpers, so this file only uses fireEvent and act.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const deps = testDeps()
+const lisboa = createTrip({ destination: 'Lisboa' }, deps)
+const oporto = createTrip({ destination: 'Oporto' }, deps)
+
+function memoryRepository(overrides: Partial<TripRepository> = {}) {
+  const stored = new Map<string, Trip>()
+  const repository: TripRepository = {
+    listTrips: () => Promise.resolve([...stored.values()]),
+    getTrip: (id) => Promise.resolve(stored.get(id)),
+    saveTrip: (trip) => {
+      stored.set(trip.id, trip)
+      return Promise.resolve()
+    },
+    deleteTrip: (id) => {
+      stored.delete(id)
+      return Promise.resolve()
+    },
+    ...overrides,
+  }
+  return { repository, stored }
+}
+
+function gate() {
+  let release = () => {}
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+function Remember() {
+  const { remember } = useRecentlyDeleted()
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          remember(lisboa)
+        }}
+      >
+        Recordar Lisboa
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          remember(oporto)
+        }}
+      >
+        Recordar Oporto
+      </button>
+    </>
+  )
+}
+
+function renderToast(repository: TripRepository) {
+  const onRestored = vi.fn()
+  const view = render(
+    <RepositoryContext value={repository}>
+      <RecentlyDeletedProvider>
+        <Remember />
+        <UndoToast onRestored={onRestored} />
+      </RecentlyDeletedProvider>
+    </RepositoryContext>,
+  )
+  return { ...view, onRestored }
+}
+
+function click(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+
+function focusButton(name: string) {
+  act(() => {
+    screen.getByRole('button', { name }).focus()
+  })
+}
+
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+const deshacer = () => screen.queryByRole('button', { name: 'Deshacer' })
+
+describe('undo toast', () => {
+  it('offers Deshacer with the trip name without taking focus', () => {
+    renderToast(memoryRepository().repository)
+    focusButton('Recordar Lisboa')
+    click('Recordar Lisboa')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Lisboa».')
+    expect(screen.getByRole('button', { name: 'Deshacer' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Recordar Lisboa' })).toHaveFocus()
+  })
+
+  it('the offer expires exactly 10 seconds after the deletion', () => {
+    renderToast(memoryRepository().repository)
+    click('Recordar Lisboa')
+
+    advance(9_999)
+    expect(deshacer()).toBeInTheDocument()
+    advance(1)
+    expect(deshacer()).not.toBeInTheDocument()
+    expect(screen.queryByText('Has borrado «Lisboa».')).not.toBeInTheDocument()
+  })
+
+  it('the countdown pauses while focus is inside the toast and resumes with the remaining time', () => {
+    renderToast(memoryRepository().repository)
+    click('Recordar Lisboa')
+    advance(4_000)
+
+    focusButton('Deshacer')
+    advance(60_000)
+    expect(deshacer()).toBeInTheDocument()
+
+    focusButton('Recordar Lisboa')
+    advance(5_999)
+    expect(deshacer()).toBeInTheDocument()
+    advance(1)
+    expect(deshacer()).not.toBeInTheDocument()
+  })
+
+  it('the countdown pauses while the pointer is over the toast, until both pointer and focus have left', () => {
+    renderToast(memoryRepository().repository)
+    click('Recordar Lisboa')
+    advance(3_000)
+
+    const toast = screen.getByRole('status')
+    fireEvent.pointerEnter(toast)
+    focusButton('Deshacer')
+    fireEvent.pointerLeave(toast)
+    advance(20_000)
+    expect(deshacer()).toBeInTheDocument()
+
+    focusButton('Recordar Lisboa')
+    advance(6_999)
+    expect(deshacer()).toBeInTheDocument()
+    advance(1)
+    expect(deshacer()).not.toBeInTheDocument()
+  })
+
+  it('a new deletion replaces the previous offer and restarts the window', () => {
+    renderToast(memoryRepository().repository)
+    click('Recordar Lisboa')
+    advance(6_000)
+    click('Recordar Oporto')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Oporto».')
+    expect(screen.queryByText(/Lisboa\./)).not.toBeInTheDocument()
+    advance(9_999)
+    expect(deshacer()).toBeInTheDocument()
+    advance(1)
+    expect(deshacer()).not.toBeInTheDocument()
+  })
+
+  it('Deshacer writes the trip back exactly as it was', async () => {
+    const { repository, stored } = memoryRepository()
+    const saveTrip = vi.spyOn(repository, 'saveTrip')
+    const { onRestored } = renderToast(repository)
+    click('Recordar Lisboa')
+
+    await act(async () => {
+      click('Deshacer')
+      await Promise.resolve()
+    })
+
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    expect(saveTrip.mock.calls[0]?.[0]).toStrictEqual(lisboa)
+    expect(stored.get(lisboa.id)).toStrictEqual(lisboa)
+    expect(onRestored).toHaveBeenCalledWith(lisboa)
+    expect(deshacer()).not.toBeInTheDocument()
+  })
+
+  it('while restoring: Deshaciendo…, a second click writes nothing more and the window does not expire', async () => {
+    const write = gate()
+    const { repository } = memoryRepository()
+    const saveTrip = vi.fn(() => write.promise)
+    const { onRestored } = renderToast({ ...repository, saveTrip })
+    click('Recordar Lisboa')
+
+    await act(async () => {
+      click('Deshacer')
+      await Promise.resolve()
+    })
+    const busy = screen.getByRole('button', { name: 'Deshaciendo…' })
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    await act(async () => {
+      fireEvent.click(busy)
+      await Promise.resolve()
+    })
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    advance(20_000)
+    expect(screen.getByRole('button', { name: 'Deshaciendo…' })).toBeInTheDocument()
+
+    await act(async () => {
+      write.release()
+      await write.promise
+    })
+    expect(onRestored).toHaveBeenCalledTimes(1)
+  })
+
+  describe('after a failed restore', () => {
+    function failingOnce() {
+      const { repository, stored } = memoryRepository()
+      let fail = true
+      const saveTrip = vi.fn((trip: Trip) => {
+        if (fail) return Promise.reject(new RepositoryError('write-failed', 'quota'))
+        stored.set(trip.id, trip)
+        return Promise.resolve()
+      })
+      return {
+        repository: { ...repository, saveTrip },
+        stored,
+        allow: () => {
+          fail = false
+        },
+      }
+    }
+
+    async function failRestore(repository: TripRepository) {
+      const view = renderToast(repository)
+      focusButton('Recordar Lisboa')
+      click('Recordar Lisboa')
+      focusButton('Deshacer')
+      await act(async () => {
+        click('Deshacer')
+        await Promise.resolve()
+      })
+      return view
+    }
+
+    it('turns the toast into an alert with no countdown, and Volver a intentarlo can succeed', async () => {
+      const { repository, allow } = failingOnce()
+      const { onRestored } = await failRestore(repository)
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('No se ha podido restaurar «Lisboa».')
+      expect(alert).toHaveTextContent(
+        'Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+      )
+      expect(onRestored).not.toHaveBeenCalled()
+      advance(60_000)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+
+      allow()
+      await act(async () => {
+        click('Volver a intentarlo')
+        await Promise.resolve()
+      })
+      expect(onRestored).toHaveBeenCalledWith(lisboa)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('puts focus on Volver a intentarlo', async () => {
+      await failRestore(failingOnce().repository)
+
+      expect(screen.getByRole('button', { name: 'Volver a intentarlo' })).toHaveFocus()
+    })
+
+    it('Cerrar drops the trip', async () => {
+      await failRestore(failingOnce().repository)
+
+      click('Cerrar')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.queryByText(/Has borrado/)).not.toBeInTheDocument()
+
+      click('Recordar Oporto')
+      expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Oporto».')
+    })
+  })
+
+  it('unmounting clears the countdown', () => {
+    const { unmount } = renderToast(memoryRepository().repository)
+    click('Recordar Lisboa')
+    expect(vi.getTimerCount()).toBe(1)
+
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})

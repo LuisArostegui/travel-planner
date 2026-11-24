@@ -1,0 +1,254 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+import { AppLayout } from '../../app/AppLayout'
+import { RepositoryContext } from '../../app/repositoryContext'
+import { createTrip, type Trip } from '../../domain'
+import {
+  createKeyValueTripRepository,
+  RepositoryError,
+  type TripRepository,
+} from '../../persistence'
+import { lisbonTrip, testDeps } from '../../test/fixtures'
+import { memoryStore } from '../../test/memoryStore'
+import { DeleteTripSection } from './DeleteTripDialog'
+import { HomePage } from './HomePage'
+import { RecentlyDeletedProvider } from './recentlyDeleted'
+
+function CurrentPath() {
+  return <p data-testid="path">{useLocation().pathname}</p>
+}
+
+async function renderSection(
+  trip: Trip,
+  wrap: (repository: TripRepository) => TripRepository = (r) => r,
+) {
+  const inner = createKeyValueTripRepository(memoryStore())
+  await inner.saveTrip(trip)
+  const repository = wrap(inner)
+  const user = userEvent.setup()
+  render(
+    <RepositoryContext value={repository}>
+      <RecentlyDeletedProvider>
+        <MemoryRouter initialEntries={['/edit']}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="edit" element={<DeleteTripSection trip={trip} />} />
+            </Route>
+          </Routes>
+          <CurrentPath />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
+    </RepositoryContext>,
+  )
+  return { user, repository: inner }
+}
+
+const openButton = () => screen.getByRole('button', { name: 'Borrar viaje…' })
+const path = () => screen.getByTestId('path')
+
+async function openDialog(user: ReturnType<typeof userEvent.setup>, name = 'Lisboa') {
+  await user.click(openButton())
+  return screen.getByRole('dialog', { name: `¿Borrar «${name}»?` })
+}
+
+describe('delete trip section', () => {
+  it('shows the delete area', async () => {
+    await renderSection(lisbonTrip())
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Borrar viaje' })).toBeVisible()
+    expect(screen.getByText('Se borra el viaje con todo lo que contiene.')).toBeVisible()
+    expect(openButton()).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens a dialog that names the trip, its dates and what will be deleted', async () => {
+    const { user } = await renderSection(lisbonTrip({ stays: true }))
+    const dialog = await openDialog(user)
+
+    expect(dialog).toHaveAccessibleDescription(
+      'Se borrarán 4 actividades, 2 estancias, 1 idea, 1 nota y 1 contacto.',
+    )
+    expect(within(dialog).getByText('12–16 de marzo de 2026')).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.',
+      ),
+    ).toBeVisible()
+  })
+
+  it('an empty undated trip says it has nothing inside', async () => {
+    const { user } = await renderSection(createTrip({ destination: 'Oporto' }, testDeps()))
+    const dialog = await openDialog(user, 'Oporto')
+
+    expect(
+      within(dialog).getByText('El viaje no tiene actividades, estancias ni ideas.'),
+    ).toBeVisible()
+    expect(within(dialog).getByText('Sin fechas')).toBeVisible()
+  })
+
+  it('uses singular forms', async () => {
+    const base = lisbonTrip({ stays: true })
+    const trip: Trip = {
+      ...base,
+      activities: base.activities.slice(0, 1),
+      stays: base.stays.slice(0, 1),
+      notes: [],
+      contacts: [],
+    }
+    const idea = base.activities.at(-1)
+    const withIdea: Trip = idea ? { ...trip, activities: [...trip.activities, idea] } : trip
+    const { user } = await renderSection(withIdea)
+    const dialog = await openDialog(user)
+
+    expect(dialog).toHaveAccessibleDescription('Se borrarán 1 actividad, 1 estancia y 1 idea.')
+  })
+
+  it('Cancelar has the initial focus', async () => {
+    const { user } = await renderSection(lisbonTrip())
+    const dialog = await openDialog(user)
+
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+  })
+
+  it('Cancelar closes without deleting and returns focus to Borrar viaje…', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip)
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await repository.getTrip(trip.id)).toBeDefined()
+    expect(openButton()).toHaveFocus()
+  })
+
+  it('Escape closes the dialog the same way', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip)
+    await openDialog(user)
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await repository.getTrip(trip.id)).toBeDefined()
+    expect(openButton()).toHaveFocus()
+  })
+})
+
+describe('confirming', () => {
+  it('deletes the trip and lands on My trips with the undo toast', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip)
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+
+    expect(await screen.findByText('Has borrado «Lisboa».')).toBeVisible()
+    expect(path()).toHaveTextContent(/^\/$/)
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Deshacer' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Deshacer' })).not.toHaveFocus()
+    expect(await repository.getTrip(trip.id)).toBeUndefined()
+  })
+
+  it('while deleting, Borrando…, a second click and Escape do nothing', async () => {
+    let release = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const deleteTrip = vi.fn(() => pending)
+    const { user } = await renderSection(lisbonTrip(), (r) => ({ ...r, deleteTrip }))
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    const busy = within(dialog).getByRole('button', { name: 'Borrando…' })
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    await user.click(busy)
+    expect(deleteTrip).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    release()
+    await waitFor(() => {
+      expect(path()).toHaveTextContent(/^\/$/)
+    })
+  })
+
+  it('a failed delete keeps the dialog open with an alert and the trip stored', async () => {
+    const trip = lisbonTrip()
+    const deleteTrip = vi
+      .fn<TripRepository['deleteTrip']>()
+      .mockRejectedValueOnce(new RepositoryError('write-failed', 'quota'))
+    const { user, repository } = await renderSection(trip, (r) => ({ ...r, deleteTrip }))
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('No se ha podido borrar el viaje')
+    expect(alert).toHaveTextContent('El viaje sigue guardado.')
+    expect(within(dialog).getByRole('button', { name: 'Borrar viaje' })).toHaveFocus()
+    expect(await repository.getTrip(trip.id)).toBeDefined()
+    expect(path()).toHaveTextContent('/edit')
+    expect(screen.queryByText(/Has borrado/)).not.toBeInTheDocument()
+
+    deleteTrip.mockImplementation((id) => repository.deleteTrip(id))
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    expect(await screen.findByText('Has borrado «Lisboa».')).toBeVisible()
+    expect(await repository.getTrip(trip.id)).toBeUndefined()
+  })
+})
+
+describe('undo in My trips', () => {
+  it('restores the complete trip, reloads the list and focuses its link', async () => {
+    const trip = lisbonTrip({ stays: true })
+    const { user, repository } = await renderSection(trip)
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+
+    expect(await screen.findByText('Viaje restaurado: «Lisboa».')).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: /Lisboa/ })
+    expect(link).toHaveAttribute('href', `/trips/${trip.id}`)
+    await waitFor(() => {
+      expect(link).toHaveFocus()
+    })
+    expect(await repository.getTrip(trip.id)).toStrictEqual(trip)
+    expect(screen.queryByText(/Has borrado/)).not.toBeInTheDocument()
+  })
+
+  it('a failed restore says so and never says it was restored', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip, (r) => ({
+      ...r,
+      saveTrip: () => Promise.reject(new RepositoryError('write-failed', 'quota')),
+    }))
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se ha podido restaurar «Lisboa».',
+    )
+    expect(screen.queryByText(/Viaje restaurado/)).not.toBeInTheDocument()
+    expect(await repository.getTrip(trip.id)).toBeUndefined()
+  })
+
+  it('Cerrar moves focus to the Mis viajes heading', async () => {
+    const { user } = await renderSection(lisbonTrip(), (r) => ({
+      ...r,
+      saveTrip: () => Promise.reject(new RepositoryError('write-failed', 'quota')),
+    }))
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    await user.click(await screen.findByRole('button', { name: 'Cerrar' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Volver a intentarlo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+  })
+})

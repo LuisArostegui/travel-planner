@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import {
@@ -16,6 +17,7 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
+import { UndoToast } from './recentlyDeleted'
 
 /**
  * My trips (`/`). Trips are grouped into in progress, upcoming, undated and past (D-29), and
@@ -25,7 +27,16 @@ import { useLoad } from '../../shared/useLoad'
 export function HomePage() {
   useDocumentTitle(strings.home.title)
   const repository = useTripRepository()
-  const trips = useLoad('trips', () => repository.listTrips())
+  const [refresh, setRefresh] = useState(0)
+  const [restored, setRestored] = useState<Trip | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const trips = useLoad(`trips:${String(refresh)}`, () => repository.listTrips())
+
+  // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
+  useEffect(() => {
+    if (trips.status !== 'success' || !restored) return
+    list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${restored.id}"]`)?.focus()
+  }, [trips.status, restored])
 
   return (
     <>
@@ -36,8 +47,21 @@ export function HomePage() {
       {trips.status === 'error' && (
         <ErrorMessage title={strings.loadError.title}>{strings.loadError.body}</ErrorMessage>
       )}
-      {trips.status === 'success' &&
-        (trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />)}
+      {trips.status === 'success' && (
+        <div ref={list}>
+          {trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />}
+        </div>
+      )}
+
+      <p role="status" className="sr-only">
+        {restored ? strings.undoDelete.restored(tripDisplayName(restored)) : ''}
+      </p>
+      <UndoToast
+        onRestored={(trip) => {
+          setRestored(trip)
+          setRefresh((n) => n + 1)
+        }}
+      />
 
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link

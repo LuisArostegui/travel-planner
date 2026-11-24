@@ -1,0 +1,246 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { useTripRepository } from '../../app/repositoryContext'
+import { tripDisplayName, type Trip } from '../../domain'
+import { AlertIcon } from '../../shared/StatusMessage'
+import { strings } from '../../shared/strings'
+import { ui } from '../../shared/ui'
+import {
+  RecentlyDeletedContext,
+  UNDO_WINDOW_MS,
+  useRecentlyDeleted,
+  type RecentlyDeleted,
+} from './recentlyDeletedContext'
+
+/**
+ * Holds the last deleted trip in memory for 10 seconds so it can be restored (D-xx undo).
+ * The countdown can pause (focus or pointer in the toast) and resumes with the time left,
+ * and it never runs while a restore is writing or after one failed, so the trip is never
+ * dropped before the write settles and a failure always has something to retry.
+ */
+export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
+  const repository = useTripRepository()
+  const [trip, setTrip] = useState<Trip | null>(null)
+  const tripRef = useRef<Trip | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const remainingMs = useRef(UNDO_WINDOW_MS)
+  const startedAt = useRef(0)
+  const locked = useRef(false)
+  const restoring = useRef<Promise<Trip> | null>(null)
+
+  const stop = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+  }, [])
+
+  const forget = useCallback(() => {
+    stop()
+    locked.current = false
+    tripRef.current = null
+    setTrip(null)
+  }, [stop])
+
+  const start = useCallback(() => {
+    stop()
+    startedAt.current = Date.now()
+    timer.current = setTimeout(forget, remainingMs.current)
+  }, [stop, forget])
+
+  const remember = useCallback(
+    (next: Trip) => {
+      tripRef.current = next
+      locked.current = false
+      remainingMs.current = UNDO_WINDOW_MS
+      setTrip(next)
+      start()
+    },
+    [start],
+  )
+
+  const pause = useCallback(() => {
+    if (timer.current === undefined) return
+    stop()
+    remainingMs.current = Math.max(0, remainingMs.current - (Date.now() - startedAt.current))
+  }, [stop])
+
+  const resume = useCallback(() => {
+    if (!tripRef.current || locked.current || timer.current !== undefined) return
+    start()
+  }, [start])
+
+  const restore = useCallback((): Promise<Trip> => {
+    const current = tripRef.current
+    if (!current) return Promise.reject(new Error('Nothing to restore'))
+    if (restoring.current) return restoring.current
+    stop()
+    locked.current = true
+    const attempt = repository.saveTrip(current).then(
+      () => {
+        restoring.current = null
+        if (tripRef.current === current) forget()
+        return current
+      },
+      (error: unknown) => {
+        restoring.current = null
+        throw error
+      },
+    )
+    restoring.current = attempt
+    return attempt
+  }, [repository, stop, forget])
+
+  useEffect(() => stop, [stop])
+
+  const value = useMemo<RecentlyDeleted>(
+    () => ({ trip, remember, restore, dismiss: forget, pause, resume }),
+    [trip, remember, restore, forget, pause, resume],
+  )
+
+  return <RecentlyDeletedContext value={value}>{children}</RecentlyDeletedContext>
+}
+
+const cardBase =
+  'pointer-events-auto flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-3 pl-4 shadow-lg'
+
+/**
+ * The undo offer, shown in My trips. The polite status region is always mounted, so the
+ * message is a content change that screen readers announce. It never takes focus.
+ * A failed restore swaps the offer for an alert with "Volver a intentarlo" and "Cerrar".
+ */
+export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) {
+  const { trip, restore, dismiss, pause, resume } = useRecentlyDeleted()
+  const [busy, setBusy] = useState(false)
+  const [failedId, setFailedId] = useState<string | null>(null)
+  const guard = useRef(false)
+  const toast = useRef<HTMLDivElement>(null)
+  const retry = useRef<HTMLButtonElement>(null)
+  const focusRetry = useRef(false)
+  const pointerInside = useRef(false)
+  const focusInside = useRef(false)
+  const failed = trip !== null && failedId === trip.id
+
+  useLayoutEffect(() => {
+    if (!trip || failed) {
+      // The card that tracked pointer and focus is gone, so no blur or leave will arrive.
+      pointerInside.current = false
+      focusInside.current = false
+    }
+    if (failed && focusRetry.current) {
+      focusRetry.current = false
+      retry.current?.focus()
+    }
+  }, [trip, failed])
+
+  function settle() {
+    if (pointerInside.current || focusInside.current) pause()
+    else resume()
+  }
+
+  function undo() {
+    if (guard.current) return
+    guard.current = true
+    setBusy(true)
+    restore().then(
+      (restored) => {
+        guard.current = false
+        setBusy(false)
+        onRestored(restored)
+      },
+      () => {
+        focusRetry.current = toast.current?.contains(document.activeElement) ?? false
+        guard.current = false
+        setBusy(false)
+        setFailedId(trip?.id ?? null)
+      },
+    )
+  }
+
+  function close(event: MouseEvent<HTMLButtonElement>) {
+    const main = event.currentTarget.closest('main')
+    dismiss()
+    ;(main?.querySelector('h1') ?? main)?.focus()
+  }
+
+  const name = trip ? tripDisplayName(trip) : ''
+
+  return (
+    <>
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 md:bottom-6">
+        <div className={ui.page}>
+          <div role="status">
+            {trip && !failed && (
+              <div
+                ref={toast}
+                className={`${cardBase} bg-abismo text-papel`}
+                onPointerEnter={() => {
+                  pointerInside.current = true
+                  settle()
+                }}
+                onPointerLeave={() => {
+                  pointerInside.current = false
+                  settle()
+                }}
+                onFocus={() => {
+                  focusInside.current = true
+                  settle()
+                }}
+                onBlur={(event) => {
+                  if (event.currentTarget.contains(event.relatedTarget)) return
+                  focusInside.current = false
+                  settle()
+                }}
+              >
+                <p className="min-w-0 flex-1 wrap-anywhere">{strings.undoDelete.deleted(name)}</p>
+                <button
+                  type="button"
+                  aria-disabled={busy}
+                  onClick={undo}
+                  className="inline-flex min-h-11 items-center rounded-xl bg-senal-clara px-4 font-bold text-abismo"
+                >
+                  {busy ? strings.undoDelete.undoing : strings.undoDelete.undo}
+                </button>
+              </div>
+            )}
+          </div>
+          {trip && failed && (
+            <div
+              ref={toast}
+              role="alert"
+              className={`${cardBase} border-l-4 border-alerta bg-alerta-clara text-alerta`}
+            >
+              <AlertIcon />
+              <div className="min-w-0 flex-1">
+                <p className="font-bold">{strings.undoDelete.restoreErrorTitle(name)}</p>
+                <p>{strings.undoDelete.restoreErrorBody}</p>
+              </div>
+              <div className="flex w-full flex-wrap gap-2 md:w-auto">
+                <button
+                  ref={retry}
+                  type="button"
+                  aria-disabled={busy}
+                  onClick={undo}
+                  className="inline-flex min-h-11 items-center rounded-xl bg-abismo px-4 font-bold text-papel"
+                >
+                  {busy ? strings.undoDelete.undoing : strings.undoDelete.retry}
+                </button>
+                <button type="button" onClick={close} className={ui.secondaryAction}>
+                  {strings.undoDelete.close}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {/* Room so the toast never covers the last card. */}
+      {trip && <div aria-hidden="true" className="h-20" />}
+    </>
+  )
+}
