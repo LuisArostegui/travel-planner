@@ -51,12 +51,15 @@ export function HomePage() {
   const trips = useLoad(`trips:${location.key}:${String(refresh)}`, () => repository.listTrips())
   const wasReset = isObject(location.state) && location.state.storageReset === true
 
-  // After "Empezar de nuevo" the reload lands here: focus the heading once the list settles.
+  // After "Empezar de nuevo" focus the heading once per navigation, when the list has settled.
+  // The ref keeps later reloads on the same navigation (Deshacer) from taking focus back.
+  const focusedKey = useRef<string | null>(null)
+  const loading = trips.status === 'loading'
   useEffect(() => {
-    if (!wasReset || trips.status === 'loading') return
+    if (!wasReset || loading || focusedKey.current === location.key) return
+    focusedKey.current = location.key
     document.querySelector<HTMLElement>('main h1')?.focus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per navigation, not per status change
-  }, [location.key, wasReset, trips.status === 'loading'])
+  }, [location.key, wasReset, loading])
 
   // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
   useEffect(() => {

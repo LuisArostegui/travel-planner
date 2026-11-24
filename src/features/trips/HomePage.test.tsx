@@ -203,6 +203,43 @@ describe('My trips dashboard', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('after a reset, Deshacer still focuses the restored trip', async () => {
+    const user = userEvent.setup()
+    const repository = createKeyValueTripRepository(memoryStore())
+    function Remember() {
+      const { remember } = useRecentlyDeleted()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            remember(madrid)
+          }}
+        >
+          Recordar Madrid
+        </button>
+      )
+    }
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <Remember />
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+    await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Recordar Madrid' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+
+    expect(await screen.findByRole('link', { name: /Madrid/ })).toHaveFocus()
+  })
+
   function rejecting(error: unknown): TripRepository {
     return {
       listTrips: () => Promise.reject(error instanceof Error ? error : new Error('x')),
