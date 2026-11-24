@@ -157,6 +157,7 @@ Owner review of PR #10, applied:
 
 - The trip detail counts days with `tripDayCount` (arithmetic) instead of listing every date. A trip from 0100-01-01 to 9999-12-31 took over a second to open and now takes about 70 ms; a test pins it under 500 ms.
 - While saving, the button reads "Guardando…" and is `aria-disabled` (never `disabled`), and a visually hidden `role="status"` announces it. Both "Cancelar" links are `aria-disabled` and do nothing, because a started write cannot be cancelled. Global navigation can still leave, and the page then skips the navigation to the trip.
+- While saving, the fields cannot change, so the saved trip is exactly what is on screen. Text and date inputs are `readOnly`, the currency select is `aria-disabled`, and the change handler ignores input until the save settles. Nothing becomes `disabled`, so focus stays where it was. The fields unlock after a failure.
 
 Kept as is:
 

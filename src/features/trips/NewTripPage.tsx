@@ -146,6 +146,8 @@ export function NewTripPage() {
   const change =
     (field: keyof NewTripFormValues) =>
     (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      // What is being saved is what stays on screen: no edits until the save settles.
+      if (savingRef.current) return
       setValues((current) => ({ ...current, [field]: event.target.value }))
       if (field === 'start' || field === 'end') trackBadInput(field, event.target)
     }
@@ -236,6 +238,7 @@ export function NewTripPage() {
             autoComplete="off"
             value={values.destination}
             onChange={change('destination')}
+            readOnly={saving}
             onBlur={() => {
               show('destination')
             }}
@@ -261,6 +264,7 @@ export function NewTripPage() {
             placeholder={trimmedDestination}
             value={values.name}
             onChange={change('name')}
+            readOnly={saving}
             aria-describedby={ids.nameHelp}
             className={controlClass}
           />
@@ -288,6 +292,7 @@ export function NewTripPage() {
                 max="9999-12-31"
                 value={values.start}
                 onChange={change('start')}
+                readOnly={saving}
                 onBlur={(event) => {
                   trackBadInput('start', event.currentTarget)
                   show('start')
@@ -309,6 +314,7 @@ export function NewTripPage() {
                 min={values.start || undefined}
                 value={values.end}
                 onChange={change('end')}
+                readOnly={saving}
                 onBlur={(event) => {
                   trackBadInput('end', event.currentTarget)
                   show('start', 'end')
@@ -333,6 +339,7 @@ export function NewTripPage() {
             id={ids.currency}
             value={values.currency}
             onChange={change('currency')}
+            aria-disabled={saving || undefined}
             className={controlClass}
           >
             {TRIP_CURRENCIES.map((code) => (

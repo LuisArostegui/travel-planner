@@ -413,6 +413,56 @@ describe('New trip (/trips/new)', () => {
     expect(await real.listTrips()).toHaveLength(1)
   })
 
+  it('fields cannot change while saving, so the saved trip matches what is on screen', async () => {
+    const open = gate()
+    const { real, repository, saveTrip } = spiedRepository()
+    saveTrip.mockImplementation((trip) => open.promise.then(() => real.saveTrip(trip)))
+    const { user } = renderNewTrip(repository)
+    const name = () => screen.getByRole('textbox', { name: 'Nombre del viaje (opcional)' })
+    const currency = () => screen.getByRole('combobox', { name: 'Moneda' })
+
+    await user.type(destination(), 'Lisboa')
+    await user.click(submit())
+
+    expect(destination()).toHaveAttribute('readonly')
+    expect(name()).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Ida')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Vuelta')).toHaveAttribute('readonly')
+    expect(currency()).toHaveAttribute('aria-disabled', 'true')
+    await user.type(name(), 'Escapada')
+    await user.selectOptions(currency(), 'GBP')
+    // A picker can still fire a change on a read-only date input in some browsers.
+    fireEvent.change(screen.getByLabelText('Ida'), { target: { value: '2026-03-12' } })
+    expect(screen.getByLabelText('Ida')).toHaveValue('')
+    await user.type(destination(), '{Backspace}{Backspace}{Backspace}Oporto')
+    expect(destination()).toHaveValue('Lisboa')
+    expect(name()).toHaveValue('')
+    expect(currency()).toHaveValue('EUR')
+    expect(destination()).toHaveFocus()
+
+    open.release()
+    await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    const [saved] = await real.listTrips()
+    expect(saved).toMatchObject({ destination: 'Lisboa', currency: 'EUR' })
+    expect(saved).not.toHaveProperty('name')
+  })
+
+  it('fields are editable again after a failed save', async () => {
+    const { repository } = spiedRepository(() =>
+      Promise.reject(new RepositoryError('write-failed', 'quota')),
+    )
+    const { user } = renderNewTrip(repository)
+
+    await user.type(destination(), 'Lisboa')
+    await user.click(submit())
+    expect(await screen.findByRole('alert')).toBeVisible()
+
+    expect(destination()).not.toHaveAttribute('readonly')
+    expect(screen.getByRole('combobox', { name: 'Moneda' })).not.toHaveAttribute('aria-disabled')
+    await user.type(destination(), ' centro')
+    expect(destination()).toHaveValue('Lisboa centro')
+  })
+
   it('Cancelar works again after a failed save', async () => {
     const { repository } = spiedRepository(() =>
       Promise.reject(new RepositoryError('write-failed', 'quota')),
