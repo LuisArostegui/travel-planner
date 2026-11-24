@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import {
@@ -16,6 +17,16 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
+import { UndoToast } from './recentlyDeleted'
+import { useRecentlyDeleted } from './recentlyDeletedContext'
+
+/**
+ * Used until the toast is measured (first frame, or no ResizeObserver): roughly the offer toast's
+ * height plus its offset above the bottom, so the last card is never covered meanwhile.
+ */
+const FALLBACK_CLEARANCE_PX = 160
+/** Gap between the last card and the toast, one step of the 4 px scale (16). */
+const CLEARANCE_GAP_PX = 16
 
 /**
  * My trips (`/`). Trips are grouped into in progress, upcoming, undated and past (D-29), and
@@ -25,20 +36,57 @@ import { useLoad } from '../../shared/useLoad'
 export function HomePage() {
   useDocumentTitle(strings.home.title)
   const repository = useTripRepository()
-  const trips = useLoad('trips', () => repository.listTrips())
+  const [refresh, setRefresh] = useState(0)
+  const [restored, setRestored] = useState<Trip | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const { trip: offered } = useRecentlyDeleted()
+  const [toastCovers, setToastCovers] = useState<number | null>(null)
+  const trips = useLoad(`trips:${String(refresh)}`, () => repository.listTrips())
+
+  // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
+  useEffect(() => {
+    if (trips.status !== 'success' || !restored) return
+    list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${restored.id}"]`)?.focus()
+  }, [trips.status, restored])
 
   return (
     <>
       <PageTitle className="font-display text-section">{strings.home.title}</PageTitle>
       <p className="mt-1 text-meta text-pizarra">{strings.home.intro}</p>
 
+      {/* Right after the intro in DOM order so keyboard users reach Deshacer before the trip links. */}
+      <UndoToast
+        onClearance={setToastCovers}
+        onRestored={(trip) => {
+          // The list unmounts while it reloads: park focus on the heading until the link exists.
+          document.querySelector<HTMLElement>('main h1')?.focus()
+          setRestored(trip)
+          setRefresh((n) => n + 1)
+        }}
+      />
+
       {trips.status === 'loading' && <LoadingMessage>{strings.home.loading}</LoadingMessage>}
       {trips.status === 'error' && (
         <ErrorMessage title={strings.loadError.title}>{strings.loadError.body}</ErrorMessage>
       )}
-      {trips.status === 'success' &&
-        (trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />)}
+      {trips.status === 'success' && (
+        <div ref={list}>
+          {trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />}
+        </div>
+      )}
 
+      {/* The toast is fixed, so reserve its height after the list to keep the last card reachable. */}
+      {offered && (
+        <div
+          aria-hidden="true"
+          data-testid="toast-clearance"
+          style={{ height: (toastCovers || FALLBACK_CLEARANCE_PX) + CLEARANCE_GAP_PX }}
+        />
+      )}
+
+      <p role="status" className="sr-only">
+        {restored ? strings.undoDelete.restored(tripDisplayName(restored)) : ''}
+      </p>
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link
         to="/trips/new"

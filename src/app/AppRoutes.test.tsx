@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTrip, type Trip } from '../domain'
 import { createKeyValueTripRepository, type TripRepository } from '../persistence'
+import { RecentlyDeletedProvider } from '../features/trips/recentlyDeleted'
 import { testDeps } from '../test/fixtures'
 import { memoryStore } from '../test/memoryStore'
 import { AppRoutes } from './AppRoutes'
@@ -22,10 +23,12 @@ async function repositoryWith(trips: Trip[]): Promise<TripRepository> {
 function renderAt(path: string, repository: TripRepository) {
   render(
     <RepositoryContext value={repository}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-        <CurrentPath />
-      </MemoryRouter>
+      <RecentlyDeletedProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+          <CurrentPath />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
     </RepositoryContext>,
   )
   return userEvent.setup()
@@ -53,7 +56,7 @@ describe('My trips (/)', () => {
   it('shows a loading message, then the empty state', async () => {
     renderAt('/', await repositoryWith([]))
 
-    expect(screen.getByRole('status')).toHaveTextContent('Cargando tus viajes…')
+    expect(screen.getByText('Cargando tus viajes…')).toHaveAttribute('role', 'status')
     expect(
       await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' }),
     ).toBeVisible()

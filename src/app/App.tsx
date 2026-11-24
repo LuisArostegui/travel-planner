@@ -1,4 +1,5 @@
 import { BrowserRouter } from 'react-router'
+import { RecentlyDeletedProvider } from '../features/trips/recentlyDeleted'
 import type { TripRepository } from '../persistence'
 import { AppRoutes } from './AppRoutes'
 import { RepositoryContext } from './repositoryContext'
@@ -6,9 +7,11 @@ import { RepositoryContext } from './repositoryContext'
 export function App({ repository }: { repository: TripRepository }) {
   return (
     <RepositoryContext value={repository}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <RecentlyDeletedProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </RecentlyDeletedProvider>
     </RepositoryContext>
   )
 }

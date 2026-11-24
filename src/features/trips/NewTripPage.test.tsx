@@ -11,6 +11,7 @@ import {
   type TripRepository,
 } from '../../persistence'
 import { memoryStore } from '../../test/memoryStore'
+import { RecentlyDeletedProvider } from './recentlyDeleted'
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -22,10 +23,12 @@ function renderNewTrip(repository: TripRepository = createKeyValueTripRepository
   const user = userEvent.setup()
   render(
     <RepositoryContext value={repository}>
-      <MemoryRouter initialEntries={['/trips/new']}>
-        <AppRoutes />
-        <CurrentPath />
-      </MemoryRouter>
+      <RecentlyDeletedProvider>
+        <MemoryRouter initialEntries={['/trips/new']}>
+          <AppRoutes />
+          <CurrentPath />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
     </RepositoryContext>,
   )
   return { user, repository }

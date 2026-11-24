@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -7,6 +7,8 @@ import { createKeyValueTripRepository, type TripRepository } from '../../persist
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from './HomePage'
+import { RecentlyDeletedProvider } from './recentlyDeleted'
+import { useRecentlyDeleted } from './recentlyDeletedContext'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -35,9 +37,11 @@ async function renderHome(trips: Trip[], repositoryOverride?: TripRepository) {
   for (const t of trips) await repository.saveTrip(t)
   render(
     <RepositoryContext value={repositoryOverride ?? repository}>
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
+      <RecentlyDeletedProvider>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
     </RepositoryContext>,
   )
 }
@@ -156,7 +160,63 @@ describe('My trips dashboard', () => {
     }
     await renderHome([], failing)
 
-    expect(screen.getByRole('status')).toHaveTextContent('Cargando tus viajes…')
+    expect(screen.getByText('Cargando tus viajes…')).toHaveAttribute('role', 'status')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se han podido cargar tus viajes')
+  })
+
+  it('shows no undo toast when nothing was deleted', async () => {
+    await renderHome([lisboa])
+
+    await screen.findByRole('heading', { level: 3, name: 'Lisboa' })
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeInTheDocument()
+  })
+
+  describe('room under the toast', () => {
+    function Remember() {
+      const { remember } = useRecentlyDeleted()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            remember(madrid)
+          }}
+        >
+          Recordar Madrid
+        </button>
+      )
+    }
+
+    async function renderWithOffer() {
+      const repository = createKeyValueTripRepository(memoryStore())
+      await repository.saveTrip(lisboa)
+      render(
+        <RepositoryContext value={repository}>
+          <RecentlyDeletedProvider>
+            <Remember />
+            <MemoryRouter>
+              <HomePage />
+            </MemoryRouter>
+          </RecentlyDeletedProvider>
+        </RepositoryContext>,
+      )
+      await screen.findByRole('heading', { level: 3, name: 'Lisboa' })
+    }
+
+    it('reserves space after the trip list only while an offer exists', async () => {
+      await renderWithOffer()
+      // The spacer is aria-hidden and has no text, so role and text queries cannot reach it.
+      expect(screen.queryByTestId('toast-clearance')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Recordar Madrid' }))
+      const spacer = await screen.findByTestId('toast-clearance')
+      expect(spacer).toHaveAttribute('aria-hidden', 'true')
+
+      const lisbon = screen.getByRole('heading', { level: 3, name: 'Lisboa' })
+      expect(lisbon.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const deshacer = screen.getByRole('button', { name: 'Deshacer' })
+      expect(
+        deshacer.compareDocumentPosition(lisbon) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
   })
 })
