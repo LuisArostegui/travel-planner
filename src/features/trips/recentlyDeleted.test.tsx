@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -5,7 +6,7 @@ import { createTrip, type Trip } from '../../domain'
 import { RepositoryError, type TripRepository } from '../../persistence'
 import { testDeps } from '../../test/fixtures'
 import { RecentlyDeletedProvider, UndoToast } from './recentlyDeleted'
-import { useRecentlyDeleted } from './recentlyDeletedContext'
+import { RecentlyDeletedContext, useRecentlyDeleted } from './recentlyDeletedContext'
 
 // Fake setTimeout hangs Testing Library's async helpers, so this file only uses fireEvent and act.
 beforeEach(() => {
@@ -326,6 +327,78 @@ describe('undo toast', () => {
       click('Recordar Oporto')
       expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Oporto».')
     })
+  })
+
+  it('mounts the status region empty, then announces the message one commit later', () => {
+    const value = {
+      status: 'offer' as const,
+      trip: lisboa,
+      remember: vi.fn(),
+      restore: vi.fn(),
+      dismiss: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+    }
+    const tree = (
+      <RecentlyDeletedContext value={value}>
+        <UndoToast onRestored={vi.fn()} />
+      </RecentlyDeletedContext>
+    )
+    // A server render commits once and runs no effects: the first commit of a fresh mount.
+    const first = new DOMParser().parseFromString(renderToString(tree), 'text/html')
+    const region = first.querySelector('[role="status"]')
+    expect(region).not.toBeNull()
+    expect(region?.textContent).toBe('')
+
+    render(tree)
+    expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Lisboa».')
+  })
+
+  it('the offer expires even if the toast unmounts while the countdown is paused', () => {
+    const { repository } = memoryRepository()
+    function Harness({ showToast }: { showToast: boolean }) {
+      return (
+        <RepositoryContext value={repository}>
+          <RecentlyDeletedProvider>
+            <Remember />
+            {showToast && <UndoToast onRestored={vi.fn()} />}
+            <Probe />
+          </RecentlyDeletedProvider>
+        </RepositoryContext>
+      )
+    }
+    function Probe() {
+      const { trip } = useRecentlyDeleted()
+      return <output>{trip ? 'guardado' : 'vacio'}</output>
+    }
+    const { rerender } = render(<Harness showToast />)
+    click('Recordar Lisboa')
+    focusButton('Deshacer')
+    rerender(<Harness showToast={false} />)
+    advance(10_000)
+    expect(screen.getByText('vacio')).toBeInTheDocument()
+  })
+
+  it('a restore still in flight for one trip is not reused for the next deletion', async () => {
+    const write = gate()
+    const { repository } = memoryRepository()
+    const saveTrip = vi.fn((trip: Trip) =>
+      trip.id === lisboa.id ? write.promise : Promise.resolve(),
+    )
+    renderToast({ ...repository, saveTrip })
+    click('Recordar Lisboa')
+    await act(async () => {
+      click('Deshacer')
+      await Promise.resolve()
+    })
+    click('Recordar Oporto')
+    await act(async () => {
+      click('Deshacer')
+      await Promise.resolve()
+    })
+
+    expect(saveTrip).toHaveBeenCalledTimes(2)
+    expect(saveTrip.mock.calls[1]?.[0]).toStrictEqual(oporto)
   })
 
   it('unmounting clears the countdown', () => {

@@ -59,7 +59,7 @@ export function HomePage() {
       <UndoToast
         onRestored={(trip) => {
           // The list unmounts while it reloads: park focus on the heading until the link exists.
-          list.current?.closest('main')?.querySelector('h1')?.focus()
+          document.querySelector<HTMLElement>('main h1')?.focus()
           setRestored(trip)
           setRefresh((n) => n + 1)
         }}

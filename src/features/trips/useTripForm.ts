@@ -108,10 +108,6 @@ export function useTripForm(initial: TripFormValues, lockedRef: RefObject<boolea
     if (!result.ok) {
       const first = ALL_FIELDS.find((field) => result.errors[field])
       if (first) showAndFocus([...ALL_FIELDS], first)
-      else
-        flushSync(() => {
-          show(...ALL_FIELDS)
-        })
     }
     return result
   }

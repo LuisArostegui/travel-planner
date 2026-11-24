@@ -142,7 +142,7 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
             onClick={() => {
               if (!deleting.current) dialog.current?.close()
             }}
-            className={`${ui.secondaryAction} justify-center border-2 border-abismo`}
+            className={`${ui.secondaryAction} justify-center border-2 border-grava aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
           >
             {strings.deleteTrip.cancel}
           </button>

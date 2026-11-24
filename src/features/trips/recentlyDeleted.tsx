@@ -60,6 +60,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   const remember = useCallback(
     (next: Trip) => {
       tripRef.current = next
+      restoring.current = null
       locked.current = false
       remainingMs.current = UNDO_WINDOW_MS
       setStatus('offer')
@@ -131,8 +132,28 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
   const pointerInside = useRef(false)
   const focusInside = useRef(false)
   const failed = trip !== null && (status === 'failed' || status === 'retrying')
+  // The live region mounts empty and gets its text one commit later, so it is announced.
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate second commit
+    setReady(true)
+  }, [])
+
+  useEffect(
+    () => () => {
+      // Unmounting while paused would never see a blur or leave, so the offer would never expire.
+      const paused = pointerInside.current || focusInside.current
+      pointerInside.current = false
+      focusInside.current = false
+      if (paused) resume()
+    },
+    [resume],
+  )
 
   useLayoutEffect(() => {
+    // A new deletion starts a new offer: a restore still pending for the old trip must not block it.
+    guard.current = false
     if (!trip || failed) {
       // The card that tracked pointer and focus is gone, so no blur or leave will arrive.
       pointerInside.current = false
@@ -177,7 +198,7 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 md:bottom-6">
         <div className={ui.page}>
           <div role="status">
-            {trip && !failed && (
+            {ready && trip && !failed && (
               <div
                 ref={toast}
                 className={`${cardBase} bg-abismo text-papel`}
