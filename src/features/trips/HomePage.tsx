@@ -18,6 +18,12 @@ import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
 import { UndoToast } from './recentlyDeleted'
+import { useRecentlyDeleted } from './recentlyDeletedContext'
+
+/** Used where the toast cannot be measured (no ResizeObserver): about its height above the tab bar. */
+const FALLBACK_CLEARANCE_PX = 160
+/** Gap between the last card and the toast, one step of the 4 px scale (16). */
+const CLEARANCE_GAP_PX = 16
 
 /**
  * My trips (`/`). Trips are grouped into in progress, upcoming, undated and past (D-29), and
@@ -30,6 +36,8 @@ export function HomePage() {
   const [refresh, setRefresh] = useState(0)
   const [restored, setRestored] = useState<Trip | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  const { trip: offered } = useRecentlyDeleted()
+  const [toastCovers, setToastCovers] = useState<number | null>(null)
   const trips = useLoad(`trips:${String(refresh)}`, () => repository.listTrips())
 
   // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
@@ -45,6 +53,7 @@ export function HomePage() {
 
       {/* Right after the intro in DOM order so keyboard users reach Deshacer before the trip links. */}
       <UndoToast
+        onClearance={setToastCovers}
         onRestored={(trip) => {
           // The list unmounts while it reloads: park focus on the heading until the link exists.
           document.querySelector<HTMLElement>('main h1')?.focus()
@@ -61,6 +70,15 @@ export function HomePage() {
         <div ref={list}>
           {trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />}
         </div>
+      )}
+
+      {/* The toast is fixed, so reserve its height after the list to keep the last card reachable. */}
+      {offered && (
+        <div
+          aria-hidden="true"
+          data-testid="toast-clearance"
+          style={{ height: (toastCovers ?? FALLBACK_CLEARANCE_PX) + CLEARANCE_GAP_PX }}
+        />
       )}
 
       <p role="status" className="sr-only">

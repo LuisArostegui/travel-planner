@@ -374,7 +374,7 @@ describe('time limit for undoing', () => {
 
     expect(noLimit(dialog)).not.toBeChecked()
     expect(noLimit(dialog)).toHaveAccessibleDescription(
-      'El aviso se queda en Mis viajes hasta que lo cierres.',
+      'Solo hay un «Deshacer» a la vez: si borras otro viaje o recargas la página, este ya no se podrá recuperar.',
     )
     const limited =
       'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.'

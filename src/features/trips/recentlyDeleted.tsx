@@ -128,11 +128,19 @@ const cardBase =
  * message is a content change that screen readers announce. It never takes focus.
  * A failed restore swaps the offer for an alert with "Volver a intentarlo" and "Cerrar".
  */
-export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) {
+export function UndoToast({
+  onRestored,
+  onClearance,
+}: {
+  onRestored: (trip: Trip) => void
+  /** Gets the height the fixed toast covers, from the viewport bottom, so the page can reserve it. */
+  onClearance?: (px: number) => void
+}) {
   const { status, trip, noTimeLimit, restore, dismiss, pause, resume } = useRecentlyDeleted()
   const busy = status === 'restoring' || status === 'retrying'
   const guard = useRef(false)
   const toast = useRef<HTMLDivElement>(null)
+  const fixedBar = useRef<HTMLDivElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
   const focusRetry = useRef(false)
   const pointerInside = useRef(false)
@@ -145,6 +153,24 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate second commit
     setReady(true)
   }, [])
+
+  useLayoutEffect(() => {
+    const bar = fixedBar.current
+    if (!bar || !onClearance || typeof ResizeObserver === 'undefined') return
+    // What the toast hides is its height plus its offset above the viewport bottom.
+    const report = () => {
+      const { top, height } = bar.getBoundingClientRect()
+      onClearance(height > 0 ? Math.ceil(window.innerHeight - top) : 0)
+    }
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(bar)
+    window.addEventListener('resize', report)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', report)
+    }
+  }, [onClearance])
 
   useEffect(
     () => () => {
@@ -201,7 +227,10 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 md:bottom-6">
+      <div
+        ref={fixedBar}
+        className="pointer-events-none fixed inset-x-0 bottom-20 z-20 md:bottom-6"
+      >
         <div className={ui.page}>
           <div role="status">
             {ready && trip && !failed && (
@@ -296,8 +325,6 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
           )}
         </div>
       </div>
-      {/* Room so the toast never covers the last card. */}
-      {trip && <div aria-hidden="true" className="h-20" />}
     </>
   )
 }

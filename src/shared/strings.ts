@@ -131,7 +131,8 @@ export const strings = {
     noteNoLimit:
       'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.',
     noTimeLimit: 'Sin límite de tiempo para deshacer',
-    noTimeLimitHelp: 'El aviso se queda en Mis viajes hasta que lo cierres.',
+    noTimeLimitHelp:
+      'Solo hay un «Deshacer» a la vez: si borras otro viaje o recargas la página, este ya no se podrá recuperar.',
     cancel: 'Cancelar',
     confirm: 'Borrar viaje',
     deleting: 'Borrando…',
