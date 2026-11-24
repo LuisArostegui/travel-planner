@@ -29,3 +29,29 @@ describe('stay errors', () => {
     )
   })
 })
+
+function flatten(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (typeof value === 'object' && value !== null) {
+    return Object.values(value).flatMap(flatten)
+  }
+  return []
+}
+
+describe('storage copy', () => {
+  it('never mentions backups or exports', () => {
+    const storageValues = flatten(strings.storage)
+    expect(storageValues.length).toBeGreaterThan(0)
+    for (const text of storageValues) {
+      expect(text).not.toMatch(/copia|export|descarg|archivo/i)
+    }
+  })
+
+  it('write-failure bodies are full sentences', () => {
+    for (const text of Object.values(strings.storage.writeFailure)) {
+      expect(text.endsWith('.')).toBe(true)
+      expect(text.charAt(0)).toBe(text.charAt(0).toUpperCase())
+      expect(text.charAt(0)).not.toBe(text.charAt(0).toLowerCase())
+    }
+  })
+})

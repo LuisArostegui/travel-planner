@@ -65,6 +65,7 @@ export const strings = {
     saveErrorTitle: 'No se ha podido guardar el viaje',
     saveErrorBody:
       'Tus datos siguen en el formulario. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    saveErrorKept: 'Tus datos siguen en el formulario.',
   },
   trip: {
     loading: 'Cargando el viaje…',
@@ -104,6 +105,7 @@ export const strings = {
     saveErrorTitle: 'No se han podido guardar los cambios',
     saveErrorBody:
       'Tus cambios siguen en el formulario. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    saveErrorKept: 'Tus cambios siguen en el formulario.',
     goneTitle: 'Este viaje ya no existe',
     goneBody: 'Se ha borrado en otra pestaña. No hemos guardado tus cambios.',
     goToTrips: 'Ir a Mis viajes',
@@ -146,6 +148,7 @@ export const strings = {
     errorTitle: 'No se ha podido borrar el viaje',
     errorBody:
       'El viaje sigue guardado. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    errorKept: 'El viaje sigue guardado.',
   },
   undoDelete: {
     deleted: (name: string) => `Has borrado «${name}».`,
@@ -164,6 +167,42 @@ export const strings = {
   loadError: {
     title: 'No se han podido cargar tus viajes',
     body: 'No hemos cambiado nada de lo que tenías guardado. Recarga la página para intentarlo de nuevo.',
+  },
+  storage: {
+    problems: {
+      corruptData: {
+        title: 'No podemos leer tus viajes guardados',
+        body: 'Los datos guardados en este navegador están dañados y la aplicación no los entiende. No hemos cambiado nada. Puedes apartarlos y empezar de nuevo: no se borran.',
+      },
+      unsupportedVersion: {
+        title: 'Tus viajes son de una versión más nueva',
+        body: 'Se guardaron con una versión más reciente de Travel Planner. No hemos cambiado nada. Recarga la página para usar la última versión.',
+      },
+      unavailable: {
+        title: 'El navegador no deja leer tus viajes',
+        body: 'Puede pasar en una ventana privada o si los datos de sitios están bloqueados. No hemos cambiado nada. Permite que esta web guarde datos y recarga la página.',
+      },
+    },
+    reset: {
+      open: 'Empezar de nuevo…',
+      title: '¿Empezar de nuevo?',
+      body: 'Apartaremos los datos dañados en este navegador, sin borrarlos, y Mis viajes empezará vacío. Los viajes que no se podían leer no aparecerán.',
+      cancel: 'Cancelar',
+      confirm: 'Empezar de nuevo',
+      busy: 'Apartando los datos…',
+      done: 'Hemos apartado los datos dañados en este navegador. Mis viajes empieza vacío.',
+      errorTitle: 'No se han podido apartar los datos',
+      errorKept: 'No hemos cambiado nada.',
+      errorBody:
+        'No hemos cambiado nada. Vuelve a intentarlo y, si sigue fallando, recarga la página.',
+    },
+    writeFailure: {
+      full: 'El almacenamiento de este navegador está lleno. Libera espacio en este navegador y vuelve a intentarlo.',
+      blocked:
+        'El navegador no deja guardar datos de esta web, algo habitual en ventanas privadas o con los datos de sitios bloqueados. Permítelo y vuelve a intentarlo.',
+      unreadable:
+        'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Ve a Mis viajes para ver qué ha pasado y cómo recuperarlos.',
+    },
   },
   backToTrips: 'Volver a Mis viajes',
 } as const
