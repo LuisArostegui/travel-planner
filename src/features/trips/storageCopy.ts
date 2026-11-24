@@ -1,0 +1,29 @@
+import { describeWriteFailure, RepositoryError } from '../../persistence'
+import { strings } from '../../shared/strings'
+
+export type StorageProblemCopy = { title: string; body: string; canReset: boolean }
+
+/** Copy for a failed read, or `null` when the error is not a storage problem (use the fallback). */
+export function storageProblemCopy(error: unknown): StorageProblemCopy | null {
+  if (!(error instanceof RepositoryError)) return null
+  const { corruptData, unsupportedVersion, unavailable } = strings.storage.problems
+  switch (error.code) {
+    case 'corrupt-data':
+      return { ...corruptData, canReset: true }
+    case 'unsupported-version':
+      return { ...unsupportedVersion, canReset: false }
+    case 'unavailable':
+      return { ...unavailable, canReset: false }
+    default:
+      return null
+  }
+}
+
+/** What was kept plus the cause of a failed write; the fallback when the cause has no own copy. */
+export function writeFailureText(error: unknown, kept: string, fallback: string): string {
+  const kind = describeWriteFailure(error)
+  if (kind === 'full' || kind === 'blocked' || kind === 'unreadable') {
+    return `${kept} ${strings.storage.writeFailure[kind]}`.trim()
+  }
+  return fallback
+}
