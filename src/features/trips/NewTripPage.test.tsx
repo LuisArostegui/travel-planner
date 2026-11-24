@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { RepositoryContext } from '../../app/repositoryContext'
 import type { Trip } from '../../domain'
 import {
   createKeyValueTripRepository,
+  DEFAULT_STORAGE_KEY,
   RepositoryError,
   type TripRepository,
 } from '../../persistence'
@@ -48,7 +49,9 @@ function path() {
 /** A real repository whose `saveTrip` is a spy; `impl` can reject or hold the save open. */
 function spiedRepository(impl?: (trip: Trip) => Promise<void>) {
   const real = createKeyValueTripRepository(memoryStore())
-  const saveTrip = vi.fn(impl ?? ((trip: Trip) => real.saveTrip(trip)))
+  const saveTrip = vi.fn<TripRepository['saveTrip']>(
+    impl ?? ((trip, options) => real.saveTrip(trip, options)),
+  )
   const repository: TripRepository = { ...real, saveTrip }
   return { real, repository, saveTrip }
 }
@@ -310,7 +313,7 @@ describe('New trip (/trips/new)', () => {
     let calls = 0
     const saveTrip = vi.fn((trip: Trip) => {
       calls += 1
-      if (calls === 1) return Promise.reject(new RepositoryError('write-failed', 'quota'))
+      if (calls === 1) return Promise.reject(new RepositoryError('invalid-trip', 'rejected'))
       return retry.promise.then(() => real.saveTrip(trip))
     })
     const { user } = renderNewTrip({ ...real, saveTrip })
@@ -350,6 +353,59 @@ describe('New trip (/trips/new)', () => {
       expect(heading).toHaveFocus()
     })
     expect(await real.listTrips()).toHaveLength(1)
+  })
+
+  it('creates with a guard that no trip has the new id', async () => {
+    const { repository, saveTrip } = spiedRepository()
+    const { user } = renderNewTrip(repository)
+
+    await user.type(destination(), 'Lisboa')
+    await user.click(submit())
+
+    await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    expect(saveTrip.mock.calls[0]?.[1]).toStrictEqual({ expectedUpdatedAt: null })
+  })
+
+  it('full storage names the cause and keeps the form', async () => {
+    const { repository } = spiedRepository(() =>
+      Promise.reject(new RepositoryError('write-failed', 'full', { reason: 'quota' })),
+    )
+    const { user } = renderNewTrip(repository)
+
+    await user.type(destination(), 'Lisboa')
+    await user.click(submit())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('No se ha podido guardar el viaje')
+    expect(alert).toHaveTextContent(
+      'Tus datos siguen en el formulario. El almacenamiento de este navegador está lleno',
+    )
+    expect(destination()).toHaveValue('Lisboa')
+    expect(path()).toBe('/trips/new')
+  })
+
+  it('blocked storage and unreadable data have their own text', async () => {
+    const blocked = spiedRepository(() =>
+      Promise.reject(new RepositoryError('write-failed', 'blocked', { reason: 'blocked' })),
+    )
+    const first = renderNewTrip(blocked.repository)
+    await first.user.type(destination(), 'Lisboa')
+    await first.user.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El navegador no deja guardar datos de esta web',
+    )
+    cleanup()
+
+    const raw = '{not json'
+    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+    const second = renderNewTrip(createKeyValueTripRepository(store))
+    await second.user.type(destination(), 'Lisboa')
+    await second.user.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ve a Mis viajes para ver qué ha pasado y cómo recuperarlos.',
+    )
+    expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
   })
 
   it('a second submit while saving creates nothing more', async () => {

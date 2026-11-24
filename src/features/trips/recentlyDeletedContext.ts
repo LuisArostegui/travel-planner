@@ -14,6 +14,8 @@ export interface RecentlyDeleted {
   status: UndoStatus
   /** The trip that can still be restored, if any. */
   trip: Trip | null
+  /** The last restore rejection while `status` is `failed` or `retrying`, else `null`. */
+  error: unknown
   /** True when the last deletion was made without a time limit; prefills the dialog's checkbox. */
   noTimeLimit: boolean
   /**
