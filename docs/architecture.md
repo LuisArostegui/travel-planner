@@ -20,10 +20,10 @@ React Router 8 in declarative mode (`BrowserRouter` and `<Routes>`), all inside 
 
 | Path | Screen | States now | Built in |
 | --- | --- | --- | --- |
-| `/` | My trips | Loading, empty, list, read error | TP-08 |
-| `/trips/new` | New trip | Form, field errors, save failure | TP-09 |
-| `/trips/:tripId` | Trip | Loading, found, not found, read error | TP-12 |
-| `/trips/:tripId/edit` | Edit trip | Loading, form, warnings, stay error, save failure, delete dialog, not found, read error | TP-10 |
+| `/` | My trips | Loading, empty, list, corrupt data with reset, newer version, storage unavailable, read error | TP-08, TP-11 |
+| `/trips/new` | New trip | Form, field errors, save failure by cause (full, blocked, unreadable), conflict | TP-09, TP-11 |
+| `/trips/:tripId` | Trip | Loading, found, not found, the same storage states as My trips | TP-12, TP-11 |
+| `/trips/:tripId/edit` | Edit trip | Loading, form, warnings, stay error, save failure by cause, conflict (changed or deleted elsewhere), delete dialog, not found, the same storage states as My trips | TP-10, TP-11 |
 | `*` | Not found | Message and link back | — |
 
 The production host must serve `index.html` for every path so deep links work (TP-18).
@@ -56,4 +56,6 @@ Shared class lists for controls are in `src/shared/ui.ts`. They leave `display` 
 ## Strings and data access
 
 - Every user-facing string is in `src/shared/strings.ts`, in Spanish (D-27). Components never hard-code copy.
-- Screens get the repository from `useTripRepository()`. `main.tsx` creates the browser repository once; tests pass an in-memory one. An inline save-failure message exists from TP-09; recovery screens arrive with TP-11. `App` also mounts `RecentlyDeletedProvider` (TP-10): undo after deleting a trip keeps the deleted trip in memory only, so it is lost on reload.
+- Screens get the repository from `useTripRepository()`. `main.tsx` creates the browser repository once; tests pass an in-memory one. `App` also mounts `RecentlyDeletedProvider` (TP-10): undo after deleting a trip keeps the deleted trip in memory only, so it is lost on reload.
+- **Storage problems (TP-11).** `StorageProblem` (`src/features/trips`) is the read-failure panel for My trips and Trip (Edit trip reuses Trip's). `storageCopy.ts` maps a `RepositoryError` to its copy (`storageProblemCopy`) and builds the save-failure text (`writeFailureText`) from `describeWriteFailure` in `src/persistence`, which sorts an error into `full`, `blocked`, `unreadable`, `conflict` or `other`. With corrupt data the panel offers "Empezar de nuevo…": a confirmation dialog calls `setAsideDamagedData()` and navigates to `/` with `state.storageReset`, so My trips shows the result and focuses its heading once.
+- **Reload on every navigation.** My trips loads with `location.key` in its load key, so reaching `/` again, even from `/`, reads the list again.

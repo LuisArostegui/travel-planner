@@ -1,6 +1,6 @@
 # TP-11 Local persistence and data recovery
 
-Status: design agreed with the owner and approved on 2026-11-24. Builds on the [domain model](domain-model.md) (persistence contract and stored format), the [architecture](architecture.md), the [user journeys](user-journeys.md), the [design foundations](design-foundations.md) and [TP-10](tp-10-edit-delete-trips.md).
+Status: design agreed with the owner and approved, then implemented on `feat/tp-11-local-persistence-recovery` on 2026-11-24; plan below. Builds on the [domain model](domain-model.md) (persistence contract and stored format), the [architecture](architecture.md), the [user journeys](user-journeys.md), the [design foundations](design-foundations.md) and [TP-10](tp-10-edit-delete-trips.md).
 
 **Goal:** make local persistence trustworthy. Every change survives a reload, every storage problem gets its own understandable message, unreadable data is never overwritten and can be set aside, a failed write never loses the pending change, and writes refuse to overwrite a newer version from another tab atomically.
 
