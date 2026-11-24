@@ -21,7 +21,7 @@ React Router 8 in declarative mode (`BrowserRouter` and `<Routes>`), all inside 
 | Path | Screen | States now | Built in |
 | --- | --- | --- | --- |
 | `/` | My trips | Loading, empty, list, read error | TP-08 |
-| `/trips/new` | New trip | Placeholder | TP-09 |
+| `/trips/new` | New trip | Form, field errors, save failure | TP-09 |
 | `/trips/:tripId` | Trip | Loading, found, not found, read error | TP-12 |
 | `*` | Not found | Message and link back | — |
 
@@ -55,4 +55,4 @@ Shared class lists for controls are in `src/shared/ui.ts`. They leave `display` 
 ## Strings and data access
 
 - Every user-facing string is in `src/shared/strings.ts`, in Spanish (D-27). Components never hard-code copy.
-- Screens get the repository from `useTripRepository()`. `main.tsx` creates the browser repository once; tests pass an in-memory one. Recovery screens and save-failure handling arrive with TP-11.
+- Screens get the repository from `useTripRepository()`. `main.tsx` creates the browser repository once; tests pass an in-memory one. An inline save-failure message exists from TP-09; recovery screens arrive with TP-11.
