@@ -6,10 +6,10 @@ Status: set up in ticket TP-07 (2026-11-23). Builds on the [design foundations](
 
 | Folder | Holds | Depends on |
 | --- | --- | --- |
-| `src/domain` | Schemas, types and pure rules (trip days, default order) | Nothing in the app |
+| `src/domain` | Schemas, types and pure rules (trip days, default order) and trip edits (`planTripEdit`) | Nothing in the app |
 | `src/persistence` | `TripRepository` contract, stored format, adapters | `domain` |
 | `src/app` | App root, routes, common layout, repository context | everything below |
-| `src/features/trips` | Trip screens: My trips, New trip, Trip | `domain`, `shared`, the repository through `useTripRepository` |
+| `src/features/trips` | Trip screens: My trips, New trip, Trip, Edit trip, the shared trip form and the recently-deleted context | `domain`, `shared`, the repository through `useTripRepository` |
 | `src/shared` | Spanish strings, formatting, small hooks and components | `domain` types |
 
 Folders are added when a feature needs one, not ahead of time.
@@ -23,9 +23,10 @@ React Router 8 in declarative mode (`BrowserRouter` and `<Routes>`), all inside 
 | `/` | My trips | Loading, empty, list, read error | TP-08 |
 | `/trips/new` | New trip | Form, field errors, save failure | TP-09 |
 | `/trips/:tripId` | Trip | Loading, found, not found, read error | TP-12 |
+| `/trips/:tripId/edit` | Edit trip | Loading, form, warnings, stay error, save failure, delete dialog, not found, read error | TP-10 |
 | `*` | Not found | Message and link back | — |
 
-`/trips/:tripId/edit` arrives with TP-10. The production host must serve `index.html` for every path so deep links work (TP-18).
+The production host must serve `index.html` for every path so deep links work (TP-18).
 
 ## Layout and navigation
 
@@ -55,4 +56,4 @@ Shared class lists for controls are in `src/shared/ui.ts`. They leave `display` 
 ## Strings and data access
 
 - Every user-facing string is in `src/shared/strings.ts`, in Spanish (D-27). Components never hard-code copy.
-- Screens get the repository from `useTripRepository()`. `main.tsx` creates the browser repository once; tests pass an in-memory one. An inline save-failure message exists from TP-09; recovery screens arrive with TP-11.
+- Screens get the repository from `useTripRepository()`. `main.tsx` creates the browser repository once; tests pass an in-memory one. An inline save-failure message exists from TP-09; recovery screens arrive with TP-11. `App` also mounts `RecentlyDeletedProvider` (TP-10): undo after deleting a trip keeps the deleted trip in memory only, so it is lost on reload.

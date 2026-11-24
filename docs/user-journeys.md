@@ -7,7 +7,7 @@ The interface is in Spanish, with all strings kept in one place so it can be tra
 ## Flow principles
 
 - **Fast before complete.** Ask only for what is essential; everything else can be added later. This is what makes success criterion 1 achievable.
-- **Autosave.** Every change is saved immediately. There is no global save button.
+- **Autosave.** Every change is saved immediately. There is no global save button. Exception: Edit trip uses one form with "Guardar cambios", so date and currency warnings can be read before anything is written (TP-10).
 - **One place per task.** Global navigation only leads to the trip list and to creating a trip; everything else happens inside a trip.
 - **Focus always lands somewhere sensible** after creating, adding, moving or deleting, so every journey works with the keyboard alone.
 
@@ -79,17 +79,17 @@ Search and filters include ideas, marked as such. After placing an idea, focus m
 
 | Change | The app |
 | --- | --- |
-| Destination, name | Saved immediately. |
+| Destination, name | Saved with "Guardar cambios" together with the other fields. |
 | Any change of start or end date | The rule depends only on which dates leave the range, whether the trip is extended, shortened or shifted (for example 12–16 → 13–17, which removes the 12th even though the length is the same). |
 | New dates only (extend) | Adds empty days; activities and stays do not move. |
-| Dates leave the range (shorten or shift) | Before saving, the app lists what is affected: "N activities on 12 March will move to Ideas". Activities keep all their data. Stays that would fall partly or fully outside the new range must be adjusted or deleted before the change can be saved. |
+| Dates leave the range (shorten or shift) | Before saving, the app lists what is affected: "N activities on 12 March will move to Ideas". Activities keep all their data. Stays that would fall partly or fully outside the new range block the change and are named, until stays become editable (TP-23). |
 | Add dates to an undated trip | Creates the days; ideas stay in Ideas. |
-| Remove dates | Warns that all activities move to Ideas; stays must be deleted first. Trip info (notes and contacts) and ideas are kept. |
+| Remove dates | Warns that all activities move to Ideas; existing stays block the change and are named, until stays become editable (TP-23). Trip info (notes and contacts) and ideas are kept. |
 | Change currency | Amounts are not converted, only the currency changes; warns before saving. |
 
 ### Delete a trip
 
-From Edit trip, in a separate area at the end: "Delete trip". A dialog states exactly what will be deleted ("9 activities, 2 stays and 4 ideas") and offers "Export backup", "Cancel" and "Delete trip". After confirming, My trips shows "Trip deleted" with "Undo" for 10 seconds; after that, deletion is permanent.
+From Edit trip, in a separate area at the end: "Delete trip". A dialog states exactly what will be deleted ("9 activities, 2 stays and 4 ideas") and offers "Export backup", "Cancel" and "Delete trip". "Export backup" arrives in the dialog with TP-15. After confirming, My trips shows "Trip deleted" with "Undo" for 10 seconds; after that, deletion is permanent. Undo is kept only in memory, so it is lost on reload.
 
 ### Export a backup
 

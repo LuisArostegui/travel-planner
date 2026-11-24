@@ -42,7 +42,13 @@ Checked whenever a trip is created, saved or read back:
 4. A dismissed night is a night of the trip (any date except the last day).
 5. Ids are unique within each collection of a trip, and trip ids are unique in storage.
 
-Rules that change data, such as moving activities to ideas when dates leave the range (D-30), live in the use cases that make the change (TP-10), which must produce a trip that satisfies these invariants.
+Rules that change data, such as moving activities to ideas when dates leave the range (D-30), live in the use cases that make the change, which must produce a trip that satisfies these invariants. For TP-10 that use case is `planTripEdit` in `src/domain/tripEdit.ts`:
+
+- Activities whose date leaves the range move to Ideas with all their fields kept.
+- Stays outside the new range (or any stay when the dates are removed) block the change.
+- Dismissed nights are kept only when `start <= night < end`.
+
+The result is parsed with `tripSchema` as the final guard.
 
 ## Order within a day
 
