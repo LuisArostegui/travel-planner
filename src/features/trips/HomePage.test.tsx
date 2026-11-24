@@ -204,6 +204,7 @@ describe('My trips dashboard', () => {
 
     it('reserves space after the trip list only while an offer exists', async () => {
       await renderWithOffer()
+      // The spacer is aria-hidden and has no text, so role and text queries cannot reach it.
       expect(screen.queryByTestId('toast-clearance')).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Recordar Madrid' }))

@@ -20,7 +20,10 @@ import { useLoad } from '../../shared/useLoad'
 import { UndoToast } from './recentlyDeleted'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
 
-/** Used where the toast cannot be measured (no ResizeObserver): about its height above the tab bar. */
+/**
+ * Used until the toast is measured (first frame, or no ResizeObserver): roughly the offer toast's
+ * height plus its offset above the bottom, so the last card is never covered meanwhile.
+ */
 const FALLBACK_CLEARANCE_PX = 160
 /** Gap between the last card and the toast, one step of the 4 px scale (16). */
 const CLEARANCE_GAP_PX = 16
@@ -77,7 +80,7 @@ export function HomePage() {
         <div
           aria-hidden="true"
           data-testid="toast-clearance"
-          style={{ height: (toastCovers ?? FALLBACK_CLEARANCE_PX) + CLEARANCE_GAP_PX }}
+          style={{ height: (toastCovers || FALLBACK_CLEARANCE_PX) + CLEARANCE_GAP_PX }}
         />
       )}
 
