@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type MouseEvent,
   type SyntheticEvent,
   type ReactNode,
 } from 'react'
@@ -40,6 +41,10 @@ const ALL_FIELDS: readonly NewTripField[] = ['destination', 'start', 'end']
 /** Shared look of text, date and select controls; the error state is driven by `aria-invalid`. */
 const controlClass =
   'mt-2 block min-h-13 w-full min-w-0 rounded-xl border-2 border-grava bg-papel px-4 text-body placeholder:text-pizarra aria-invalid:border-3 aria-invalid:border-alerta'
+
+/** "Cancelar" while a save is pending: greyed out and not underlined; the link stays focusable. */
+const lockedLink =
+  'aria-disabled:cursor-not-allowed aria-disabled:text-pizarra aria-disabled:no-underline'
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
   const present = ids.filter(Boolean)
@@ -98,6 +103,7 @@ export function NewTripPage() {
   const [shown, setShown] = useState<ReadonlySet<NewTripField>>(new Set())
   const [badInput, setBadInput] = useState<Partial<Record<'start' | 'end', boolean>>>({})
   const [saveFailed, setSaveFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -161,6 +167,7 @@ export function NewTripPage() {
     }
     if (savingRef.current) return
     savingRef.current = true
+    setSaving(true)
     try {
       const trip = createTrip(validation.input)
       await repository.saveTrip(trip)
@@ -171,7 +178,13 @@ export function NewTripPage() {
       }
     } finally {
       savingRef.current = false
+      if (mountedRef.current) setSaving(false)
     }
+  }
+
+  /** The save cannot be cancelled once it has started, so "Cancelar" waits for it. */
+  function blockWhileSaving(event: MouseEvent<HTMLAnchorElement>) {
+    if (saving) event.preventDefault()
   }
 
   function onSubmit(event: SyntheticEvent<HTMLFormElement>) {
@@ -185,7 +198,12 @@ export function NewTripPage() {
     <>
       {/* The wrapper owns visibility; `ui.secondaryAction` sets its own display. */}
       <div className="md:hidden">
-        <Link to="/" className={`${ui.secondaryAction} -ml-3`}>
+        <Link
+          to="/"
+          onClick={blockWhileSaving}
+          aria-disabled={saving || undefined}
+          className={`${ui.secondaryAction} ${lockedLink} -ml-3`}
+        >
           <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 fill-none stroke-current">
             <path
               d="m12 4-6 6 6 6"
@@ -335,16 +353,26 @@ export function NewTripPage() {
           <div className="flex items-center gap-4">
             <button
               type="submit"
-              className={`${ui.primaryAction} flex w-full md:inline-flex md:w-auto`}
+              aria-disabled={saving || undefined}
+              className={`${ui.primaryAction} flex w-full aria-disabled:cursor-progress md:inline-flex md:w-auto`}
             >
-              {copy.submit}
+              {saving ? copy.saving : copy.submit}
             </button>
             <div className="hidden md:block">
-              <Link to="/" className={`${ui.secondaryAction} border-2 border-grava`}>
+              <Link
+                to="/"
+                onClick={blockWhileSaving}
+                aria-disabled={saving || undefined}
+                className={`${ui.secondaryAction} ${lockedLink} border-2 border-grava`}
+              >
                 {copy.cancel}
               </Link>
             </div>
           </div>
+          {/* The button keeps focus, and a name change on it is not reliably announced. */}
+          <p role="status" className="sr-only">
+            {saving ? copy.saving : ''}
+          </p>
         </div>
       </form>
     </>

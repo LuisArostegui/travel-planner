@@ -158,6 +158,21 @@ describe('Trip (/trips/:tripId)', () => {
     expect(document.title).toBe('No se ha podido cargar el viaje · Travel Planner')
   })
 
+  it('counts the days of a very long trip without listing every date', async () => {
+    // The form accepts any valid range; listing 3.6 million dates took over a second.
+    const longTrip = createTrip(
+      { destination: 'Vuelta al mundo', dates: { start: '0100-01-01', end: '9999-12-31' } },
+      deps,
+    )
+    const repository = await repositoryWith([longTrip])
+    const startedAt = performance.now()
+
+    renderAt(`/trips/${longTrip.id}`, repository)
+
+    expect(await screen.findByText(/· 3615900 días$/)).toBeVisible()
+    expect(performance.now() - startedAt).toBeLessThan(500)
+  })
+
   it('says when the trip does not exist', async () => {
     renderAt('/trips/00000000-0000-4000-8000-999999999999', await repositoryWith([lisbon]))
 

@@ -51,6 +51,8 @@ export const strings = {
       GBP: 'Libra esterlina (£)',
     } as const,
     submit: 'Crear viaje',
+    /** Shown on the submit button while the trip is being written. */
+    saving: 'Guardando…',
     cancel: 'Cancelar',
     errors: {
       destinationRequired: 'Escribe un destino, por ejemplo «Lisboa».',

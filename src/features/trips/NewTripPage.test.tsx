@@ -357,11 +357,12 @@ describe('New trip (/trips/new)', () => {
 
     await user.type(destination(), 'Lisboa')
     await user.click(submit())
-    await user.click(submit())
+    const saving = screen.getByRole('button', { name: 'Guardando…' })
+    await user.click(saving)
     await user.type(destination(), '{Enter}')
 
     expect(saveTrip).toHaveBeenCalledTimes(1)
-    expect(submit()).not.toBeDisabled()
+    expect(saving).not.toBeDisabled()
     open.release()
 
     await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
@@ -386,6 +387,50 @@ describe('New trip (/trips/new)', () => {
     expect(destination()).toHaveAttribute('aria-invalid', 'true')
   })
 
+  it('while saving, the button says Guardando… and Cancelar cannot leave', async () => {
+    const open = gate()
+    const { real, repository, saveTrip } = spiedRepository()
+    saveTrip.mockImplementation((trip) => open.promise.then(() => real.saveTrip(trip)))
+    const { user } = renderNewTrip(repository)
+
+    await user.type(destination(), 'Lisboa')
+    await user.click(submit())
+
+    const saving = screen.getByRole('button', { name: 'Guardando…' })
+    expect(saving).toHaveAttribute('aria-disabled', 'true')
+    expect(saving).not.toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Guardando…')
+    const cancels = screen.getAllByRole('link', { name: 'Cancelar' })
+    expect(cancels).toHaveLength(2)
+    for (const cancel of cancels) {
+      expect(cancel).toHaveAttribute('aria-disabled', 'true')
+      await user.click(cancel)
+      expect(path()).toBe('/trips/new')
+    }
+
+    open.release()
+    await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    expect(await real.listTrips()).toHaveLength(1)
+  })
+
+  it('Cancelar works again after a failed save', async () => {
+    const { repository } = spiedRepository(() =>
+      Promise.reject(new RepositoryError('write-failed', 'quota')),
+    )
+    const { user } = renderNewTrip(repository)
+
+    await user.type(destination(), 'Lisboa')
+    await user.click(submit())
+    expect(await screen.findByRole('alert')).toBeVisible()
+
+    expect(submit()).not.toHaveAttribute('aria-disabled')
+    const [cancel] = screen.getAllByRole('link', { name: 'Cancelar' })
+    if (!cancel) throw new Error('no Cancelar link')
+    expect(cancel).not.toHaveAttribute('aria-disabled')
+    await user.click(cancel)
+    expect(path()).toBe('/')
+  })
+
   it('leaving while a save is pending does not navigate to the trip afterwards', async () => {
     const open = gate()
     const { real, repository, saveTrip } = spiedRepository()
@@ -394,9 +439,8 @@ describe('New trip (/trips/new)', () => {
 
     await user.type(destination(), 'Lisboa')
     await user.click(submit())
-    const [cancel] = screen.getAllByRole('link', { name: 'Cancelar' })
-    if (!cancel) throw new Error('no Cancelar link')
-    await user.click(cancel)
+    // Cancelar is locked while saving; global navigation can still leave the page.
+    await user.click(screen.getByRole('link', { name: 'Travel Planner, ir a Mis viajes' }))
     open.release()
 
     await screen.findByRole('heading', { level: 1, name: 'Mis viajes' })

@@ -1,6 +1,6 @@
 import { useParams } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
-import { tripDays, tripDisplayName, type Trip } from '../../domain'
+import { tripDayCount, tripDisplayName, type Trip } from '../../domain'
 import { BackLink } from '../../shared/BackLink'
 import { formatTripDates } from '../../shared/format'
 import { PageTitle } from '../../shared/PageTitle'
@@ -31,7 +31,7 @@ function TripSummary({ trip }: { trip: Trip }) {
       <PageTitle className="mt-4 font-display text-destination wrap-anywhere">{name}</PageTitle>
       <p className="mt-4 text-meta text-pizarra tabular-nums">
         {trip.dates
-          ? `${formatTripDates(trip.dates)} · ${strings.trip.dayCount(tripDays(trip).length)}`
+          ? `${formatTripDates(trip.dates)} · ${strings.trip.dayCount(tripDayCount(trip))}`
           : strings.trip.undated}
       </p>
     </>
