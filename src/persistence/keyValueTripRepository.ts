@@ -56,13 +56,16 @@ export function createKeyValueTripRepository(
   store: KeyValueStore,
   key: string = DEFAULT_STORAGE_KEY,
 ): TripRepository {
-  function read(): StoredData {
-    let raw: string | null
+  function readRaw(): string | null {
     try {
-      raw = store.getItem(key)
+      return store.getItem(key)
     } catch (cause) {
       throw new RepositoryError('unavailable', 'Storage cannot be read', { cause })
     }
+  }
+
+  function read(): StoredData {
+    const raw = readRaw()
     const parsed = parseStoredData(raw)
     if (!parsed.ok) {
       const code = parsed.reason === 'unsupported-version' ? 'unsupported-version' : 'corrupt-data'
@@ -117,12 +120,7 @@ export function createKeyValueTripRepository(
 
     setAsideDamagedData() {
       return Promise.resolve().then(() => {
-        let raw: string | null
-        try {
-          raw = store.getItem(key)
-        } catch (cause) {
-          throw new RepositoryError('unavailable', 'Storage cannot be read', { cause })
-        }
+        const raw = readRaw()
         const parsed = parseStoredData(raw)
         if (parsed.ok || parsed.reason === 'unsupported-version' || raw === null) return null
 

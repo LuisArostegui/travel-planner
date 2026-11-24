@@ -78,6 +78,19 @@ describe('Key-value adapter storage details', () => {
     window.localStorage.clear()
   })
 
+  it('a guarded delete expecting no trip is a no-op for a missing id and conflicts for an existing one', async () => {
+    const repository = createKeyValueTripRepository(memoryStore())
+    await expect(
+      repository.deleteTrip(trip.id, { expectedUpdatedAt: null }),
+    ).resolves.toBeUndefined()
+
+    await repository.saveTrip(trip)
+    await expect(repository.deleteTrip(trip.id, { expectedUpdatedAt: null })).rejects.toMatchObject(
+      { code: 'conflict', reason: 'exists' },
+    )
+    await expect(repository.listTrips()).resolves.toEqual([trip])
+  })
+
   it('classifies quota errors by name or legacy code, and anything else as blocked', async () => {
     const causes: [unknown, string][] = [
       [new DOMException('x', 'QuotaExceededError'), 'quota'],
@@ -165,9 +178,10 @@ describe('Key-value adapter storage details', () => {
 
     it('a failed copy keeps the damaged data in place and rejects write-failed with quota', async () => {
       const raw = '{"schemaVersion":1,"trips":[{'
+      const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
       const removeItem = vi.fn()
       const store: KeyValueStore = {
-        getItem: () => raw,
+        ...base,
         setItem: () => {
           throw new DOMException('Full', 'QuotaExceededError')
         },
@@ -178,6 +192,28 @@ describe('Key-value adapter storage details', () => {
         { code: 'write-failed', reason: 'quota' },
       )
       expect(removeItem).not.toHaveBeenCalled()
+      expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
+    })
+
+    it('a failed clear after the copy rejects write-failed blocked and keeps both copies', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+      const store: KeyValueStore = {
+        ...base,
+        removeItem: () => {
+          throw new DOMException('Blocked', 'SecurityError')
+        },
+      }
+
+      await expect(createKeyValueTripRepository(store).setAsideDamagedData()).rejects.toMatchObject(
+        { code: 'write-failed', reason: 'blocked' },
+      )
+      const copies = [...base.entries.keys()].filter((k) =>
+        k.startsWith(`${DEFAULT_STORAGE_KEY}:damaged-`),
+      )
+      expect(copies).toHaveLength(1)
+      expect(base.entries.get(copies[0] ?? '')).toBe(raw)
+      expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
     })
 
     it('an unreadable store cannot be set aside', async () => {
