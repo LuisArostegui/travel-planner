@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { strings } from './strings'
+import { formatDeleteSummary, formatList, formatRangeEnds, formatShortRange } from './format'
 
 describe('formatShortDate', () => {
   afterEach(() => {
@@ -17,5 +19,66 @@ describe('formatShortDate', () => {
     vi.resetModules()
     const { formatShortDate } = await import('./format')
     expect(formatShortDate('2026-03-12')).toBe('12 mar')
+  })
+})
+
+describe('formatList', () => {
+  it('joins in Spanish with commas and y', () => {
+    expect(formatList(['9 actividades', '2 estancias', '4 ideas'])).toBe(
+      '9 actividades, 2 estancias y 4 ideas',
+    )
+    expect(formatList(['a', 'b'])).toBe('a y b')
+    expect(formatList(['a'])).toBe('a')
+  })
+})
+
+describe('formatShortRange', () => {
+  it('gives a compact range', () => {
+    expect(formatShortRange({ start: '2026-03-12', end: '2026-03-15' })).toBe('12–15 mar')
+    // ICU puts thin spaces (U+2009) around the dash when the months differ.
+    expect(formatShortRange({ start: '2026-03-30', end: '2026-04-02' })).toBe(
+      '30 mar\u2009–\u20092 abr',
+    )
+  })
+})
+
+describe('formatRangeEnds', () => {
+  it('words the ends of a range', () => {
+    expect(formatRangeEnds({ start: '2026-03-12', end: '2026-03-16' })).toStrictEqual([
+      '12',
+      '16 de marzo',
+    ])
+    expect(formatRangeEnds({ start: '2026-03-30', end: '2026-04-02' })).toStrictEqual([
+      '30 de marzo',
+      '2 de abril',
+    ])
+    expect(formatRangeEnds({ start: '2026-12-30', end: '2027-01-02' })).toStrictEqual([
+      '30 de diciembre de 2026',
+      '2 de enero de 2027',
+    ])
+  })
+})
+
+describe('formatDeleteSummary', () => {
+  const none = { activities: 0, stays: 0, ideas: 0, notes: 0, contacts: 0 }
+
+  it('lists non-zero counts in order', () => {
+    expect(formatDeleteSummary({ ...none, activities: 9, stays: 2, ideas: 4 })).toBe(
+      'Se borrarán 9 actividades, 2 estancias y 4 ideas.',
+    )
+    expect(formatDeleteSummary({ activities: 9, stays: 2, ideas: 4, notes: 2, contacts: 1 })).toBe(
+      'Se borrarán 9 actividades, 2 estancias, 4 ideas, 2 notas y 1 contacto.',
+    )
+  })
+
+  it('uses singular forms and leaves zeros out', () => {
+    expect(formatDeleteSummary({ ...none, activities: 1, stays: 1, ideas: 1 })).toBe(
+      'Se borrarán 1 actividad, 1 estancia y 1 idea.',
+    )
+    expect(formatDeleteSummary({ ...none, ideas: 1 })).toBe('Se borrará 1 idea.')
+  })
+
+  it('says when the trip has nothing inside', () => {
+    expect(formatDeleteSummary(none)).toBe(strings.deleteTrip.empty)
   })
 })

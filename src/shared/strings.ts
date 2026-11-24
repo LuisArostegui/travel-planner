@@ -73,6 +73,70 @@ export const strings = {
     loadErrorTitle: 'No se ha podido cargar el viaje',
     undated: 'Sin fechas',
     dayCount: (count: number) => (count === 1 ? '1 día' : `${String(count)} días`),
+    edit: 'Editar viaje',
+  },
+  editTrip: {
+    title: 'Editar viaje',
+    documentTitle: (name: string) => `Editar «${name}»`,
+    intro: (name: string) => `Cambia lo que necesites de «${name}».`,
+    submit: 'Guardar cambios',
+    saving: 'Guardando…',
+    cancel: 'Cancelar',
+    movedOnDay: (count: number, day: string) =>
+      count === 1
+        ? `1 actividad del ${day} pasará a Ideas.`
+        : `${String(count)} actividades del ${day} pasarán a Ideas.`,
+    movedAll: (count: number) =>
+      count === 1
+        ? 'La actividad pasará a Ideas.'
+        : `Las ${String(count)} actividades pasarán a Ideas.`,
+    keepData: (count: number) =>
+      count === 1 ? 'Conserva todos sus datos.' : 'Conservan todos sus datos.',
+    currencyNotConverted: 'Los importes guardados no se convierten: solo cambia la moneda.',
+    stayLabel: (name: string, range: string) => `«${name}» (${range})`,
+    staysOutside: (list: string, count: number, from: string, to: string) =>
+      `${list} ${count === 1 ? 'queda' : 'quedan'} fuera de las nuevas fechas. Elige unas fechas que incluyan del ${from} al ${to}.`,
+    staysNeedDates: (count: number) =>
+      count === 1
+        ? 'Este viaje tiene 1 estancia y necesita fechas. Mantén unas fechas que la incluyan.'
+        : `Este viaje tiene ${String(count)} estancias y necesitan fechas. Mantén unas fechas que las incluyan.`,
+    restoreDates: 'Volver a las fechas actuales',
+    saveErrorTitle: 'No se han podido guardar los cambios',
+    saveErrorBody:
+      'Tus cambios siguen en el formulario. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    deleteTitle: 'Borrar viaje',
+    deleteBody: 'Se borra el viaje con todo lo que contiene.',
+    deleteOpen: 'Borrar viaje…',
+  },
+  deleteTrip: {
+    title: (name: string) => `¿Borrar «${name}»?`,
+    counts: {
+      activities: (n: number) => (n === 1 ? '1 actividad' : `${String(n)} actividades`),
+      stays: (n: number) => (n === 1 ? '1 estancia' : `${String(n)} estancias`),
+      ideas: (n: number) => (n === 1 ? '1 idea' : `${String(n)} ideas`),
+      notes: (n: number) => (n === 1 ? '1 nota' : `${String(n)} notas`),
+      contacts: (n: number) => (n === 1 ? '1 contacto' : `${String(n)} contactos`),
+    },
+    summary: (list: string, total: number) =>
+      `${total === 1 ? 'Se borrará' : 'Se borrarán'} ${list}.`,
+    empty: 'El viaje no tiene actividades, estancias ni ideas.',
+    note: 'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.',
+    cancel: 'Cancelar',
+    confirm: 'Borrar viaje',
+    deleting: 'Borrando…',
+    errorTitle: 'No se ha podido borrar el viaje',
+    errorBody:
+      'El viaje sigue guardado. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+  },
+  undoDelete: {
+    deleted: (name: string) => `Has borrado «${name}».`,
+    undo: 'Deshacer',
+    undoing: 'Deshaciendo…',
+    restored: (name: string) => `Viaje restaurado: «${name}».`,
+    restoreErrorTitle: (name: string) => `No se ha podido restaurar «${name}».`,
+    restoreErrorBody: 'Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    retry: 'Volver a intentarlo',
+    close: 'Cerrar',
   },
   notFound: {
     title: 'Página no encontrada',
