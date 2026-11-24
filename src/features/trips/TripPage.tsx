@@ -1,4 +1,4 @@
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { tripDayCount, tripDisplayName, type Trip } from '../../domain'
 import { BackLink } from '../../shared/BackLink'
@@ -6,6 +6,7 @@ import { formatTripDates } from '../../shared/format'
 import { PageTitle } from '../../shared/PageTitle'
 import { ErrorMessage, LoadingMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
+import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
 
@@ -34,11 +35,17 @@ function TripSummary({ trip }: { trip: Trip }) {
           ? `${formatTripDates(trip.dates)} · ${strings.trip.dayCount(tripDayCount(trip))}`
           : strings.trip.undated}
       </p>
+      <Link
+        to={`/trips/${trip.id}/edit`}
+        className={`${ui.secondaryAction} mt-4 border-2 border-grava`}
+      >
+        {strings.trip.edit} <span className="sr-only">{name}</span>
+      </Link>
     </>
   )
 }
 
-function TripLoadError() {
+export function TripLoadError() {
   useDocumentTitle(strings.trip.loadErrorTitle)
 
   return (
@@ -49,7 +56,7 @@ function TripLoadError() {
   )
 }
 
-function TripNotFound() {
+export function TripNotFound() {
   useDocumentTitle(strings.trip.notFoundTitle)
 
   return (
