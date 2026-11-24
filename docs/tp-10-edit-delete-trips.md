@@ -1,6 +1,6 @@
 # TP-10 Edit and delete trips
 
-Status: design agreed with the owner and approved on 2026-11-24; implementation plan below, drafted with `tp-planner`. Builds on [user journeys](user-journeys.md) (maintenance journeys "Edit a trip" and "Delete a trip"), the [design foundations](design-foundations.md), the [domain model](domain-model.md), the [architecture](architecture.md) and [TP-09](tp-09-create-trip-form.md).
+Status: design agreed with the owner and approved on 2026-11-24; implemented and reviewed the same day. Implementation plan below, drafted with `tp-planner`. Builds on [user journeys](user-journeys.md) (maintenance journeys "Edit a trip" and "Delete a trip"), the [design foundations](design-foundations.md), the [domain model](domain-model.md), the [architecture](architecture.md) and [TP-09](tp-09-create-trip-form.md).
 
 **Goal:** add `/trips/:tripId/edit`, reached from the trip detail, to change a trip's destination, name, dates and currency with the TP-09 validation, and to delete the trip with an accessible confirmation and a 10-second "Deshacer" in My trips.
 
@@ -179,6 +179,26 @@ Browser checks at 390 and 1280 px and by keyboard, with a trip seeded in `localS
 ## Left to the builder
 
 The exact split between `TripFormFields` and a `useTripForm` hook; class details within tokens for the toast, warnings block and backdrop; where the shared strings live; test file layout.
+
+## Changes after review (2026-11-24)
+
+Reviews by `tp-reviewer` per task and for the whole branch, plus a Codex second opinion, changed these points:
+
+- **Delete trigger:** "Borrar viaje…" is a bordered secondary button (`border-grava`); red stays reserved for errors. The dialog's "Cancelar" uses the same border.
+- **Locked while deleting:** "Cancelar" in the dialog is `aria-disabled` and ignored while the delete is in flight, and a `close` event during the delete re-opens the dialog instead of unmounting it.
+- **Undo state:** the failure state of a restore lives in `RecentlyDeletedProvider`, so leaving and returning to My trips keeps the alert. A new deletion clears any in-flight restore.
+- **Expiry:** if the toast unmounts while paused (focus or pointer inside), the countdown resumes, so the offer still ends.
+- **Announcement:** the toast's `role="status"` container mounts empty and the message arrives one commit later, so screen readers announce it after navigation.
+- **Keyboard order:** the toast comes right after the My trips intro in DOM order, so "Deshacer" is one Tab from the heading, before the trip links (it stays visually fixed at the bottom).
+- **Focus after undo:** focus parks on the My trips heading while the list reloads, then moves to the restored trip's link.
+- **Warning keys:** moved-activity warnings are keyed by ISO date.
+
+Not changed, proposed for TP-11 (async persistence and recovery):
+
+- **Stale tabs:** saving from an editor opened before another tab changed or deleted the trip overwrites or recreates it, and an undo after deleting from such a tab restores the older snapshot. Proposal: compare `updatedAt` with the stored trip before saving or deleting, and ask to reload when it changed.
+- **Saving while deleting:** "Borrar viaje…" is not locked while a save is pending, and a stale restore can clear a newer in-flight restore. Both need an asynchronous adapter to matter; the current repository settles synchronously.
+
+Verification (local, `960c447`): typecheck, lint, Prettier on tracked files, 214 tests and build pass; `npm run format:check` fails only on the untracked local `pnpm-lock.yaml`. Browser (Chrome pane at 800 and 390 px, seeded data): stay error with focus on "Ida" and nothing saved; "Volver a las fechas actuales"; modal dialog with initial focus on "Cancelar"; Escape returns focus to "Borrar viaje…"; keyboard delete lands on My trips with the toast; "Deshacer" restores a deep-equal trip and focuses its link; forced save and delete failures keep the data and show alerts; a shifted range moves activities to Ideas with their data and keeps dismissed nights inside the range.
 
 ## Implementation plan
 
