@@ -4,7 +4,14 @@ import type { Trip } from '../../domain'
 /** How long a deleted trip can be brought back. */
 export const UNDO_WINDOW_MS = 10_000
 
+/**
+ * `restoring` while the first write runs; `failed` after it was refused (no countdown: retry or
+ * close); `retrying` while a retry runs.
+ */
+export type UndoStatus = 'offer' | 'restoring' | 'failed' | 'retrying'
+
 export interface RecentlyDeleted {
+  status: UndoStatus
   /** The trip that can still be restored, if any. */
   trip: Trip | null
   /** Offers to undo this deletion; replaces any previous offer and restarts the 10 s window. */

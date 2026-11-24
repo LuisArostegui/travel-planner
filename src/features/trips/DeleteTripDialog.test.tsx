@@ -91,16 +91,18 @@ describe('delete trip section', () => {
 
   it('uses singular forms', async () => {
     const base = lisbonTrip({ stays: true })
+    const activity = base.activities.find((a) => a.date !== null)
+    const idea = base.activities.find((a) => a.date === null)
+    const stay = base.stays[0]
+    if (!activity || !idea || !stay) throw new Error('fixture lacks an activity, idea or stay')
     const trip: Trip = {
       ...base,
-      activities: base.activities.slice(0, 1),
-      stays: base.stays.slice(0, 1),
+      activities: [activity, idea],
+      stays: [stay],
       notes: [],
       contacts: [],
     }
-    const idea = base.activities.at(-1)
-    const withIdea: Trip = idea ? { ...trip, activities: [...trip.activities, idea] } : trip
-    const { user } = await renderSection(withIdea)
+    const { user } = await renderSection(trip)
     const dialog = await openDialog(user)
 
     expect(dialog).toHaveAccessibleDescription('Se borrarán 1 actividad, 1 estancia y 1 idea.')
@@ -175,6 +177,33 @@ describe('confirming', () => {
     await waitFor(() => {
       expect(path()).toHaveTextContent(/^\/$/)
     })
+  })
+
+  it('Cancelar does nothing while deleting, and the delete still completes', async () => {
+    let release = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip, (r) => ({
+      ...r,
+      deleteTrip: async (id) => {
+        await pending
+        await r.deleteTrip(id)
+      },
+    }))
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    const cancel = within(dialog).getByRole('button', { name: 'Cancelar' })
+    expect(cancel).toHaveAttribute('aria-disabled', 'true')
+    await user.click(cancel)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    release()
+    expect(await screen.findByText('Has borrado «Lisboa».')).toBeVisible()
+    expect(await repository.getTrip(trip.id)).toBeUndefined()
+    expect(path()).toHaveTextContent(/^\/$/)
   })
 
   it('a failed delete keeps the dialog open with an alert and the trip stored', async () => {

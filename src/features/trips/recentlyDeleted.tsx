@@ -18,6 +18,7 @@ import {
   UNDO_WINDOW_MS,
   useRecentlyDeleted,
   type RecentlyDeleted,
+  type UndoStatus,
 } from './recentlyDeletedContext'
 
 /**
@@ -29,6 +30,7 @@ import {
 export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   const repository = useTripRepository()
   const [trip, setTrip] = useState<Trip | null>(null)
+  const [status, setStatus] = useState<UndoStatus>('offer')
   const tripRef = useRef<Trip | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const remainingMs = useRef(UNDO_WINDOW_MS)
@@ -45,6 +47,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
     stop()
     locked.current = false
     tripRef.current = null
+    setStatus('offer')
     setTrip(null)
   }, [stop])
 
@@ -59,6 +62,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
       tripRef.current = next
       locked.current = false
       remainingMs.current = UNDO_WINDOW_MS
+      setStatus('offer')
       setTrip(next)
       start()
     },
@@ -82,6 +86,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
     if (restoring.current) return restoring.current
     stop()
     locked.current = true
+    setStatus((previous) => (previous === 'offer' ? 'restoring' : 'retrying'))
     const attempt = repository.saveTrip(current).then(
       () => {
         restoring.current = null
@@ -90,6 +95,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
       },
       (error: unknown) => {
         restoring.current = null
+        if (tripRef.current === current) setStatus('failed')
         throw error
       },
     )
@@ -100,8 +106,8 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   useEffect(() => stop, [stop])
 
   const value = useMemo<RecentlyDeleted>(
-    () => ({ trip, remember, restore, dismiss: forget, pause, resume }),
-    [trip, remember, restore, forget, pause, resume],
+    () => ({ status, trip, remember, restore, dismiss: forget, pause, resume }),
+    [status, trip, remember, restore, forget, pause, resume],
   )
 
   return <RecentlyDeletedContext value={value}>{children}</RecentlyDeletedContext>
@@ -116,16 +122,15 @@ const cardBase =
  * A failed restore swaps the offer for an alert with "Volver a intentarlo" and "Cerrar".
  */
 export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) {
-  const { trip, restore, dismiss, pause, resume } = useRecentlyDeleted()
-  const [busy, setBusy] = useState(false)
-  const [failedId, setFailedId] = useState<string | null>(null)
+  const { status, trip, restore, dismiss, pause, resume } = useRecentlyDeleted()
+  const busy = status === 'restoring' || status === 'retrying'
   const guard = useRef(false)
   const toast = useRef<HTMLDivElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
   const focusRetry = useRef(false)
   const pointerInside = useRef(false)
   const focusInside = useRef(false)
-  const failed = trip !== null && failedId === trip.id
+  const failed = trip !== null && (status === 'failed' || status === 'retrying')
 
   useLayoutEffect(() => {
     if (!trip || failed) {
@@ -147,18 +152,14 @@ export function UndoToast({ onRestored }: { onRestored: (trip: Trip) => void }) 
   function undo() {
     if (guard.current) return
     guard.current = true
-    setBusy(true)
+    focusRetry.current = toast.current?.contains(document.activeElement) ?? false
     restore().then(
       (restored) => {
         guard.current = false
-        setBusy(false)
         onRestored(restored)
       },
       () => {
-        focusRetry.current = toast.current?.contains(document.activeElement) ?? false
         guard.current = false
-        setBusy(false)
-        setFailedId(trip?.id ?? null)
       },
     )
   }

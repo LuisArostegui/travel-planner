@@ -28,7 +28,7 @@ export function DeleteTripSection({ trip }: { trip: Trip }) {
         onClick={() => {
           setOpen(true)
         }}
-        className="mt-4 inline-flex min-h-11 items-center rounded-xl border-2 border-alerta px-4 font-bold text-alerta"
+        className={`${ui.secondaryAction} mt-4 border-2 border-grava`}
       >
         {strings.editTrip.deleteOpen}
       </button>
@@ -95,7 +95,15 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
       onCancel={(event) => {
         if (deleting.current) event.preventDefault()
       }}
-      onClose={onClosed}
+      onClose={() => {
+        // A repeated Escape can close the dialog even though `cancel` was prevented
+        // (browser close watchers): never unmount mid-delete, so the result is still shown.
+        if (deleting.current) {
+          if (!dialog.current?.open) dialog.current?.showModal()
+          return
+        }
+        onClosed()
+      }}
       className="fixed mt-auto mb-0 max-h-full w-full max-w-none overflow-y-auto rounded-t-3xl bg-papel p-6 text-abismo backdrop:bg-abismo/60 motion-safe:transition-all motion-safe:duration-200 starting:open:translate-y-full md:m-auto md:max-w-prose md:rounded-3xl md:p-8 md:starting:open:translate-y-0 md:starting:open:opacity-0"
     >
       <form
@@ -130,7 +138,10 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
           <button
             ref={cancel}
             type="button"
-            onClick={() => dialog.current?.close()}
+            aria-disabled={busy}
+            onClick={() => {
+              if (!deleting.current) dialog.current?.close()
+            }}
             className={`${ui.secondaryAction} justify-center border-2 border-abismo`}
           >
             {strings.deleteTrip.cancel}

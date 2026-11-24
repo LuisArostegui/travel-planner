@@ -276,6 +276,46 @@ describe('undo toast', () => {
       expect(screen.getByRole('button', { name: 'Volver a intentarlo' })).toHaveFocus()
     })
 
+    it('keeps the alert and the stopped countdown when the toast is remounted', async () => {
+      const { repository } = failingOnce()
+      const onRestored = vi.fn()
+      function Harness({ showToast }: { showToast: boolean }) {
+        return (
+          <RepositoryContext value={repository}>
+            <RecentlyDeletedProvider>
+              <Remember />
+              {showToast && <UndoToast onRestored={onRestored} />}
+            </RecentlyDeletedProvider>
+          </RepositoryContext>
+        )
+      }
+      const { rerender } = render(<Harness showToast />)
+      click('Recordar Lisboa')
+      await act(async () => {
+        click('Deshacer')
+        await Promise.resolve()
+      })
+      rerender(<Harness showToast={false} />)
+      rerender(<Harness showToast />)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('No se ha podido restaurar «Lisboa».')
+      expect(screen.getByRole('button', { name: 'Volver a intentarlo' })).toBeVisible()
+      expect(deshacer()).not.toBeInTheDocument()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('remembering the same trip after a dismissed failure shows the normal toast', async () => {
+      await failRestore(failingOnce().repository)
+
+      click('Cerrar')
+      click('Recordar Lisboa')
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('Has borrado «Lisboa».')
+      expect(deshacer()).toBeInTheDocument()
+      expect(vi.getTimerCount()).toBe(1)
+    })
+
     it('Cerrar drops the trip', async () => {
       await failRestore(failingOnce().repository)
 
