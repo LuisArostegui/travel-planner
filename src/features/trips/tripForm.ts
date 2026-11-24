@@ -1,23 +1,40 @@
 import { z } from 'zod'
-import { isIsoDate, type NewTripInput } from '../../domain'
+import { isIsoDate, type TripDates } from '../../domain'
 
 export const TRIP_CURRENCIES = ['EUR', 'USD', 'JPY', 'GBP'] as const // canvas order
 export type TripCurrency = (typeof TRIP_CURRENCIES)[number]
 
-export interface NewTripFormValues {
+export function isTripCurrency(code: string): code is TripCurrency {
+  return (TRIP_CURRENCIES as readonly string[]).includes(code)
+}
+
+/** The list, plus `stored` last when it is not in it. */
+export function currencyOptions(stored?: string): readonly string[] {
+  return stored && !isTripCurrency(stored) ? [...TRIP_CURRENCIES, stored] : TRIP_CURRENCIES
+}
+
+export interface TripFormValues {
   destination: string
   name: string
   start: string // '' or YYYY-MM-DD, as <input type="date"> gives it
   end: string
-  currency: TripCurrency
+  currency: string
 }
 
-export type NewTripField = 'destination' | 'start' | 'end'
-export type NewTripErrorCode =
+export type TripField = 'destination' | 'start' | 'end'
+export type TripFormErrorCode =
   'destinationRequired' | 'startMissing' | 'endMissing' | 'endBeforeStart' | 'dateInvalid'
-export type NewTripErrors = Partial<Record<NewTripField, NewTripErrorCode>>
+export type TripFormErrors = Partial<Record<TripField, TripFormErrorCode>>
+export type BadInput = Partial<Record<'start' | 'end', boolean>>
 
-const ERROR_CODES: readonly NewTripErrorCode[] = [
+export interface TripFormInput {
+  destination: string
+  name?: string
+  dates: TripDates | null
+  currency: string
+}
+
+const ERROR_CODES: readonly TripFormErrorCode[] = [
   'destinationRequired',
   'startMissing',
   'endMissing',
@@ -25,17 +42,17 @@ const ERROR_CODES: readonly NewTripErrorCode[] = [
   'dateInvalid',
 ]
 
-function isErrorCode(message: string): message is NewTripErrorCode {
+function isErrorCode(message: string): message is TripFormErrorCode {
   return (ERROR_CODES as readonly string[]).includes(message)
 }
 
-const newTripFormSchema = z
+const tripFormSchema = z
   .object({
     destination: z.string().trim().min(1, { error: 'destinationRequired' }),
     name: z.string().trim(),
     start: z.string(),
     end: z.string(),
-    currency: z.enum(TRIP_CURRENCIES),
+    currency: z.string().regex(/^[A-Z]{3}$/),
   })
   .superRefine((values, ctx) => {
     const { start, end } = values
@@ -52,16 +69,16 @@ const newTripFormSchema = z
  * `incomplete` flags date controls the browser reports as half-typed (`validity.badInput`):
  * their value is '' but they are not empty, so they are invalid rather than "no date".
  */
-export function validateNewTrip(
-  values: NewTripFormValues,
-  incomplete: Partial<Record<'start' | 'end', boolean>> = {},
-): { ok: true; input: NewTripInput } | { ok: false; errors: NewTripErrors } {
-  const parsed = newTripFormSchema.safeParse(values)
+export function validateTripForm(
+  values: TripFormValues,
+  incomplete: BadInput = {},
+): { ok: true; input: TripFormInput } | { ok: false; errors: TripFormErrors } {
+  const parsed = tripFormSchema.safeParse(values)
   const invalidDates = (['start', 'end'] as const).filter(
     (field) => incomplete[field] === true || (values[field] !== '' && !isIsoDate(values[field])),
   )
   if (!parsed.success || invalidDates.length > 0) {
-    const errors: NewTripErrors = {}
+    const errors: TripFormErrors = {}
     const issues = parsed.success ? [] : parsed.error.issues
     for (const issue of issues) {
       const field = issue.path[0]
