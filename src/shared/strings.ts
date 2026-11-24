@@ -104,6 +104,13 @@ export const strings = {
     saveErrorTitle: 'No se han podido guardar los cambios',
     saveErrorBody:
       'Tus cambios siguen en el formulario. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    goneTitle: 'Este viaje ya no existe',
+    goneBody: 'Se ha borrado en otra pestaña. No hemos guardado tus cambios.',
+    goToTrips: 'Ir a Mis viajes',
+    staleTitle: 'Este viaje ha cambiado en otra pestaña',
+    staleBody:
+      'No hemos guardado tus cambios para no pisar los de la otra pestaña. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
+    reload: 'Recargar el viaje',
     deleteTitle: 'Borrar viaje',
     deleteBody: 'Se borra el viaje con todo lo que contiene.',
     deleteOpen: 'Borrar viaje…',
@@ -124,6 +131,13 @@ export const strings = {
     cancel: 'Cancelar',
     confirm: 'Borrar viaje',
     deleting: 'Borrando…',
+    goneTitle: 'Este viaje ya no existe',
+    goneBody: 'Se ha borrado en otra pestaña.',
+    goToTrips: 'Ir a Mis viajes',
+    staleTitle: 'El viaje ha cambiado en otra pestaña',
+    staleBody:
+      'No lo hemos borrado. Recarga el viaje para ver la versión actual antes de borrarlo.',
+    reload: 'Recargar el viaje',
     errorTitle: 'No se ha podido borrar el viaje',
     errorBody:
       'El viaje sigue guardado. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',

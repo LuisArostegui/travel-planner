@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { tripContentCounts, tripDisplayName, type Trip } from '../../domain'
 import { formatDeleteSummary, formatTripDates } from '../../shared/format'
@@ -12,7 +12,7 @@ import { useRecentlyDeleted } from './recentlyDeletedContext'
  * Delete area at the end of the edit screen: a heading, one line of text and "Borrar viaje…",
  * which opens the confirmation dialog. It is a quiet block, not a primary action.
  */
-export function DeleteTripSection({ trip }: { trip: Trip }) {
+export function DeleteTripSection({ trip, onStale }: { trip: Trip; onStale: () => void }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
 
@@ -35,6 +35,10 @@ export function DeleteTripSection({ trip }: { trip: Trip }) {
       {open && (
         <DeleteDialog
           trip={trip}
+          onStale={() => {
+            setOpen(false)
+            onStale()
+          }}
           onClosed={() => {
             setOpen(false)
             trigger.current?.focus()
@@ -50,7 +54,15 @@ export function DeleteTripSection({ trip }: { trip: Trip }) {
  * Initial focus goes to "Cancelar" explicitly after `showModal()`: React 19 focuses
  * `autoFocus` elements during commit, before the dialog is open, so it would miss.
  */
-function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) {
+function DeleteDialog({
+  trip,
+  onClosed,
+  onStale,
+}: {
+  trip: Trip
+  onClosed: () => void
+  onStale: () => void
+}) {
   const repository = useTripRepository()
   const { remember } = useRecentlyDeleted()
   const navigate = useNavigate()
@@ -61,6 +73,7 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
   const deleting = useRef(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [conflict, setConflict] = useState<'gone' | 'stale' | null>(null)
   const name = tripDisplayName(trip)
 
   useLayoutEffect(() => {
@@ -75,7 +88,18 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
     deleting.current = true
     setBusy(true)
     setFailed(false)
+    setConflict(null)
+    let stored: Trip
     try {
+      // Another tab may have changed or deleted the trip since this screen loaded.
+      const current = await repository.getTrip(trip.id)
+      if (!current || current.updatedAt !== trip.updatedAt) {
+        deleting.current = false
+        setBusy(false)
+        setConflict(current ? 'stale' : 'gone')
+        return
+      }
+      stored = current
       await repository.deleteTrip(trip.id)
     } catch {
       deleting.current = false
@@ -83,7 +107,7 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
       setFailed(true)
       return
     }
-    remember(trip)
+    remember(stored)
     void navigate('/')
   }
 
@@ -122,6 +146,26 @@ function DeleteDialog({ trip, onClosed }: { trip: Trip; onClosed: () => void }) 
           {formatDeleteSummary(tripContentCounts(trip))}
         </p>
         <p className="mt-2 text-meta text-pizarra">{strings.deleteTrip.note}</p>
+        {conflict === 'gone' && (
+          <ErrorMessage title={strings.deleteTrip.goneTitle} className="mt-4">
+            {strings.deleteTrip.goneBody}
+            <Link to="/" className="mt-2 flex min-h-11 items-center font-bold underline">
+              {strings.deleteTrip.goToTrips}
+            </Link>
+          </ErrorMessage>
+        )}
+        {conflict === 'stale' && (
+          <ErrorMessage title={strings.deleteTrip.staleTitle} className="mt-4">
+            {strings.deleteTrip.staleBody}
+            <button
+              type="button"
+              onClick={onStale}
+              className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
+            >
+              {strings.deleteTrip.reload}
+            </button>
+          </ErrorMessage>
+        )}
         {failed && (
           <ErrorMessage title={strings.deleteTrip.errorTitle} className="mt-4">
             {strings.deleteTrip.errorBody}

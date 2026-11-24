@@ -25,12 +25,31 @@ const lockedLink =
 export function EditTripPage() {
   const { tripId = '' } = useParams()
   const repository = useTripRepository()
-  const trip = useLoad(`edit:${tripId}`, () => repository.getTrip(tripId))
+  const [reloads, setReloads] = useState(0)
+  const refocus = useRef(false)
+  const trip = useLoad(`edit:${tripId}:${String(reloads)}`, () => repository.getTrip(tripId))
+
+  useEffect(() => {
+    // After "Recargar el viaje" the form remounts; focus returns to its heading.
+    if (refocus.current && trip.status !== 'loading') {
+      refocus.current = false
+      document.querySelector<HTMLElement>('main h1')?.focus()
+    }
+  }, [trip.status])
 
   if (trip.status === 'loading') return <LoadingMessage>{strings.trip.loading}</LoadingMessage>
   if (trip.status === 'error') return <TripLoadError />
   if (!trip.data) return <TripNotFound />
-  return <EditTripForm key={trip.data.id} trip={trip.data} />
+  return (
+    <EditTripForm
+      key={`${trip.data.id}:${trip.data.updatedAt}`}
+      trip={trip.data}
+      onReload={() => {
+        refocus.current = true
+        setReloads((n) => n + 1)
+      }}
+    />
+  )
 }
 
 function initialValues(trip: Trip): TripFormValues {
@@ -51,7 +70,7 @@ function InfoIcon() {
   )
 }
 
-function EditTripForm({ trip }: { trip: Trip }) {
+function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) {
   const name = tripDisplayName(trip)
   useDocumentTitle(copy.documentTitle(name))
   const repository = useTripRepository()
@@ -59,6 +78,7 @@ function EditTripForm({ trip }: { trip: Trip }) {
   const savingRef = useRef(false)
   const form = useTripForm(initialValues(trip), savingRef)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [conflict, setConflict] = useState<'gone' | 'stale' | null>(null)
   const [saving, setSaving] = useState(false)
   const mountedRef = useRef(true)
   const stayErrorId = useId()
@@ -128,6 +148,7 @@ function EditTripForm({ trip }: { trip: Trip }) {
 
   async function submit() {
     setSaveFailed(false)
+    setConflict(null)
     const validated = form.validateForSubmit()
     if (!validated.ok) return
     if (savingRef.current) return
@@ -143,6 +164,12 @@ function EditTripForm({ trip }: { trip: Trip }) {
     savingRef.current = true
     setSaving(true)
     try {
+      // Another tab may have renamed or deleted the trip since this form loaded.
+      const current = await repository.getTrip(trip.id)
+      if (!current || current.updatedAt !== trip.updatedAt) {
+        if (mountedRef.current) setConflict(current ? 'stale' : 'gone')
+        return
+      }
       await repository.saveTrip(next.trip)
       if (mountedRef.current) void navigate(detail)
     } catch {
@@ -240,6 +267,26 @@ function EditTripForm({ trip }: { trip: Trip }) {
 
         {/* Mobile: fixed bottom bar with the alert above the primary action. From md: a plain row. */}
         <div className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none">
+          {conflict === 'gone' && (
+            <ErrorMessage title={copy.goneTitle} className="mb-3">
+              {copy.goneBody}
+              <Link to="/" className="mt-2 flex min-h-11 items-center font-bold underline">
+                {copy.goToTrips}
+              </Link>
+            </ErrorMessage>
+          )}
+          {conflict === 'stale' && (
+            <ErrorMessage title={copy.staleTitle} className="mb-3">
+              {copy.staleBody}
+              <button
+                type="button"
+                onClick={onReload}
+                className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
+              >
+                {copy.reload}
+              </button>
+            </ErrorMessage>
+          )}
           {saveFailed && (
             <ErrorMessage title={copy.saveErrorTitle} className="mb-3">
               {copy.saveErrorBody}
@@ -272,8 +319,8 @@ function EditTripForm({ trip }: { trip: Trip }) {
       </form>
 
       {/* Mobile padding keeps the fixed bar off the delete area. */}
-      <div className={saveFailed ? 'pb-52 md:pb-0' : 'pb-28 md:pb-0'}>
-        <DeleteTripSection trip={trip} />
+      <div className={saveFailed || conflict ? 'pb-72 md:pb-0' : 'pb-28 md:pb-0'}>
+        <DeleteTripSection trip={trip} onStale={onReload} />
       </div>
     </>
   )

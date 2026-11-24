@@ -28,6 +28,7 @@ async function renderSection(
   await inner.saveTrip(trip)
   const repository = wrap(inner)
   const user = userEvent.setup()
+  const onStale = vi.fn()
   render(
     <RepositoryContext value={repository}>
       <RecentlyDeletedProvider>
@@ -35,7 +36,7 @@ async function renderSection(
           <Routes>
             <Route element={<AppLayout />}>
               <Route index element={<HomePage />} />
-              <Route path="edit" element={<DeleteTripSection trip={trip} />} />
+              <Route path="edit" element={<DeleteTripSection trip={trip} onStale={onStale} />} />
             </Route>
           </Routes>
           <CurrentPath />
@@ -43,7 +44,7 @@ async function renderSection(
       </RecentlyDeletedProvider>
     </RepositoryContext>,
   )
-  return { user, repository: inner }
+  return { user, repository: inner, onStale }
 }
 
 const openButton = () => screen.getByRole('button', { name: 'Borrar viaje…' })
@@ -300,5 +301,65 @@ describe('undo in My trips', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Volver a intentarlo' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+  })
+})
+
+describe('another tab changed the trip', () => {
+  it('a trip deleted elsewhere keeps the dialog open with a way to My trips', async () => {
+    const trip = lisbonTrip()
+    const { user, repository } = await renderSection(trip)
+    const dialog = await openDialog(user)
+    await repository.deleteTrip(trip.id)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Este viaje ya no existe')
+    expect(alert).toHaveTextContent('Se ha borrado en otra pestaña.')
+    expect(within(alert).getByRole('link', { name: 'Ir a Mis viajes' })).toHaveAttribute(
+      'href',
+      '/',
+    )
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByText(/Has borrado/)).not.toBeInTheDocument()
+    expect(path()).toHaveTextContent('/edit')
+  })
+
+  it('a stale version is not deleted; Recargar el viaje closes the dialog and asks for a reload', async () => {
+    const trip = lisbonTrip()
+    const { user, repository, onStale } = await renderSection(trip)
+    const dialog = await openDialog(user)
+    const theirs: Trip = { ...trip, name: 'Otra pestaña', updatedAt: '2026-12-01T10:00:00.000Z' }
+    await repository.saveTrip(theirs)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('El viaje ha cambiado en otra pestaña')
+    expect(alert).toHaveTextContent(
+      'No lo hemos borrado. Recarga el viaje para ver la versión actual antes de borrarlo.',
+    )
+    expect(await repository.getTrip(trip.id)).toStrictEqual(theirs)
+    expect(screen.queryByText(/Has borrado/)).not.toBeInTheDocument()
+
+    await user.click(within(alert).getByRole('button', { name: 'Recargar el viaje' }))
+
+    expect(onStale).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await repository.getTrip(trip.id)).toStrictEqual(theirs)
+  })
+
+  it('with a matching version it deletes, and Deshacer restores exactly the stored version', async () => {
+    const trip = lisbonTrip({ stays: true })
+    const { user, repository } = await renderSection(trip)
+    const dialog = await openDialog(user)
+    // Same updatedAt, but the stored copy is the one that must come back.
+    const stored = await repository.getTrip(trip.id)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+
+    expect(await screen.findByText('Viaje restaurado: «Lisboa».')).toBeInTheDocument()
+    expect(await repository.getTrip(trip.id)).toStrictEqual(stored)
   })
 })

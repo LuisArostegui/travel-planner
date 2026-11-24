@@ -485,3 +485,88 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     expect(await screen.findByText('Has borrado «Lisboa».')).toBeVisible()
   })
 })
+
+describe('another tab changed the trip', () => {
+  const otherTab = (trip: Trip): Trip => ({
+    ...trip,
+    name: 'Escapada de la otra pestaña',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  })
+
+  it('a stale save is refused, nothing is written, and Recargar el viaje shows the other tab version', async () => {
+    const trip = lisbonTrip()
+    const { user, real, saveTrip } = await openEdit(trip)
+    const theirs = otherTab(trip)
+    await real.saveTrip(theirs)
+    saveTrip.mockClear()
+
+    await user.clear(destination())
+    await user.type(destination(), 'Oporto')
+    await user.click(save())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Este viaje ha cambiado en otra pestaña')
+    expect(alert).toHaveTextContent(
+      'No hemos guardado tus cambios para no pisar los de la otra pestaña. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
+    )
+    expect(saveTrip).not.toHaveBeenCalled()
+    expect(await stored(real, trip.id)).toStrictEqual(theirs)
+    expect(destination()).toHaveValue('Oporto')
+    expect(path()).toBe(`/trips/${trip.id}/edit`)
+
+    await user.click(screen.getByRole('button', { name: 'Recargar el viaje' }))
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Editar viaje' })
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
+    expect(destination()).toHaveValue('Lisboa')
+    expect(screen.getByRole('textbox', { name: 'Nombre del viaje (opcional)' })).toHaveValue(
+      'Escapada de la otra pestaña',
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a trip deleted elsewhere is not recreated', async () => {
+    const trip = lisbonTrip()
+    const { user, real, saveTrip } = await openEdit(trip)
+    await real.deleteTrip(trip.id)
+    saveTrip.mockClear()
+
+    await user.clear(destination())
+    await user.type(destination(), 'Oporto')
+    await user.click(save())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Este viaje ya no existe')
+    expect(alert).toHaveTextContent('Se ha borrado en otra pestaña. No hemos guardado tus cambios.')
+    expect(within(alert).getByRole('link', { name: 'Ir a Mis viajes' })).toHaveAttribute(
+      'href',
+      '/',
+    )
+    expect(saveTrip).not.toHaveBeenCalled()
+    expect(await real.getTrip(trip.id)).toBeUndefined()
+    expect(path()).toBe(`/trips/${trip.id}/edit`)
+  })
+
+  it('a failed version check is treated like a failed save', async () => {
+    const trip = lisbonTrip()
+    const { real, repository } = spiedRepository()
+    await real.saveTrip(trip)
+    const getTrip = vi
+      .fn<TripRepository['getTrip']>()
+      .mockResolvedValueOnce(trip)
+      .mockRejectedValueOnce(new RepositoryError('unavailable', 'boom'))
+    const { user } = renderEdit({ ...repository, getTrip }, `/trips/${trip.id}/edit`)
+    await screen.findByRole('heading', { level: 1, name: 'Editar viaje' })
+
+    await user.clear(destination())
+    await user.type(destination(), 'Oporto')
+    await user.click(save())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se han podido guardar los cambios',
+    )
+    expect((await stored(real, trip.id)).destination).toBe('Lisboa')
+  })
+})
