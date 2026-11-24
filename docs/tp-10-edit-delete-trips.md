@@ -206,6 +206,13 @@ Verification (local, `960c447`): typecheck, lint, Prettier on tracked files, 214
 
 Verification (local, `9e7abac`): typecheck, lint, Prettier on tracked files, 232 tests and build pass. Browser (Chrome pane): two real tabs, renaming in one and saving the destination from the other keeps the name and shows the stale alert; "Recargar el viaje" loads the other tab's version; deleting from the stale tab is refused and the trip stays; at 390 px the alert actions sit below the text and the fixed bar does not cover the delete area; a 3000-character name keeps "Deshacer" and "Cerrar" inside a 72 px toast; with no time limit, "Cerrar" ends the offer and focuses "Mis viajes". Not checked: VoiceOver.
 
+## Changes after the owner's second review (2026-11-24, on `627f755`)
+
+- **[P2] One offer at a time:** the help under "Sin límite de tiempo para deshacer" now says, before confirming, that there is only one "Deshacer" at a time, and that deleting another trip or reloading the page makes this one unrecoverable.
+- **[P2] Toast over the last card:** the space reserved for the fixed toast now comes after the trip list (the toast itself stays first in DOM order for keyboard reach). It is measured from the toast with a `ResizeObserver` and on window resize, so it grows with the restore-failure alert, and it subtracts the bottom padding `main` already reserves. Until the toast is measured it uses a fallback height.
+
+Verification (local, `7ff163e`): typecheck, lint, Prettier on tracked files, 233 tests and build pass. Chrome, with the restore-failure alert showing and five trips: at the end of scroll the last card ends 16 px above the alert at 360, 390 and 1280 px.
+
 ## Implementation plan
 
 Drafted with `tp-planner` on 2026-11-24 from the approved spec. Execution follows `superpowers:subagent-driven-development` with the `tp-*` agents: at most two at once, never on the same files. Commit locally after each task once its **Run** is green, on `feat/tp-10-edit-delete-trips`. Then `tp-reviewer`, then Task 7, then the Codex second opinion against `main`. Ask before pushing or opening the PR.
