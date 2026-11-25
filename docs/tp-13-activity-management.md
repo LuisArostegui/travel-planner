@@ -1,6 +1,6 @@
 # TP-13 Activity creation, editing and deletion
 
-Status: design agreed with the owner on 2026-11-25 (quick-add on demand, edit form with an explicit save, delete with confirmation and no undo). Builds on [TP-12](tp-12-trip-itinerary.md), the [design foundations](design-foundations.md) (canvas boards `Movil` and `Main`), [user journeys](user-journeys.md) (journey 1, steps 4–6; journey 4, step 3b), the [domain model](domain-model.md) and the [architecture](architecture.md). Decisions D-19, D-26, D-36 and D-49 apply. Evidence lives in the vault note TP-13.
+Status: design agreed with the owner on 2026-11-25 (quick-add on demand, edit form with an explicit save, delete with confirmation and no undo) and implemented on `feat/tp-13-activity-management` the same day (tasks 1–4 with per-task reviews). Builds on [TP-12](tp-12-trip-itinerary.md), the [design foundations](design-foundations.md) (canvas boards `Movil` and `Main`), [user journeys](user-journeys.md) (journey 1, steps 4–6; journey 4, step 3b), the [domain model](domain-model.md) and the [architecture](architecture.md). Decisions D-19, D-26, D-36 and D-49 apply. Evidence lives in the vault note TP-13.
 
 **Goal:** on `/trips/:tripId`, each day of a dated trip lets the person add activities with a quick-add form, open an activity to edit its name, time, category and booking code, copy the booking code and delete the activity after confirming. Every change is written through `useTripRepository()`, guarded with `expectedUpdatedAt`, and survives a reload.
 
