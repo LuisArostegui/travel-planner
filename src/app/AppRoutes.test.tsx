@@ -173,7 +173,11 @@ describe('Trip (/trips/:tripId)', () => {
 
     renderAt(`/trips/${longTrip.id}`, repository)
 
-    expect(await screen.findByText(/· 3615900 días$/)).toBeVisible()
+    expect(await screen.findAllByRole('region', { name: /^Día/ })).toHaveLength(366)
+    expect(
+      screen.getByText('Este viaje dura 3615900 días; la ruta muestra los primeros 366.'),
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Editar viaje' })).toBeVisible()
     expect(performance.now() - startedAt).toBeLessThan(500)
   })
 
