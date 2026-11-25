@@ -34,10 +34,16 @@ export function activityValues(activity: Activity): ActivityFormValues {
   }
 }
 
-/** "9:30" becomes "09:30" (a single-digit hour only); anything else is left for the check. */
+/**
+ * "9:30" becomes "09:30"; 3 or 4 digits ("930", "1430") become hh:mm, because the phone number
+ * keypad has no colon. Anything else is left as typed for the check.
+ */
 function normalizeTime(value: string): string {
   const trimmed = value.trim()
-  return /^\d:\d\d$/.test(trimmed) ? `0${trimmed}` : trimmed
+  if (/^\d:\d\d$/.test(trimmed)) return `0${trimmed}`
+  const digits = /^(\d{1,2})(\d\d)$/.exec(trimmed)
+  if (digits?.[1] && digits[2]) return `${digits[1].padStart(2, '0')}:${digits[2]}`
+  return trimmed
 }
 
 const activityFormSchema = z.object({

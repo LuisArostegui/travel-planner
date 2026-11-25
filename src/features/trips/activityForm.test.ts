@@ -17,6 +17,9 @@ describe('validateActivityForm', () => {
     ['09:30', '09:30'],
     ['9:30', '09:30'],
     [' 9:30 ', '09:30'],
+    ['930', '09:30'],
+    ['1430', '14:30'],
+    ['0905', '09:05'],
   ])('accepts the time %j', (time, stored) => {
     const result = validateActivityForm({ ...base, time })
     expect(result).toEqual({
@@ -25,7 +28,7 @@ describe('validateActivityForm', () => {
     })
   })
 
-  it.each(['1', '930', '25:00', '12:6', '09:', '9:5', '09:60', 'ab:cd'])(
+  it.each(['1', '12', '12:6', '09:', '9:5', '09:60', '25:00', '2460', '960', 'ab:cd', '12345'])(
     'rejects the time %j',
     (time) => {
       const result = validateActivityForm({ ...base, time })

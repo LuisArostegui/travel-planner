@@ -56,6 +56,8 @@ function Chevron({ expanded }: { expanded: boolean }) {
 interface FieldIds {
   name: string
   time: string
+  timeHelp: string
+  savedCode: string
   category: string
   code: string
 }
@@ -121,7 +123,7 @@ function EditFields({
             onBlur={blur('time')}
             readOnly={saving}
             aria-invalid={errors.time ? true : undefined}
-            aria-describedby={errors.time ? timeErrorId : undefined}
+            aria-describedby={errors.time ? `${ids.timeHelp} ${timeErrorId}` : ids.timeHelp}
             className={`${ui.field} tabular-nums`}
           />
         </div>
@@ -146,6 +148,9 @@ function EditFields({
         </div>
       </div>
       {errors.time && <FieldError id={timeErrorId}>{copy.errors[errors.time]}</FieldError>}
+      <p id={ids.timeHelp} className="-mt-1 text-meta text-pizarra">
+        {copy.timeFormat}
+      </p>
       <div>
         <label htmlFor={ids.code} className="text-meta font-bold">
           {copy.bookingCodeLabel} {optional}
@@ -163,10 +168,16 @@ function EditFields({
       {savedCode && (
         <div>
           <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 font-bold tabular-nums select-all wrap-anywhere">{savedCode}</p>
+            <p
+              id={ids.savedCode}
+              className="min-w-0 font-bold tabular-nums select-all wrap-anywhere"
+            >
+              {savedCode}
+            </p>
             <button
               type="button"
               onClick={onCopy}
+              aria-describedby={ids.savedCode}
               className={`${ui.secondaryAction} shrink-0 border-2 border-grava`}
             >
               {copy.copy}
@@ -196,7 +207,14 @@ function EditForm({
   onReload,
   focusDayHeading,
 }: Omit<ActivityStopProps, 'expanded' | 'onToggle'> & { panelId: string }) {
-  const ids = { name: useId(), time: useId(), category: useId(), code: useId() }
+  const ids = {
+    name: useId(),
+    time: useId(),
+    timeHelp: useId(),
+    savedCode: useId(),
+    category: useId(),
+    code: useId(),
+  }
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
   const deleteButton = useRef<HTMLButtonElement>(null)

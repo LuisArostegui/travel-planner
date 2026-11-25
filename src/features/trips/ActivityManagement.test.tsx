@@ -668,6 +668,28 @@ describe('Codex fixes', () => {
     expect(writeText).toHaveBeenCalledWith('AB12')
   })
 
+  it('describes "Copiar código" with the saved code', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await expandStop(user, 'Cena de despedida')
+
+    expect(screen.getByRole('button', { name: 'Copiar código' })).toHaveAccessibleDescription(
+      /AB12/,
+    )
+  })
+
+  it('shows the time format in both forms', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    expect(
+      within(region).getByRole('textbox', { name: 'Hora (opcional)' }),
+    ).toHaveAccessibleDescription(/Formato hh:mm/)
+    await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
+    await expandStop(user, 'Castillo de San Jorge')
+    expect(screen.getByRole('textbox', { name: 'Hora (opcional)' })).toHaveAccessibleDescription(
+      /Formato hh:mm/,
+    )
+  })
+
   it('announces "Borrando…" inside the dialog while the delete is pending', async () => {
     const real = await repositoryWith([trip])
     let release: () => void = () => undefined
