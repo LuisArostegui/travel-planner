@@ -4,6 +4,8 @@ import type { ActivityCategory } from '../domain'
  * Spanish interface copy. Every user-facing string lives here so the UI can be
  * translated later without touching components (decision D-27).
  */
+const hiddenNote = 'No coincide con la búsqueda o los filtros, así que no se muestra.'
+
 export const strings = {
   locale: 'es-ES',
   appName: 'Travel Planner',
@@ -107,7 +109,8 @@ export const strings = {
     clear: 'Quitar búsqueda y filtros',
     cleared: 'Búsqueda y filtros quitados',
     noMatchesDay: 'Sin coincidencias',
-    hidden: 'No coincide con la búsqueda o los filtros, así que no se muestra.',
+    hidden: hiddenNote,
+    withHidden: (text: string) => `${text}. ${hiddenNote}`,
   },
   activity: {
     add: 'Añadir actividad',

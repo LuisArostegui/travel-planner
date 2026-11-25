@@ -28,6 +28,8 @@ export interface ActivityStopProps {
   trip: Trip
   activity: Activity
   day: TripDay
+  /** Whether an activity passes the active search and filters (always true without any). */
+  matches: (activity: Activity) => boolean
   expanded: boolean
   /** A write is pending: the toggle does nothing. */
   pending: boolean
@@ -199,6 +201,7 @@ function EditForm({
   trip,
   activity,
   day,
+  matches,
   pending,
   onClose,
   write,
@@ -238,11 +241,21 @@ function EditForm({
     savingRef.current = true
     setSaving(true)
     try {
-      const result = await write(updateActivity(trip, activity.id, validated.details))
-      if (!mountedRef.current) return
+      const next = updateActivity(trip, activity.id, validated.details)
+      const saved = next.activities.find((a) => a.id === activity.id)
+      const hidden = saved !== undefined && !matches(saved)
+      const result = await write(next)
+      // A hidden activity's card (and this form) unmount as soon as the write lands, so the
+      // announcement and focus move cannot wait for a mounted form.
+      if (!mountedRef.current && !(hidden && result.ok)) return
       if (result.ok) {
         onClose()
-        announce(copy.saved)
+        if (hidden) {
+          announce(strings.find.withHidden(copy.saved))
+          focusDayHeading()
+        } else {
+          announce(copy.saved)
+        }
       } else if (result.failure.kind !== 'busy') {
         setFailure(result.failure)
       }

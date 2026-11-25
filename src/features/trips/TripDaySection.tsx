@@ -3,6 +3,8 @@ import {
   activitiesOnDay,
   findActivitiesOnDay,
   isFindActive,
+  matchesFind,
+  type Activity,
   type ActivityFind,
   type IsoDate,
   type Trip,
@@ -73,6 +75,7 @@ export function TripDaySection({
   const allActivities = activitiesOnDay(trip, day.date)
   const activities = findActivitiesOnDay(trip, day.date, find)
   const filtering = isFindActive(find)
+  const matches = (activity: Activity) => matchesFind(activity, find)
   const isPast = day.date < today
   const headingId = `day-${String(day.number)}`
 
@@ -172,6 +175,7 @@ export function TripDaySection({
                 trip={trip}
                 activity={activity}
                 day={day}
+                matches={matches}
                 expanded={openPanel?.kind === 'edit' && openPanel.id === activity.id}
                 pending={pending}
                 onToggle={(button) => {
@@ -190,6 +194,7 @@ export function TripDaySection({
             <QuickAddForm
               trip={trip}
               day={day}
+              matches={matches}
               write={write}
               announce={announce}
               onClose={onClose}

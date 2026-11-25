@@ -282,3 +282,66 @@ describe('Presence', () => {
     expect(screen.queryByRole('search')).toBeNull()
   })
 })
+
+describe('TP-13 flows with filters active', () => {
+  const hiddenNote = 'No coincide con la búsqueda o los filtros, así que no se muestra.'
+  const announced = (re: RegExp) =>
+    screen.getAllByRole('status').find((el) => re.test(el.textContent))
+
+  it('quick-add of a non-matching activity says it is hidden and keeps focus on Nombre', async () => {
+    const { user } = await open('?category=food')
+    await user.click(within(day(3)).getByRole('button', { name: 'Añadir actividad' }))
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Museo')
+    await user.click(screen.getByRole('button', { name: 'Añadir' }))
+
+    expect(await screen.findByText(`Actividad añadida al día 3. ${hiddenNote}`)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveFocus()
+    expect(screen.queryByRole('heading', { name: 'Museo' })).toBeNull()
+  })
+
+  it('quick-add of a matching activity keeps the normal message', async () => {
+    const { user } = await open('?q=museo')
+    await user.click(within(day(3)).getByRole('button', { name: 'Añadir actividad' }))
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Museo')
+    await user.click(screen.getByRole('button', { name: 'Añadir' }))
+
+    expect(await screen.findByRole('heading', { name: 'Museo' })).toBeVisible()
+    expect(announced(/Actividad añadida/)).toHaveTextContent(/^Actividad añadida al día 3$/)
+  })
+
+  it('saving an edit that no longer matches says so and focuses the day heading', async () => {
+    const { user } = await open('?q=cena')
+    await user.click(screen.getByRole('button', { name: 'Cena de despedida' }))
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Visita')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText(`Cambios guardados. ${hiddenNote}`)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Visita' })).toBeNull()
+    expect(within(day(5)).getByRole('heading', { level: 2 })).toHaveFocus()
+  })
+
+  it('saving an edit that still matches focuses the card button as before', async () => {
+    const { user } = await open('?category=food')
+    await user.click(screen.getByRole('button', { name: 'Cena de despedida' }))
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Cena en Alfama')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByRole('button', { name: 'Cena en Alfama' })).toHaveFocus()
+    expect(announced(/Cambios guardados/)).toHaveTextContent(/^Cambios guardados$/)
+  })
+
+  it('deleting the only match leaves the day with "Sin coincidencias" and focus on its heading', async () => {
+    const { user } = await open('?category=food')
+    await user.click(screen.getByRole('button', { name: 'Cena de despedida' }))
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar actividad' }))
+
+    expect(await within(day(5)).findByText('Sin coincidencias')).toBeVisible()
+    expect(within(day(5)).getByRole('heading', { level: 2 })).toHaveFocus()
+  })
+})
