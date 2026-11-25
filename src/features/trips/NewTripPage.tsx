@@ -7,6 +7,7 @@ import { ErrorMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+import { useFixedBarClearance } from '../../shared/useFixedBarClearance'
 import { TRIP_CURRENCIES, type TripFormValues } from './tripForm'
 import { writeFailureText } from './storageCopy'
 import { TripFormFields } from './TripFormFields'
@@ -37,6 +38,7 @@ export function NewTripPage() {
   const navigate = useNavigate()
   const savingRef = useRef(false)
   const form = useTripForm(EMPTY_VALUES, savingRef)
+  const { attachBar, style: barStyle } = useFixedBarClearance()
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveError, setSaveError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
@@ -108,12 +110,16 @@ export function NewTripPage() {
       <form
         noValidate
         onSubmit={onSubmit}
-        className={`mt-6 md:max-w-prose md:rounded-2xl md:bg-papel md:p-8 md:pb-8 ${saveFailed ? 'pb-40' : ''}`}
+        style={barStyle}
+        className="mt-6 md:max-w-prose md:rounded-2xl md:bg-papel md:p-8 md:pb-8"
       >
         <TripFormFields form={form} locked={saving} currencies={TRIP_CURRENCIES} />
 
         {/* Mobile: fixed bottom bar with the alert above the primary action. From md: a plain row. */}
-        <div className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none">
+        <div
+          ref={attachBar}
+          className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none"
+        >
           {saveFailed && (
             <ErrorMessage title={copy.saveErrorTitle} className="mb-3">
               {writeFailureText(saveError, copy.saveErrorKept, copy.saveErrorBody)}

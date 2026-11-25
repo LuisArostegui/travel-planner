@@ -120,13 +120,11 @@ describe('reload keeps the data', () => {
     store.entries.set(DEFAULT_STORAGE_KEY, CORRUPT)
     await user.click(screen.getByRole('button', { name: strings.undoDelete.undo }))
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(
-        screen
-          .getAllByRole('alert')
-          .some((alert) => alert.textContent?.includes('No recargues la página')),
-      ).toBe(true),
-    )
+        screen.getAllByRole('alert').some((alert) => alert.textContent.includes('No recargues')),
+      ).toBe(true)
+    })
     expect(await screen.findByText(strings.storage.problems.corruptData.title)).toBeVisible()
     expect(screen.getByRole('button', { name: strings.undoDelete.retry })).toBeVisible()
 

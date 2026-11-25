@@ -9,6 +9,7 @@ import { ErrorMessage, LoadingMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+import { useFixedBarClearance } from '../../shared/useFixedBarClearance'
 import { useLoad } from '../../shared/useLoad'
 import { DeleteTripSection } from './DeleteTripDialog'
 import { writeFailureText } from './storageCopy'
@@ -79,6 +80,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
   const navigate = useNavigate()
   const savingRef = useRef(false)
   const form = useTripForm(initialValues(trip), savingRef)
+  const { attachBar, style: barStyle } = useFixedBarClearance()
   const [saveError, setSaveError] = useState<unknown>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [conflict, setConflict] = useState<'gone' | 'stale' | null>(null)
@@ -276,7 +278,10 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
         </div>
 
         {/* Mobile: fixed bottom bar with the alert above the primary action. From md: a plain row. */}
-        <div className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none">
+        <div
+          ref={attachBar}
+          className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none"
+        >
           {conflict === 'gone' && (
             <ErrorMessage title={copy.goneTitle} className="mb-3">
               {copy.goneBody}
@@ -333,7 +338,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
       </form>
 
       {/* Mobile padding keeps the fixed bar off the delete area. */}
-      <div className={saveFailed || conflict ? 'pb-72 md:pb-0' : 'pb-28 md:pb-0'}>
+      <div style={barStyle}>
         <DeleteTripSection trip={trip} onStale={onReload} locked={saving} />
       </div>
     </>

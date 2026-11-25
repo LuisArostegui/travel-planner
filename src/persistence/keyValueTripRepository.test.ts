@@ -232,7 +232,7 @@ describe('Key-value adapter storage details', () => {
 
       const result = await createKeyValueTripRepository(store).setAsideDamagedData()
 
-      expect(result).toEqual({ key: expect.stringContaining(`${DEFAULT_STORAGE_KEY}:damaged-`) })
+      expect(result?.key.startsWith(`${DEFAULT_STORAGE_KEY}:damaged-`)).toBe(true)
       expect(removeItem).not.toHaveBeenCalled()
       expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(valid)
       expect(base.entries.get(result?.key ?? '')).toBe(raw)
