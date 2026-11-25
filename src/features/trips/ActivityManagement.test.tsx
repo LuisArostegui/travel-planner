@@ -61,6 +61,19 @@ async function openFirstOfDay2(user: ReturnType<typeof userEvent.setup>) {
   return region
 }
 
+/**
+ * The added stop can appear before the form leaves its saving state, when "Nombre" is still
+ * read-only. Wait until the field is cleared and editable before typing the next one.
+ */
+async function readyName(region: HTMLElement) {
+  const name = within(region).getByRole('textbox', { name: 'Nombre' })
+  await waitFor(() => {
+    expect(name).toHaveValue('')
+    expect(name).not.toHaveAttribute('readonly')
+  })
+  return name
+}
+
 async function storedActivities(repository: TripRepository, title: string) {
   const stored = await repository.getTrip(trip.id)
   return stored?.activities.filter((a) => a.title === title) ?? []
@@ -99,7 +112,7 @@ describe('Quick-add activity', () => {
     await user.click(within(region).getByRole('button', { name: 'Añadir actividad' }))
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Fado{Enter}')
     await within(region).findByRole('heading', { name: 'Fado' })
-    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Desayuno')
+    await user.type(await readyName(region), 'Desayuno')
     await user.type(within(region).getByLabelText('Hora (opcional)'), '08:00{Enter}')
     await within(region).findByRole('heading', { name: 'Desayuno' })
 
@@ -153,7 +166,7 @@ describe('Quick-add activity', () => {
 
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém{Enter}')
     await within(region).findByRole('heading', { name: 'Belém' })
-    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Alfama{Enter}')
+    await user.type(await readyName(region), 'Alfama{Enter}')
     await within(region).findByRole('heading', { name: 'Alfama' })
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -582,6 +595,7 @@ describe('Final fix wave', () => {
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Desayuno')
     await user.type(within(region).getByLabelText('Hora (opcional)'), '08:00{Enter}')
     await within(region).findByRole('heading', { name: 'Desayuno' })
+    await readyName(region)
     await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
 
     await user.click(within(region).getByRole('button', { name: 'Desayuno' }))
