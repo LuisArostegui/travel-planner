@@ -509,3 +509,115 @@ describe('Edit, copy and delete an activity', () => {
     await screen.findByRole('button', { name: /Castelo/ })
   })
 })
+
+describe('Final fix wave', () => {
+  it('moves an edited stop among timed stops and keeps focus on it', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await day(1)
+    await user.click(within(region).getByRole('button', { name: 'Añadir actividad' }))
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Desayuno')
+    await user.type(within(region).getByLabelText('Hora (opcional)'), '08:00{Enter}')
+    await within(region).findByRole('heading', { name: 'Desayuno' })
+    await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
+
+    await user.click(within(region).getByRole('button', { name: 'Desayuno' }))
+    const time = screen.getByLabelText('Hora (opcional)')
+    await user.clear(time)
+    await user.type(time, '10:00')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await vi.waitFor(() => {
+      expect(
+        within(region)
+          .getAllByRole('heading', { level: 3 })
+          .map((h) => h.textContent),
+      ).toEqual(['Castillo de San Jorge', 'Desayuno', 'Tranvía 28'])
+    })
+    expect(within(region).getByRole('button', { name: 'Desayuno' })).toHaveFocus()
+    expect(statusTexts()).toContain('Cambios guardados')
+  })
+
+  it('closes quick-add with Escape and returns focus to the opener', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
+    expect(
+      within(region).getByRole('button', { name: 'Añadir la primera actividad' }),
+    ).toHaveFocus()
+  })
+
+  it('shows a stale conflict inside the edit form and keeps the draft', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Castillo de San Jorge')
+    await repository.saveTrip({
+      ...trip,
+      destination: 'Lisboa y Sintra',
+      updatedAt: '2026-04-01T10:00:00.000Z',
+    })
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Castelo')
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Este viaje ha cambiado en otra pestaña')
+    expect(name.closest('form')).toContainElement(alert)
+    expect(name).toHaveValue('Castelo')
+
+    await user.click(screen.getByRole('button', { name: 'Recargar el viaje' }))
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa y Sintra' })
+    expect(heading).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Castillo de San Jorge' })).toBeVisible()
+  })
+
+  it('explains a trip deleted elsewhere inside the delete dialog', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Tranvía 28')
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+    const dialog = await screen.findByRole('dialog')
+    await repository.deleteTrip(trip.id)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar actividad' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Este viaje ya no existe')
+    expect(within(dialog).getByRole('link', { name: 'Ir a Mis viajes' })).toHaveAttribute(
+      'href',
+      '/',
+    )
+  })
+
+  it('does not open an add panel while a write is pending', async () => {
+    const real = await repositoryWith([trip])
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const saveTrip = vi.fn(async (...args: Parameters<TripRepository['saveTrip']>) => {
+      await held
+      return real.saveTrip(...args)
+    })
+    const { user } = renderAt(`/trips/${trip.id}`, { ...real, saveTrip })
+    await expandStop(user, 'Castillo de San Jorge')
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Castelo')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await user.click(
+      within(await day(2)).getByRole('button', { name: 'Añadir la primera actividad' }),
+    )
+    await user.click(within(await day(1)).getByRole('button', { name: 'Añadir actividad' }))
+
+    expect(screen.getAllByRole('textbox', { name: 'Nombre' })).toHaveLength(1)
+    release()
+    await screen.findByRole('button', { name: /Castelo/ })
+  })
+})

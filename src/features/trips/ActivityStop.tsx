@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import {
+  ACTIVITY_CATEGORIES,
   removeActivity,
   updateActivity,
   type Activity,
   type Trip,
   type TripDay,
 } from '../../domain'
-import { ACTIVITY_CATEGORIES } from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { activityValues } from './activityForm'
@@ -103,7 +103,7 @@ function EditFields({
         />
         {errors.title && <FieldError id={nameErrorId}>{copy.errors[errors.title]}</FieldError>}
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 items-end gap-3">
         <div className="min-w-0">
           <label htmlFor={ids.time} className="text-meta font-bold">
             {copy.timeLabel} {optional}

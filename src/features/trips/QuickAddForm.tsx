@@ -144,6 +144,12 @@ export function QuickAddForm({ trip, day, write, announce, onClose, onReload }: 
       noValidate
       aria-labelledby={ids.title}
       onSubmit={onSubmit}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !savingRef.current) {
+          event.preventDefault()
+          onClose()
+        }
+      }}
       className="rounded-2xl bg-papel p-3 ring-2 ring-abismo"
     >
       <p id={ids.title} className="text-meta font-bold">
