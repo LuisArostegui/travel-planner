@@ -104,13 +104,13 @@ All trips are stored as one versioned document:
 
 Reading runs: JSON parse → version check (newer versions are refused) → migrations from the stored version up to the current one → full schema validation. A missing value (nothing saved yet) is an empty collection. JSON backups (TP-15) reuse this envelope.
 
-Damaged data that the person sets aside is copied unchanged to a side key, `<key>:damaged-<ISO timestamp>` (for example `travel-planner:data:damaged-2026-11-24T10:00:00.000Z`), and is never deleted.
+Damaged data that the person sets aside is copied unchanged to a side key, `<key>:damaged-<ISO timestamp>-<suffix>` (for example `travel-planner:data:damaged-2026-11-24T10:00:00.000Z-1a2b3c4d`; the suffix is 8 random hex characters, so copies never overwrite each other), and is never deleted. A marker key, `<key>:set-aside`, holds the name of the last side key.
 
 ## Local adapter
 
-`createKeyValueTripRepository(store, key)` keeps the document under one key of any `getItem`/`setItem`/`removeItem` store; `window.localStorage` fits. The app reads and writes through it (`createBrowserTripRepository`).
+`createKeyValueTripRepository(store, key)` keeps the document under one key of any `getItem`/`setItem` store; `window.localStorage` fits. The app reads and writes through it (`createBrowserTripRepository`).
 
 - **One synchronous block.** A save or delete reads the document, checks `expectedUpdatedAt`, and writes inside one synchronous step. Nothing can run between the check and the write in the same tab.
 - **Cross-tab limit.** Another tab can still write between two reads, because `localStorage` has no lock. The guard narrows the window to that one block; it does not close it, and there is no live notice when another tab changes data.
-- **Set-aside order.** `setAsideDamagedData` first writes the copy under the side key, then re-reads the main key and calls `removeItem` on it only if it still holds the copied text (another tab may have saved a valid document meanwhile; then the main key stays and the copy is kept). If the copy fails (for example the storage is full) the main key is left alone and the call rejects with `write-failed`. The copy needs free space. If `removeItem` fails after the copy, the call rejects with `write-failed` (`blocked`), the copy stays and the main key is untouched.
+- **Set-aside never deletes.** `setAsideDamagedData` writes the copy under a fresh side key, then the `<key>:set-aside` marker with that key's name. It never removes or overwrites the main key, because `localStorage` has no compare-and-delete and another tab may save at any moment. Reading treats a main value byte-identical to the marked copy as an empty collection; any other main value (another tab's save) is parsed normally. The next successful save overwrites the damaged text, which stays in the side copy. If the copy or the marker cannot be written (for example the storage is full) the call rejects with `write-failed`; the main key is untouched and still reads as damaged. The copy needs free space.
 - **Write failures.** A quota error (`QuotaExceededError` and the Firefox variants) becomes `write-failed` with reason `quota`; any other refusal is `blocked`.

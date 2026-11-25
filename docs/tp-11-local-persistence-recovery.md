@@ -73,11 +73,11 @@ interface TripRepository {
 `setAsideDamagedData()`:
 
 1. Reads the raw text. If it is `null`, valid, or from a newer version, does nothing and resolves `null` (newer data is never set aside: the fix is updating the app, and splitting data between versions would be worse).
-2. Copies the raw text unchanged to `travel-planner:data:damaged-<ISO timestamp>` (the main key plus the suffix, so tests with another key stay isolated).
-3. Only after the copy succeeded, re-reads the main key and removes it only if it still holds the copied text, so the next read is an empty collection. If another tab saved in between, the main key is left alone and the copy stays. Resolves `{ key }` either way.
-4. If the copy fails (quota is likely: the copy doubles the space), nothing is removed and it rejects `write-failed` with its reason.
+2. Copies the raw text unchanged to `travel-planner:data:damaged-<ISO timestamp>-<8 hex chars>` (the main key plus the suffix, so tests with another key stay isolated; the random part keeps copies made at the same instant apart, and an existing key is never reused).
+3. Writes the marker `<key>:set-aside` with the side key's name. The main key is never deleted or overwritten (no compare-and-delete exists, so any removal could erase another tab's save). Reading treats a main value byte-identical to the marked copy as empty; any other value is parsed normally, and the next save replaces the damaged text. Resolves `{ key }`.
+4. If the copy or the marker fails (quota is likely: the copy doubles the space), it rejects `write-failed` with its reason; the main key is untouched and still reads as damaged.
 
-`KeyValueStore` gains `removeItem`. The ESLint storage rule is unchanged: only `src/persistence` touches storage.
+`KeyValueStore` stays `getItem`/`setItem` only. The ESLint storage rule is unchanged: only `src/persistence` touches storage.
 
 ### Screens
 
@@ -151,7 +151,7 @@ Five failure modes the spec does not pin down, each with a test in its owning ta
 
 1. **Quota detection differs by browser.** Chrome and Safari throw `DOMException` named `QuotaExceededError` (code 22); old Firefox uses `NS_ERROR_DOM_QUOTA_REACHED` (code 1014); some wrappers keep only `code: 22`. Anything else, including a thrown string, is `blocked`. Pinned by "classifies quota errors by name or legacy code, and anything else as blocked" (Task 1).
 2. **The guard must sit after validation and inside the same synchronous block.** A `.then` or `await` between read and write reopens the window; a check before `read()` would report `conflict` on corrupt data. Pinned by "a second repository over the same store (another tab) cannot be overwritten by a stale save" and "corrupt or newer data rejects before the version check" (Task 1).
-3. **Set-aside order.** Copy first, remove only after the copy succeeded; a failed copy leaves the main key byte-identical and never calls `removeItem`; the side key derives from the configured key; newer data is never moved. Pinned by "a failed copy keeps the damaged data in place and rejects write-failed with quota" and "never sets aside data from a newer version" (Task 1).
+3. **Set-aside order.** Copy first, then the marker; nothing is ever removed or overwritten, so a failed copy or marker leaves the main key byte-identical; the side key derives from the configured key; newer data is never moved. Pinned by "a failed copy keeps the damaged data in place and rejects write-failed with quota" and "never sets aside data from a newer version" (Task 1).
 4. **Undo after a conflict.** `exists` can mean "my own restore already landed" (another tab restored it, or a retry after a lost response) or "a different trip now has this id". Only a deep-equal stored trip counts as restored. A stale restore attempt must not clear a newer one's promise. Pinned by "a restore that finds the identical trip already stored counts as restored", "a restore that finds a different trip with that id fails and leaves it untouched" and "a settled stale restore does not clear the newer one in flight" (Task 6).
 5. **Reset from My trips is a same-path navigation.** `navigate('/')` from `/` does not remount `HomePage`; without `location.key` in the load key the corrupt panel stays. The dialog unmounts with the panel, so focus would fall to `body`. Pinned by "Empezar de nuevo on My trips sets the data aside, shows the empty state, announces it and focuses Mis viajes" (Task 4).
 
@@ -185,14 +185,14 @@ export class RepositoryError extends Error {
   constructor(code, message, options?: { cause?: unknown; reason?: RepositoryErrorReason })
 }
 // keyValueTripRepository.ts
-export interface KeyValueStore { getItem; setItem; removeItem(key: string): void }
-export function damagedDataKey(key: string, at: Date): string // `${key}:damaged-${at.toISOString()}`
+export interface KeyValueStore { getItem; setItem }
+export function damagedDataKey(key: string, at: Date): string // `${key}:damaged-${at.toISOString()}-${8 hex chars}`
 // describeWriteFailure.ts
 export type WriteFailureKind = 'full' | 'blocked' | 'unreadable' | 'conflict' | 'other'
 export function describeWriteFailure(error: unknown): WriteFailureKind
 ```
 
-**Rules:** `check(data, id, expected)` runs after `read()` and before `write()`, inside the existing single `.then` callback: `undefined` → no check; `null` and the id exists → `conflict`/`exists`; string and missing → `conflict`/`gone`; string and different `updatedAt` → `conflict`/`stale`. `deleteTrip` of a missing id with `null` or no option stays a no-op. `write()` maps `isQuotaError(cause)` (name `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED`, or `code` 22 or 1014) to reason `quota`, else `blocked`. `setAsideDamagedData`: `getItem` throws → `unavailable`; `parseStoredData(raw)` ok or `unsupported-version` → `null`; else `setItem(damagedDataKey(key, new Date()), raw)` (failure → `write-failed` with reason, nothing removed), then `removeItem(key)` (failure → `write-failed`/`blocked`; the copy stays). `describeWriteFailure`: `write-failed`+`quota` → `full`; `write-failed` otherwise and `unavailable` → `blocked`; `corrupt-data`, `unsupported-version` → `unreadable`; `conflict` → `conflict`; anything else → `other`. `memoryStore` and the browser adapter gain `removeItem`. Update doc comments ("arrive in TP-11" lines go). `index.ts` adds `export * from './describeWriteFailure'`.
+**Rules:** `check(data, id, expected)` runs after `read()` and before `write()`, inside the existing single `.then` callback: `undefined` → no check; `null` and the id exists → `conflict`/`exists`; string and missing → `conflict`/`gone`; string and different `updatedAt` → `conflict`/`stale`. `deleteTrip` of a missing id with `null` or no option stays a no-op. `write()` maps `isQuotaError(cause)` (name `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED`, or `code` 22 or 1014) to reason `quota`, else `blocked`. `setAsideDamagedData`: `getItem` throws → `unavailable`; `parseStoredData(raw)` ok or `unsupported-version` → `null`; else `setItem(damagedDataKey(key, new Date()), raw)` on an unused key (failure → `write-failed` with reason), then `setItem(setAsideMarkerKey(key), copyKey)` (failure → `write-failed`; the copy stays). Nothing is removed or overwritten; `read()` returns an empty collection while the main raw equals the marked copy. `describeWriteFailure`: `write-failed`+`quota` → `full`; `write-failed` otherwise and `unavailable` → `blocked`; `corrupt-data`, `unsupported-version` → `unreadable`; `conflict` → `conflict`; anything else → `other`. Update doc comments ("arrive in TP-11" lines go). `index.ts` adds `export * from './describeWriteFailure'`.
 
 - [ ] **Failing tests first.** `tripRepositoryContract.ts` (shared suite, runs for the key-value adapter):
   - "a save with the stored version replaces the trip" — save lisbon; save `{...lisbon, destination: 'Lisboa centro', updatedAt: '2026-03-02T00:00:00.000Z'}` with `{ expectedUpdatedAt: lisbon.updatedAt }`; `getTrip` equals the new one.
@@ -203,13 +203,19 @@ export function describeWriteFailure(error: unknown): WriteFailureKind
   - "sets damaged data aside and starts empty" — `corruptStorage()`; `setAsideDamagedData()` resolves `{ key: expect.any(String) }`; `listTrips` `[]`; `saveTrip(lisbon)` then works.
   - "setting aside does nothing when the data is readable" — resolves `null` when empty and again after saving lisbon; `listTrips` still `[lisbon]`.
 - [ ] `describeWriteFailure.test.ts`: "maps each cause to the copy it needs" — `write-failed`+`quota` → `'full'`; `write-failed`+`blocked` → `'blocked'`; `write-failed` with no reason → `'blocked'`; `unavailable` → `'blocked'`; `corrupt-data` and `unsupported-version` → `'unreadable'`; `conflict`+`stale` → `'conflict'`; `invalid-trip`, `new Error('x')`, `'x'` → `'other'`.
-- [ ] `keyValueTripRepository.test.ts` (existing `blocked`/`full` stores gain `removeItem: () => undefined`):
+- [ ] `keyValueTripRepository.test.ts` (stores implement only `getItem`/`setItem`):
   - "classifies quota errors by name or legacy code, and anything else as blocked" — `setItem` throwing `new DOMException('x', 'QuotaExceededError')`, `{ name: 'NS_ERROR_DOM_QUOTA_REACHED' }`, `Object.assign(new Error('x'), { code: 22 })` → reason `'quota'`; `new DOMException('x', 'SecurityError')` and `'nope'` → reason `'blocked'`; all `code: 'write-failed'`.
   - "a second repository over the same store (another tab) cannot be overwritten by a stale save" — `tabA`, `tabB` over one `memoryStore`; A saves lisbon; B saves `{...lisbon, name: 'Otra pestaña', updatedAt: '2026-12-01T10:00:00.000Z'}` with A's version; A's save with `lisbon.updatedAt` rejects `stale`; stored JSON has `name: 'Otra pestaña'`.
   - "corrupt or newer data rejects before the version check" — corrupt store + `saveTrip(trip, { expectedUpdatedAt: null })` → `code: 'corrupt-data'` (not `conflict`); `schemaVersion: 2` store + `deleteTrip(id, { expectedUpdatedAt: 'x' })` → `unsupported-version`; raw text unchanged both times.
-  - "sets damaged data aside under a key derived from its own key" — `vi.useFakeTimers({ toFake: ['Date'] })`, `vi.setSystemTime(new Date('2026-11-24T10:00:00.000Z'))`; store `{ 'custom:key': '{"schemaVersion":1,"trips":[{' }`; `createKeyValueTripRepository(store, 'custom:key').setAsideDamagedData()` resolves `{ key: 'custom:key:damaged-2026-11-24T10:00:00.000Z' }`; that entry equals the raw text byte for byte; `entries.has('custom:key')` is `false`.
+  - "sets damaged data aside under a key derived from its own key" — `vi.useFakeTimers({ toFake: ['Date'] })`, `vi.setSystemTime(new Date('2026-11-24T10:00:00.000Z'))`; store `{ 'custom:key': '{"schemaVersion":1,"trips":[{' }`; `createKeyValueTripRepository(store, 'custom:key').setAsideDamagedData()` resolves a key matching `/^custom:key:damaged-2026-11-24T10:00:00\.000Z-[0-9a-f]{8}$/`; that entry equals the raw text byte for byte; `custom:key:set-aside` holds that key.
   - "never sets aside data from a newer version" — `'{"schemaVersion":2,"trips":[]}'` → `null`; entries unchanged (size 1).
-  - "a failed copy keeps the damaged data in place and rejects write-failed with quota" — `setItem` throws `QuotaExceededError`, `removeItem` is `vi.fn()`; rejects `{ code: 'write-failed', reason: 'quota' }`; `removeItem` not called; main key unchanged.
+  - "a failed copy keeps the damaged data in place and rejects write-failed with quota" — `setItem` throws `QuotaExceededError`; rejects `{ code: 'write-failed', reason: 'quota' }`; main key unchanged, no other key written.
+  - "set-aside never deletes or overwrites the main key" — main still holds the raw text byte for byte; `listTrips()` resolves `[]`.
+  - "a save from another tab after the set-aside is kept and read" — A sets aside, B saves a trip; A's `listTrips()` returns it; the side key still holds the raw text.
+  - "the first save after a set-aside replaces the damaged text and keeps the copy".
+  - "a failed marker write keeps the copy, rejects write-failed and still shows the data as damaged".
+  - "ignores a marker whose side key is missing".
+  - "two set-asides at the same instant keep both copies" — fixed Date, two corrupt texts in sequence → two distinct side keys, each with its own text.
   - "an unreadable store cannot be set aside" — `getItem` throws → `{ code: 'unavailable' }`.
 - [ ] **Run:** `npx vitest run src/persistence` → FAIL (missing exports, options ignored).
 - [ ] Implement as above. **Run:** `npx vitest run src/persistence` → PASS; `npm run typecheck` passes for `src/persistence` (screen-test fakes are fixed by their owners; list any other error in the report).
@@ -294,7 +300,7 @@ export function TripLoadError({ error }: { error?: unknown }) // document title 
   - "newer version and unavailable show their copy with no reset" — `queryByRole('button', { name: 'Empezar de nuevo…' })` null for each.
   - "an unknown error shows the screen's fallback" — `fallbackTitle` 'No se ha podido cargar el viaje' and `strings.loadError.body`.
   - "the reset dialog explains, focuses Cancelar, and Cancelar or Escape change nothing and return focus" — dialog name '¿Empezar de nuevo?'; `toHaveFocus` on 'Cancelar'; after Escape the trigger has focus; store unchanged.
-  - "Empezar de nuevo sets the data aside and goes to My trips with the reset flag" — probe shows `/` and `{"storageReset":true}`; one `travel-planner:data:damaged-` entry holds the raw text; main key gone.
+  - "Empezar de nuevo sets the data aside and goes to My trips with the reset flag" — probe shows `/` and `{"storageReset":true}`; one `travel-planner:data:damaged-` entry holds the raw text; the main key still holds it but reads as empty.
   - "while busy: Apartando los datos…, a second click and Escape do nothing" — gated `setAsideDamagedData`; called once.
   - "a failed reset keeps the dialog open with the cause and changes nothing" — store whose `setItem` throws `QuotaExceededError`; alert 'No se han podido apartar los datos' with 'No hemos cambiado nada. El almacenamiento de este navegador está lleno…'; path still `/x`; raw unchanged.
 - [ ] **Run:** `npx vitest run src/features/trips/storageCopy.test.ts src/features/trips/StorageProblem.test.tsx` → FAIL. Implement; `TripPage` passes `error={trip.error}` to `TripLoadError`, which renders `BackLink` + `StorageProblem` with `fallbackTitle={strings.trip.loadErrorTitle}`, `fallbackBody={strings.loadError.body}`. → PASS. `npx vitest run src/app/AppRoutes.test.tsx` stays green (plain `Error` still says 'No se ha podido cargar el viaje'). `error` is optional so `EditTripPage.tsx` keeps typechecking until Task 5 passes it.
@@ -374,7 +380,7 @@ Helper in the file: `mountApp(store, path)` sets `window.history.pushState({}, '
 
 **Owns:** `docs/domain-model.md`, `docs/architecture.md`, `docs/user-journeys.md`, `docs/tp-11-local-persistence-recovery.md`, vault `Output/Issues/TP-11.md`, vault `Wiki/Decisiones y pendientes.md`.
 
-- `domain-model.md`: contract block with `WriteOptions` and `setAsideDamagedData`; error table gains `conflict` (reasons `stale`/`gone`/`exists`) and `write-failed` reasons `quota`/`blocked`, and "Expected handling" becomes what the app does now (no backup wording); contract-suite list gains conflicts and set-aside; "Stored format" notes the side key `<key>:damaged-<ISO timestamp>`; "Adapter in this ticket" becomes "Local adapter": one synchronous check-read-write block, the cross-tab limit, set-aside order, `removeItem`.
+- `domain-model.md`: contract block with `WriteOptions` and `setAsideDamagedData`; error table gains `conflict` (reasons `stale`/`gone`/`exists`) and `write-failed` reasons `quota`/`blocked`, and "Expected handling" becomes what the app does now (no backup wording); contract-suite list gains conflicts and set-aside; "Stored format" notes the side key `<key>:damaged-<ISO timestamp>-<suffix>` and the `<key>:set-aside` marker; "Adapter in this ticket" becomes "Local adapter": one synchronous check-read-write block, the cross-tab limit, set-aside never deletes (side copy plus `:set-aside` marker).
 - `architecture.md`: routes table states (My trips: loading, empty, list, corrupt with reset, newer version, unavailable, read error; Trip and Edit trip: the same storage states; New trip and Edit trip: save failure by cause, conflict); "Strings and data access": `StorageProblem`, `storageCopy.ts`, `describeWriteFailure`, `location.key` reload.
 - `user-journeys.md`: line 28 replace "suggests exporting a backup" with "names the cause (storage full, blocked or unreadable)"; add the corrupt-data recovery to My trips' alternative paths only if not already covered.
 - TP-11 doc: status line "Implemented on `feat/tp-11-local-persistence-recovery`; plan below", then this plan.
@@ -410,7 +416,7 @@ Helper in the file: `mountApp(store, path)` sets `window.history.pushState({}, '
 - Write-failure bodies are composed as "what was kept" (new per-screen `…Kept` strings) plus a cause sentence; unknown causes and conflicts keep today's full generic body, so no existing alert text changes for them.
 - A plain `unavailable` during a write (read blocked) maps to `blocked`.
 - `deleteTrip(id, { expectedUpdatedAt: null })` on an existing trip rejects `exists`; on a missing one it is a no-op (same semantics as save).
-- A failed `removeItem` after a successful copy rejects `write-failed`/`blocked` and leaves the copy; the next read still shows the corrupt panel, so a retry is safe.
+- A failed marker write after a successful copy rejects `write-failed` and leaves the copy; the next read still shows the corrupt panel, so a retry is safe (it makes a new copy).
 - `setAsideDamagedData()` resolving `null` (another tab fixed or reset it) still navigates to My trips, without the "apartado" status.
 - My trips reloads through `location.key`; the reset result travels in history state. Limit: the reset flag lives in history state, so a browser reload, or Back to that history entry, announces and focuses again; it is once per navigation, not once per reset.
 - "Disabled while saving" is `aria-disabled` plus a guard, per the TP-10 rule that nothing becomes `disabled`.

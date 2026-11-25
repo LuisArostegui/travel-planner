@@ -250,6 +250,7 @@ describe('reset from a trip page', () => {
     )
     expect(damaged).toHaveLength(1)
     expect(damaged[0]?.[1]).toBe(CORRUPT)
+    expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(CORRUPT)
   })
 })
 

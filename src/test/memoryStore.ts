@@ -11,8 +11,5 @@ export function memoryStore(
     setItem: (key, value) => {
       entries.set(key, value)
     },
-    removeItem: (key) => {
-      entries.delete(key)
-    },
   }
 }

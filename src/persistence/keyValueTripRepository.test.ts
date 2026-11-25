@@ -52,14 +52,12 @@ describe('Key-value adapter storage details', () => {
         throw new DOMException('Blocked', 'SecurityError')
       },
       setItem: () => undefined,
-      removeItem: () => undefined,
     }
     const full: KeyValueStore = {
       getItem: () => null,
       setItem: () => {
         throw new DOMException('Full', 'QuotaExceededError')
       },
-      removeItem: () => undefined,
     }
 
     await expect(createKeyValueTripRepository(blocked).listTrips()).rejects.toMatchObject({
@@ -105,7 +103,6 @@ describe('Key-value adapter storage details', () => {
         setItem: () => {
           throw cause
         },
-        removeItem: () => undefined,
       }
       await expect(createKeyValueTripRepository(store).saveTrip(trip)).rejects.toMatchObject({
         code: 'write-failed',
@@ -159,13 +156,13 @@ describe('Key-value adapter storage details', () => {
       const raw = '{"schemaVersion":1,"trips":[{'
       const store = memoryStore({ 'custom:key': raw })
 
-      await expect(
-        createKeyValueTripRepository(store, 'custom:key').setAsideDamagedData(),
-      ).resolves.toEqual({ key: 'custom:key:damaged-2026-11-24T10:00:00.000Z' })
-      expect(store.entries.get('custom:key:damaged-2026-11-24T10:00:00.000Z')).toBe(raw)
-      expect(store.entries.has('custom:key')).toBe(false)
-      expect(damagedDataKey('custom:key', new Date('2026-11-24T10:00:00.000Z'))).toBe(
-        'custom:key:damaged-2026-11-24T10:00:00.000Z',
+      const result = await createKeyValueTripRepository(store, 'custom:key').setAsideDamagedData()
+
+      expect(result?.key).toMatch(/^custom:key:damaged-2026-11-24T10:00:00\.000Z-[0-9a-f]{8}$/)
+      expect(store.entries.get(result?.key ?? '')).toBe(raw)
+      expect(store.entries.get('custom:key:set-aside')).toBe(result?.key)
+      expect(damagedDataKey('custom:key', new Date('2026-11-24T10:00:00.000Z'))).toMatch(
+        /^custom:key:damaged-2026-11-24T10:00:00\.000Z-[0-9a-f]{8}$/,
       )
     })
 
@@ -179,63 +176,112 @@ describe('Key-value adapter storage details', () => {
     it('a failed copy keeps the damaged data in place and rejects write-failed with quota', async () => {
       const raw = '{"schemaVersion":1,"trips":[{'
       const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
-      const removeItem = vi.fn()
       const store: KeyValueStore = {
         ...base,
         setItem: () => {
           throw new DOMException('Full', 'QuotaExceededError')
         },
-        removeItem,
       }
 
       await expect(createKeyValueTripRepository(store).setAsideDamagedData()).rejects.toMatchObject(
         { code: 'write-failed', reason: 'quota' },
       )
-      expect(removeItem).not.toHaveBeenCalled()
       expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
+      expect([...base.entries.keys()]).toEqual([DEFAULT_STORAGE_KEY])
     })
 
-    it('a failed clear after the copy rejects write-failed blocked and keeps both copies', async () => {
+    it('a failed marker write keeps the copy, rejects write-failed and still shows the data as damaged', async () => {
       const raw = '{"schemaVersion":1,"trips":[{'
       const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
       const store: KeyValueStore = {
         ...base,
-        removeItem: () => {
-          throw new DOMException('Blocked', 'SecurityError')
+        setItem: (key, value) => {
+          if (key === `${DEFAULT_STORAGE_KEY}:set-aside`) {
+            throw new DOMException('Blocked', 'SecurityError')
+          }
+          base.setItem(key, value)
         },
       }
+      const repository = createKeyValueTripRepository(store)
 
-      await expect(createKeyValueTripRepository(store).setAsideDamagedData()).rejects.toMatchObject(
-        { code: 'write-failed', reason: 'blocked' },
-      )
+      await expect(repository.setAsideDamagedData()).rejects.toMatchObject({
+        code: 'write-failed',
+        reason: 'blocked',
+      })
       const copies = [...base.entries.keys()].filter((k) =>
         k.startsWith(`${DEFAULT_STORAGE_KEY}:damaged-`),
       )
       expect(copies).toHaveLength(1)
       expect(base.entries.get(copies[0] ?? '')).toBe(raw)
       expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
+      await expect(repository.listTrips()).rejects.toMatchObject({ code: 'corrupt-data' })
     })
 
-    it('does not clear the main key when another tab wrote between the copy and the removal', async () => {
+    it('set-aside never deletes or overwrites the main key', async () => {
       const raw = '{"schemaVersion":1,"trips":[{'
-      const valid = JSON.stringify({ schemaVersion: 1, trips: [] })
-      const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
-      const removeItem = vi.fn()
-      const store: KeyValueStore = {
-        ...base,
-        setItem: (key, value) => {
-          base.setItem(key, value)
-          if (key !== DEFAULT_STORAGE_KEY) base.setItem(DEFAULT_STORAGE_KEY, valid)
-        },
-        removeItem,
-      }
+      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+      const repository = createKeyValueTripRepository(store)
 
-      const result = await createKeyValueTripRepository(store).setAsideDamagedData()
+      await repository.setAsideDamagedData()
 
-      expect(result?.key.startsWith(`${DEFAULT_STORAGE_KEY}:damaged-`)).toBe(true)
-      expect(removeItem).not.toHaveBeenCalled()
-      expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(valid)
-      expect(base.entries.get(result?.key ?? '')).toBe(raw)
+      expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
+      await expect(repository.listTrips()).resolves.toEqual([])
+    })
+
+    it('a save from another tab after the set-aside is kept and read', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+      const tabA = createKeyValueTripRepository(store)
+      const tabB = createKeyValueTripRepository(store)
+
+      const result = await tabA.setAsideDamagedData()
+      await tabB.saveTrip(trip)
+
+      await expect(tabA.listTrips()).resolves.toEqual([trip])
+      expect(store.entries.get(result?.key ?? '')).toBe(raw)
+    })
+
+    it('the first save after a set-aside replaces the damaged text and keeps the copy', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+      const repository = createKeyValueTripRepository(store)
+
+      const result = await repository.setAsideDamagedData()
+      await repository.saveTrip(trip)
+
+      const stored: unknown = JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')
+      expect(stored).toEqual({ schemaVersion: 1, trips: [trip] })
+      expect(store.entries.get(result?.key ?? '')).toBe(raw)
+      await expect(repository.listTrips()).resolves.toEqual([trip])
+    })
+
+    it('ignores a marker whose side key is missing', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const store = memoryStore({
+        [DEFAULT_STORAGE_KEY]: raw,
+        [`${DEFAULT_STORAGE_KEY}:set-aside`]: `${DEFAULT_STORAGE_KEY}:damaged-gone`,
+      })
+
+      await expect(createKeyValueTripRepository(store).listTrips()).rejects.toMatchObject({
+        code: 'corrupt-data',
+      })
+    })
+
+    it('two set-asides at the same instant keep both copies', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-11-24T10:00:00.000Z'))
+      const first = '{"schemaVersion":1,"trips":[{'
+      const second = '{"schemaVersion":1,"trips":"nope"}'
+      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: first })
+      const repository = createKeyValueTripRepository(store)
+
+      const a = await repository.setAsideDamagedData()
+      store.setItem(DEFAULT_STORAGE_KEY, second)
+      const b = await repository.setAsideDamagedData()
+
+      expect(a?.key).not.toBe(b?.key)
+      expect(store.entries.get(a?.key ?? '')).toBe(first)
+      expect(store.entries.get(b?.key ?? '')).toBe(second)
     })
 
     it('an unreadable store cannot be set aside', async () => {
@@ -244,7 +290,6 @@ describe('Key-value adapter storage details', () => {
           throw new DOMException('Blocked', 'SecurityError')
         },
         setItem: () => undefined,
-        removeItem: () => undefined,
       }
 
       await expect(createKeyValueTripRepository(store).setAsideDamagedData()).rejects.toMatchObject(

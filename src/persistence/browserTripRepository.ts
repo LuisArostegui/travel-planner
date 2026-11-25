@@ -11,9 +11,6 @@ export function createBrowserTripRepository(): TripRepository {
     setItem: (key, value) => {
       window.localStorage.setItem(key, value)
     },
-    removeItem: (key) => {
-      window.localStorage.removeItem(key)
-    },
   }
   return createKeyValueTripRepository(store)
 }

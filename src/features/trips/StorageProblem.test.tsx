@@ -133,11 +133,11 @@ describe('StorageProblem', () => {
     await waitFor(() => {
       expect(screen.getByTestId('probe')).toHaveTextContent('/ {"storageReset":true}')
     })
-    const keys = [...store.entries.keys()]
+    const keys = [...store.entries.keys()].filter((k) => k.includes(':damaged-'))
     expect(keys).toHaveLength(1)
-    expect(keys[0]).toMatch(/^travel-planner:data:damaged-/)
+    expect(keys[0]).toMatch(/^travel-planner:data:damaged-.*-[0-9a-f]{8}$/)
     expect(store.entries.get(keys[0] ?? '')).toBe('{not json')
-    expect(store.entries.has(DEFAULT_STORAGE_KEY)).toBe(false)
+    expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe('{not json')
   })
 
   it('while busy: Apartando los datos…, a second click and Escape do nothing', async () => {
