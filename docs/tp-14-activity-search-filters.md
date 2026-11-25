@@ -1,6 +1,6 @@
 # TP-14 Activity search, category filters and sort order
 
-Status: scope agreed with the owner on 2026-11-25 (search in name and booking code, sort by time or category, compact days without matches, state kept in the URL). Priority P1 and part of the MVP (D-12), although the old vault ticket still says P2. Builds on [TP-13](tp-13-activity-management.md), the [design foundations](design-foundations.md) (canvas board `Main`, toolbar "Buscar y ordenar"), the [user journeys](user-journeys.md) (journey 2 note, screen states "no search results"), the [vision](vision.md) (step 10, "Find") and the [domain model](domain-model.md). Evidence lives in the vault note TP-14.
+Status: scope agreed with the owner on 2026-11-25 (search in name and booking code, sort by time or category, compact days without matches, state kept in the URL) and implemented on `feat/tp-14-activity-search-filters` the same day; not pushed. Priority P1 and part of the MVP (D-12), although the old vault ticket still says P2. Builds on [TP-13](tp-13-activity-management.md), the [design foundations](design-foundations.md) (canvas board `Main`, toolbar "Buscar y ordenar"), the [user journeys](user-journeys.md) (journey 2 note, screen states "no search results"), the [vision](vision.md) (step 10, "Find") and the [domain model](domain-model.md). Evidence lives in the vault note TP-14.
 
 **Goal:** on `/trips/:tripId`, a toolbar above the route lets the person search activities by text, filter them by category and choose a sort order, with keyboard-only controls, a deterministic order and no drag and drop.
 
@@ -118,3 +118,13 @@ Long trips get hard to scan. Finding "the dinner with the booking code" or "ever
 - [ ] `tp-reviewer` on the whole branch; fix findings.
 - [ ] `npm run check`; manual keyboard pass in the preview at 1280 and 375 px.
 - [ ] Update `docs/domain-model.md` (find functions, `id` tie-break), `docs/architecture.md` (URL state), vault TP-14, Backlog and decisions; commit; ask before push or PR.
+
+## Evidence (2026-11-25)
+
+Branch from `origin/main` at `1bf5050` (TP-13 merged). Commits `3b0a7f0`..`6e0dbd7`.
+
+- **Implementation:** three tasks with TDD (domain `tp-builder`; toolbar and URL state `tp-ui`; TP-13 flows with filters `tp-ui`). Task 2 review (`tp-reviewer`) found two Important issues, both fixed with failing tests first: landing on today after a reload that carries `state.find`, and a find left in the URL with no activities to clear.
+- **Final review** (`tp-reviewer`, Opus, whole branch; a first run that cited nonexistent files was discarded and redone): "ready with fixes", one fix wave: search text kept in local state (the caret jumped when typing mid-text, because React Router updates the location in a transition); `hidden` decided after the write; an activity with an open edit panel stays visible under a find; "Hoy" tested with a find active.
+- **Not provable in jsdom:** the `ActivityStop` branch for a save whose form unmounts before the write resolves; checked in the browser instead (below). user-event cannot drive a native `<select>` with arrow keys; the test reaches it with Tab and uses `selectOptions`.
+- **Checks:** `npm run typecheck`, `npm run lint`, `npx vitest run --dir src` (27 files, 448 tests) and `npm run build` pass. `npm run check` exits 1 only because Prettier flags `pnpm-lock.yaml` (untracked, unrelated, not touched); its test step would also pick up a stale worktree under `.claude/worktrees/` (`fix/tp-12-flaky-itinerary-test`), whose 152 failures are not this branch's.
+- **Manual (preview, 1280 and 375 px, keyboard):** typing "tranvia" keeps focus in the field and updates `?q=`; Tab to "Comida", Space toggles it (`aria-pressed`, check mark) and the results line reads "Ninguna actividad coincide"; Tab to "Quitar búsqueda y filtros", Enter restores all stops, focuses the search field and announces "Búsqueda y filtros quitados"; "Por categoría" persists after reload; days without matches show "Sin coincidencias" and keep their stations; no horizontal overflow at 375 px; editing "Cena de despedida" to "Visita" with "Comida" active announces "Cambios guardados. No coincide con la búsqueda o los filtros, así que no se muestra." and moves focus to "Día 5".
