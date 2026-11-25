@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, type Location } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -41,7 +41,7 @@ async function repositoryWith(t: Trip): Promise<TripRepository> {
   return repository
 }
 
-function renderAt(path: string, repository: TripRepository) {
+function renderAt(path: string | Partial<Location>, repository: TripRepository) {
   const view = render(
     <RepositoryContext value={repository}>
       <RecentlyDeletedProvider>
@@ -84,7 +84,7 @@ describe('Search', () => {
     expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
     expect(within(day(2)).getByText('Sin coincidencias')).toBeVisible()
     expect(within(day(2)).getByRole('button', { name: 'Añadir actividad' })).toBeVisible()
-    expect(within(day(2)).queryByText('Día sin planes')).toBeNull()
+    expect(within(day(2)).queryByText('Aún no hay actividades este día.')).toBeNull()
   })
 
   it('finds by booking code', async () => {
@@ -238,6 +238,27 @@ describe('URL state', () => {
     expect(screen.getByRole('combobox', { name: 'Ordenar' })).toHaveValue('time')
     expect(resultsLine()).toBeUndefined()
     expect(screen.getByRole('heading', { name: 'Oceanário' })).toBeVisible()
+  })
+})
+
+describe('Find state left in history or URL', () => {
+  it('lands on today on first mount even when history state says find', async () => {
+    cleanup()
+    setToday(new Date(2026, 2, 13, 10, 0))
+    renderAt(
+      { pathname: `/trips/${trip.id}`, search: '', state: { find: true } },
+      await repositoryWith(trip),
+    )
+    await screen.findByRole('search', { name: 'Buscar y ordenar' })
+    expect(scrollIntoView).toHaveBeenCalled()
+  })
+
+  it('keeps the bar so a find on a trip without activities can be cleared', async () => {
+    const empty = tripSchema.parse({ ...trip, activities: [] })
+    const { user } = renderAt(`/trips/${empty.id}?q=x`, await repositoryWith(empty))
+    await user.click(await screen.findByRole('button', { name: 'Quitar búsqueda y filtros' }))
+    expect(screen.queryByRole('button', { name: 'Quitar búsqueda y filtros' })).toBeNull()
+    expect(screen.getAllByText('Aún no hay actividades este día.').length).toBeGreaterThan(0)
   })
 })
 

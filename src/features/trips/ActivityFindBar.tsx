@@ -115,11 +115,13 @@ export function ActivityFindBar({ controls, shown, total, onCleared }: ActivityF
         </select>
       </div>
 
-      {active && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 md:basis-full">
-          <p role="status" className="font-bold">
-            {shown === 0 ? copy.noResults : copy.results(shown, total)}
-          </p>
+      <div
+        className={active ? 'flex flex-wrap items-center gap-x-4 gap-y-1 md:basis-full' : 'sr-only'}
+      >
+        <p role="status" className="font-bold">
+          {active ? (shown === 0 ? copy.noResults : copy.results(shown, total)) : ''}
+        </p>
+        {active && (
           <button
             type="button"
             onClick={() => {
@@ -127,12 +129,12 @@ export function ActivityFindBar({ controls, shown, total, onCleared }: ActivityF
               searchRef.current?.focus()
               onCleared()
             }}
-            className={`${ui.secondaryAction} underline`}
+            className={`${ui.secondaryAction} -ml-3 underline`}
           >
             {copy.clear}
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </form>
   )
 }

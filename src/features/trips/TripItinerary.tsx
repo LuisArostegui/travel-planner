@@ -70,13 +70,17 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   // Once per navigation to this trip. Child effects run first, so `PageTitle` has already
   // moved focus from `main` to the `h1`; focus then follows the view to today's heading.
   // Search and filter changes replace the location with `state.find`; they are not navigation.
+  // The first run after mount always lands on today: history state survives reload and Back.
   const isFindChange = useRef(false)
+  const mounted = useRef(false)
   const findChange = (location.state as { find?: boolean } | null)?.find === true
   useEffect(() => {
     isFindChange.current = findChange
   })
   useEffect(() => {
-    if (isFindChange.current) return
+    const skip = mounted.current && isFindChange.current
+    mounted.current = true
+    if (skip) return
     const heading = todayRef.current
     if (!heading) return
     heading.scrollIntoView({ block: 'start', behavior: 'auto' })
@@ -174,7 +178,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         {status}
       </p>
 
-      {trip.dates && datedActivities > 0 && (
+      {trip.dates && (datedActivities > 0 || isFindActive(find)) && (
         <div className="md:order-6 md:basis-full">
           <ActivityFindBar
             controls={findControls}
