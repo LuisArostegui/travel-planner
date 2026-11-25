@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import {
+  findActivitiesOnDay,
+  isFindActive,
   localIsoDate,
   tripDayCount,
   tripDays,
@@ -17,7 +19,9 @@ import { PageTitle } from '../../shared/PageTitle'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+import { ActivityFindBar } from './ActivityFindBar'
 import { TripDaySection } from './TripDaySection'
+import { useActivityFind } from './useActivityFind'
 import { useTripWrites } from './useTripWrites'
 
 /** A trip can span millions of days; the route draws at most this many (TP-12). */
@@ -47,16 +51,32 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   useDocumentTitle(name)
   const location = useLocation()
   const todayRef = useRef<HTMLHeadingElement>(null)
+  const findControls = useActivityFind()
+  const { find } = findControls
 
   const today = localIsoDate(new Date())
   const days = tripDays(trip, ROUTE_DAY_LIMIT)
   const found = todayInTrip(trip, today)
   const todayDay = found && found.number <= ROUTE_DAY_LIMIT ? found : undefined
   const total = tripDayCount(trip)
+  const datedActivities = days.reduce(
+    (sum, day) => sum + trip.activities.filter((a) => a.date === day.date).length,
+    0,
+  )
+  const matching = isFindActive(find)
+    ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0)
+    : datedActivities
 
   // Once per navigation to this trip. Child effects run first, so `PageTitle` has already
   // moved focus from `main` to the `h1`; focus then follows the view to today's heading.
+  // Search and filter changes replace the location with `state.find`; they are not navigation.
+  const isFindChange = useRef(false)
+  const findChange = (location.state as { find?: boolean } | null)?.find === true
   useEffect(() => {
+    isFindChange.current = findChange
+  })
+  useEffect(() => {
+    if (isFindChange.current) return
     const heading = todayRef.current
     if (!heading) return
     heading.scrollIntoView({ block: 'start', behavior: 'auto' })
@@ -154,7 +174,20 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         {status}
       </p>
 
-      <div className="mt-8 md:order-6 md:basis-full md:mt-12">
+      {trip.dates && datedActivities > 0 && (
+        <div className="md:order-6 md:basis-full">
+          <ActivityFindBar
+            controls={findControls}
+            shown={matching}
+            total={datedActivities}
+            onCleared={() => {
+              announce(strings.find.cleared)
+            }}
+          />
+        </div>
+      )}
+
+      <div className="mt-8 md:order-7 md:basis-full md:mt-12">
         {trip.dates ? (
           <>
             <ol role="list" aria-label={strings.trip.routeLabel}>
@@ -163,6 +196,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
                   key={day.date}
                   trip={trip}
                   day={day}
+                  find={find}
                   today={today}
                   isToday={day.number === todayDay?.number}
                   headingRef={day.number === todayDay?.number ? todayRef : undefined}

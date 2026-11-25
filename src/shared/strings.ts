@@ -94,6 +94,21 @@ export const strings = {
     food: 'Comida',
     visit: 'Visita',
   } satisfies Record<ActivityCategory, string>,
+  find: {
+    label: 'Buscar y ordenar',
+    searchLabel: 'Buscar actividades',
+    searchPlaceholder: 'Ej.: tranvía, AB12',
+    categoriesLegend: 'Categorías',
+    sortLabel: 'Ordenar',
+    sorts: { time: 'Por hora', category: 'Por categoría' },
+    results: (shown: number, total: number) =>
+      `${String(shown)} de ${String(total)} ${shown === 1 ? 'actividades coincide' : 'actividades coinciden'}`,
+    noResults: 'Ninguna actividad coincide',
+    clear: 'Quitar búsqueda y filtros',
+    cleared: 'Búsqueda y filtros quitados',
+    noMatchesDay: 'Sin coincidencias',
+    hidden: 'No coincide con la búsqueda o los filtros, así que no se muestra.',
+  },
   activity: {
     add: 'Añadir actividad',
     addFirst: 'Añadir la primera actividad',

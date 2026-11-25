@@ -1,0 +1,263 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppRoutes } from '../../app/AppRoutes'
+import { RepositoryContext } from '../../app/repositoryContext'
+import { tripSchema, type Trip } from '../../domain'
+import { createKeyValueTripRepository, type TripRepository } from '../../persistence'
+import { lisbonTrip } from '../../test/fixtures'
+import { memoryStore } from '../../test/memoryStore'
+import { RecentlyDeletedProvider } from './recentlyDeleted'
+
+const scrollIntoView = vi.fn()
+
+function setToday(date: Date) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(date)
+}
+
+beforeEach(() => {
+  setToday(new Date(2026, 5, 1, 10, 0))
+  scrollIntoView.mockClear()
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: scrollIntoView,
+    configurable: true,
+    writable: true,
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+})
+
+const trip = lisbonTrip()
+
+async function repositoryWith(t: Trip): Promise<TripRepository> {
+  const repository = createKeyValueTripRepository(memoryStore())
+  await repository.saveTrip(t)
+  return repository
+}
+
+function renderAt(path: string, repository: TripRepository) {
+  const view = render(
+    <RepositoryContext value={repository}>
+      <RecentlyDeletedProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
+    </RepositoryContext>,
+  )
+  return { user: userEvent.setup(), ...view }
+}
+
+async function open(search = '', t: Trip = trip) {
+  const view = renderAt(`/trips/${t.id}${search}`, await repositoryWith(t))
+  await screen.findByRole('search', { name: 'Buscar y ordenar' })
+  return view
+}
+
+const day = (n: number) => screen.getByRole('region', { name: new RegExp(`^Día ${String(n)}`) })
+const searchBox = () => screen.getByRole('searchbox', { name: 'Buscar actividades' })
+const titlesOf = (region: HTMLElement) =>
+  within(region)
+    .getAllByRole('heading', { level: 3 })
+    .map((h) => h.textContent)
+const resultsLine = () => screen.getAllByRole('status').find((el) => /coincid/.test(el.textContent))
+
+describe('Search', () => {
+  it('shows no results line until a search or filter is active', async () => {
+    await open()
+    expect(resultsLine()).toBeUndefined()
+    expect(screen.queryByRole('button', { name: 'Quitar búsqueda y filtros' })).toBeNull()
+  })
+
+  it('searches ignoring accents and keeps day headings', async () => {
+    const { user } = await open()
+    await user.type(searchBox(), 'tranvia')
+
+    expect(screen.getByRole('heading', { name: 'Tranvía 28' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Oceanário' })).toBeNull()
+    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(within(day(2)).getByText('Sin coincidencias')).toBeVisible()
+    expect(within(day(2)).getByRole('button', { name: 'Añadir actividad' })).toBeVisible()
+    expect(within(day(2)).queryByText('Día sin planes')).toBeNull()
+  })
+
+  it('finds by booking code', async () => {
+    const { user } = await open()
+    await user.type(searchBox(), 'AB12')
+    expect(screen.getByRole('heading', { name: 'Cena de despedida' })).toBeVisible()
+    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+  })
+
+  it('says when nothing matches', async () => {
+    const { user } = await open()
+    await user.type(searchBox(), 'zzz')
+    expect(resultsLine()).toHaveTextContent('Ninguna actividad coincide')
+  })
+
+  it('does not scroll to today or move focus while typing', async () => {
+    cleanup()
+    setToday(new Date(2026, 2, 13, 10, 0))
+    const { user } = await open()
+    scrollIntoView.mockClear()
+
+    await user.type(searchBox(), 'tra')
+
+    expect(searchBox()).toHaveFocus()
+    expect(searchBox()).toHaveValue('tra')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+})
+
+describe('Category filters', () => {
+  it('toggles Comida and restores', async () => {
+    const { user } = await open()
+    const food = screen.getByRole('button', { name: 'Comida' })
+    expect(food).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(food)
+    expect(food).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Cena de despedida' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Tranvía 28' })).toBeNull()
+    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+
+    await user.click(food)
+    expect(food).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('heading', { name: 'Tranvía 28' })).toBeVisible()
+    expect(resultsLine()).toBeUndefined()
+  })
+
+  it('combines search and category', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    await user.type(searchBox(), 'tranvia')
+    expect(resultsLine()).toHaveTextContent('Ninguna actividad coincide')
+  })
+})
+
+describe('Sort', () => {
+  it('orders a day by category and back by time', async () => {
+    const withFood = tripSchema.parse({
+      ...trip,
+      activities: [
+        ...trip.activities,
+        {
+          id: crypto.randomUUID(),
+          title: 'Almuerzo',
+          date: '2026-03-12',
+          category: 'food',
+          links: [],
+          createdAt: '2099-01-01T10:00:00.000Z',
+        },
+      ],
+    })
+    const { user } = await open('', withFood)
+    expect(titlesOf(day(1))).toEqual(['Castillo de San Jorge', 'Tranvía 28', 'Almuerzo'])
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar' }), 'Por categoría')
+    expect(titlesOf(day(1))).toEqual(['Almuerzo', 'Castillo de San Jorge', 'Tranvía 28'])
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar' }), 'Por hora')
+    expect(titlesOf(day(1))).toEqual(['Castillo de San Jorge', 'Tranvía 28', 'Almuerzo'])
+  })
+})
+
+describe('Clear', () => {
+  it('restores the route, focuses the search field and announces', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    await user.type(searchBox(), 'cena')
+
+    await user.click(screen.getByRole('button', { name: 'Quitar búsqueda y filtros' }))
+
+    expect(searchBox()).toHaveValue('')
+    expect(searchBox()).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('heading', { name: 'Tranvía 28' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Quitar búsqueda y filtros' })).toBeNull()
+    expect(
+      screen.getAllByRole('status').some((el) => el.textContent === 'Búsqueda y filtros quitados'),
+    ).toBe(true)
+  })
+})
+
+describe('Keyboard', () => {
+  it('reaches search, toggles with Space, sorts with the keyboard and clears', async () => {
+    const { user } = await open()
+
+    for (let i = 0; i < 20 && document.activeElement !== searchBox(); i++) await user.tab()
+    expect(searchBox()).toHaveFocus()
+
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Transporte' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveFocus()
+    await user.keyboard(' ')
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.tab()
+    await user.tab()
+    const sort = screen.getByRole('combobox', { name: 'Ordenar' })
+    expect(sort).toHaveFocus()
+    // user-event does not drive a native select's arrow keys; focus got here by Tab.
+    await user.selectOptions(sort, 'Por categoría')
+    expect(sort).toHaveValue('category')
+
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Quitar búsqueda y filtros' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(searchBox()).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('does nothing harmful on Enter in the search field', async () => {
+    const { user } = await open()
+    await user.type(searchBox(), 'tranvia{Enter}')
+    expect(searchBox()).toHaveValue('tranvia')
+    expect(screen.getByRole('heading', { name: 'Tranvía 28' })).toBeVisible()
+  })
+})
+
+describe('URL state', () => {
+  it('restores the controls on a remount at the same URL', async () => {
+    await open('?q=cena&category=food&sort=category')
+    expect(searchBox()).toHaveValue('cena')
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('combobox', { name: 'Ordenar' })).toHaveValue('category')
+    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+  })
+
+  it('ignores malformed params', async () => {
+    await open('?category=lodging&sort=cost')
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('combobox', { name: 'Ordenar' })).toHaveValue('time')
+    expect(resultsLine()).toBeUndefined()
+    expect(screen.getByRole('heading', { name: 'Oceanário' })).toBeVisible()
+  })
+})
+
+describe('Presence', () => {
+  it('is absent on an undated trip', async () => {
+    const undated = tripSchema.parse({
+      ...trip,
+      dates: null,
+      dismissedNights: [],
+      activities: trip.activities.map((a) => ({ ...a, date: null })),
+    })
+    renderAt(`/trips/${undated.id}`, await repositoryWith(undated))
+    await screen.findByRole('heading', { name: 'Lisboa' })
+    expect(screen.queryByRole('search')).toBeNull()
+  })
+
+  it('is absent on a trip without activities', async () => {
+    const empty = tripSchema.parse({ ...trip, activities: [] })
+    renderAt(`/trips/${empty.id}`, await repositoryWith(empty))
+    await screen.findByRole('heading', { name: 'Lisboa' })
+    expect(screen.queryByRole('search')).toBeNull()
+  })
+})
