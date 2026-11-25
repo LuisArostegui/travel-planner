@@ -9,7 +9,7 @@ Status: set up in ticket TP-07 (2026-11-23). Builds on the [design foundations](
 | `src/domain` | Schemas, types and pure rules (trip days, default order) and trip edits (`planTripEdit`) | Nothing in the app |
 | `src/persistence` | `TripRepository` contract, stored format, adapters | `domain` |
 | `src/app` | App root, routes, common layout, repository context | everything below |
-| `src/features/trips` | Trip screens: My trips, New trip, Trip, Edit trip, the shared trip form and the recently-deleted context | `domain`, `shared`, the repository through `useTripRepository` |
+| `src/features/trips` | Trip screens: My trips, New trip, Trip (itinerary: `TripItinerary`, `TripDaySection`), Edit trip, the shared trip form and the recently-deleted context | `domain`, `shared`, the repository through `useTripRepository` |
 | `src/shared` | Spanish strings, formatting, small hooks and components | `domain` types |
 
 Folders are added when a feature needs one, not ahead of time.
@@ -22,7 +22,7 @@ React Router 8 in declarative mode (`BrowserRouter` and `<Routes>`), all inside 
 | --- | --- | --- | --- |
 | `/` | My trips | Loading, empty, list, corrupt data with reset, newer version, storage unavailable, read error | TP-08, TP-11 |
 | `/trips/new` | New trip | Form, field errors, save failure by cause (full, blocked, unreadable) | TP-09, TP-11 |
-| `/trips/:tripId` | Trip | Loading, found, not found, the same storage states as My trips | TP-12, TP-11 |
+| `/trips/:tripId` | Trip | Loading, not found (also for an id that is not a UUID, without reading storage), the same storage states as My trips, itinerary by day (empty days, undated trip, route capped at 366 days), trip in progress opening on today with a "Hoy" button | TP-12, TP-11 |
 | `/trips/:tripId/edit` | Edit trip | Loading, form, warnings, stay error, save failure by cause, conflict (changed or deleted elsewhere), delete dialog, not found, the same storage states as My trips | TP-10, TP-11 |
 | `*` | Not found | Message and link back | — |
 

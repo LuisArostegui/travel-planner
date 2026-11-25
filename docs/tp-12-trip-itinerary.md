@@ -1,6 +1,6 @@
 # TP-12 Trip details and daily itinerary
 
-Status: design agreed with the owner and approved on 2026-11-25; plan below. Builds on the [design foundations](design-foundations.md) (trip board of the TP-03 canvas), the [user journeys](user-journeys.md) (journey 4, opening a trip in progress), the [domain model](domain-model.md), the [architecture](architecture.md) and [TP-11](tp-11-local-persistence-recovery.md).
+Status: design agreed with the owner and approved on 2026-11-25, then implemented on `feat/tp-12-trip-itinerary` the same day (tasks 1–3, final review and fix wave); plan below. Evidence lives in the vault note TP-12. Builds on the [design foundations](design-foundations.md) (trip board of the TP-03 canvas), the [user journeys](user-journeys.md) (journey 4, opening a trip in progress), the [domain model](domain-model.md), the [architecture](architecture.md) and [TP-11](tp-11-local-persistence-recovery.md).
 
 **Goal:** turn `/trips/:tripId` into a read-only view of the trip: destination, date range and every day of the trip in order, each as its own section, with a clear empty state. A trip in progress opens on today, marked "Hoy", with a button that brings today back.
 
