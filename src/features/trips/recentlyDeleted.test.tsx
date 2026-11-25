@@ -530,6 +530,21 @@ describe('undo toast', () => {
       expect(alert).not.toHaveTextContent('Ve a Mis viajes')
     })
 
+    it('a restore blocked by newer-version data says it cannot be restored here', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () => Promise.reject(new RepositoryError('unsupported-version', 'newer')),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('no podemos restaurar este viaje aquí')
+      expect(alert).toHaveTextContent('Recarga la página para usar la última versión.')
+      expect(alert).not.toHaveTextContent('No recargues')
+    })
+
     it('a restore whose exists-check read fails shows that cause', async () => {
       const { repository } = memoryRepository({
         saveTrip: () =>

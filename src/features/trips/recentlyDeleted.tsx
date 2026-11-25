@@ -343,9 +343,11 @@ export function UndoToast({
                   {strings.undoDelete.restoreErrorTitle(name)}
                 </p>
                 <p>
-                  {describeWriteFailure(error) === 'unreadable'
-                    ? strings.storage.writeFailure.unreadableHere
-                    : writeFailureText(error, '', strings.undoDelete.restoreErrorBody)}
+                  {error instanceof RepositoryError && error.code === 'unsupported-version'
+                    ? strings.storage.writeFailure.newerHere
+                    : describeWriteFailure(error) === 'unreadable'
+                      ? strings.storage.writeFailure.unreadableHere
+                      : writeFailureText(error, '', strings.undoDelete.restoreErrorBody)}
                 </p>
               </div>
               <div className="flex w-full shrink-0 flex-wrap gap-2 md:w-auto">

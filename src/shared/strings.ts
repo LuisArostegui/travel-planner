@@ -202,6 +202,8 @@ export const strings = {
         'El navegador no deja guardar datos de esta web, algo habitual en ventanas privadas o con los datos de sitios bloqueados. Permítelo y vuelve a intentarlo.',
       unreadable:
         'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Ve a Mis viajes para ver qué ha pasado y cómo recuperarlos.',
+      newerHere:
+        'Tus viajes se guardaron con una versión más reciente de Travel Planner, así que no hemos escrito nada encima y no podemos restaurar este viaje aquí. Recarga la página para usar la última versión.',
       unreadableHere:
         'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Recupéralos con el aviso de Mis viajes y vuelve a intentarlo. No recargues la página: perderías el viaje borrado.',
     },

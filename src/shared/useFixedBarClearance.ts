@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useState, type CSSProperties } from 'react'
 
 /** Space kept between the last control and the fixed bar. */
 const GAP_PX = 16
@@ -13,7 +13,7 @@ export function useFixedBarClearance() {
   const [bar, setBar] = useState<HTMLElement | null>(null)
   const [clearance, setClearance] = useState(0)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bar) return
     const report = () => {
       const fixed = getComputedStyle(bar).position === 'fixed'
