@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, type Location } from 'react-router'
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -65,7 +65,10 @@ async function open(search = '', t: Trip = trip) {
 /** The current URL search, read by a component inside the router. */
 const urlSearch = { current: '' }
 function Spy() {
-  urlSearch.current = useLocation().search
+  const search = useLocation().search
+  useEffect(() => {
+    urlSearch.current = search
+  })
   return null
 }
 
@@ -496,12 +499,16 @@ describe('Codex fix round', () => {
 
 describe('Owner review round', () => {
   it('keeps a keystroke made before the hook mount effect runs', async () => {
-    let seen = ''
-    let search = ''
+    const seen = { current: '' }
+    const search = { current: '' }
     function Harness() {
       const controls = useActivityFind()
-      seen = controls.find.query
-      search = useLocation().search
+      const query = controls.find.query
+      const location = useLocation().search
+      useEffect(() => {
+        seen.current = query
+        search.current = location
+      })
       useLayoutEffect(() => {
         controls.setQuery('t')
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -513,12 +520,12 @@ describe('Owner review round', () => {
         <Harness />
       </MemoryRouter>,
     )
-    expect(seen).toBe('t')
+    expect(seen.current).toBe('t')
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 400))
     })
-    expect(seen).toBe('t')
-    expect(search).toBe('?q=t')
+    expect(seen.current).toBe('t')
+    expect(search.current).toBe('?q=t')
   })
 
   it('moves focus to Día 1 when deleting the search text hides the toolbar of an empty trip', async () => {
