@@ -74,7 +74,7 @@ interface TripRepository {
 
 1. Reads the raw text. If it is `null`, valid, or from a newer version, does nothing and resolves `null` (newer data is never set aside: the fix is updating the app, and splitting data between versions would be worse).
 2. Copies the raw text unchanged to `travel-planner:data:damaged-<ISO timestamp>` (the main key plus the suffix, so tests with another key stay isolated).
-3. Only after the copy succeeded, removes the main key, so the next read is an empty collection. Resolves `{ key }`.
+3. Only after the copy succeeded, re-reads the main key and removes it only if it still holds the copied text, so the next read is an empty collection. If another tab saved in between, the main key is left alone and the copy stays. Resolves `{ key }` either way.
 4. If the copy fails (quota is likely: the copy doubles the space), nothing is removed and it rejects `write-failed` with its reason.
 
 `KeyValueStore` gains `removeItem`. The ESLint storage rule is unchanged: only `src/persistence` touches storage.

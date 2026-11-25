@@ -133,6 +133,8 @@ export function createKeyValueTripRepository(
             reason: isQuotaError(cause) ? 'quota' : 'blocked',
           })
         }
+        // Another tab may have saved a valid document since the read: keep it, keep the copy.
+        if (readRaw() !== raw) return { key: copyKey }
         try {
           store.removeItem(key)
         } catch (cause) {

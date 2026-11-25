@@ -216,6 +216,28 @@ describe('Key-value adapter storage details', () => {
       expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(raw)
     })
 
+    it('does not clear the main key when another tab wrote between the copy and the removal', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const valid = JSON.stringify({ schemaVersion: 1, trips: [] })
+      const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+      const removeItem = vi.fn()
+      const store: KeyValueStore = {
+        ...base,
+        setItem: (key, value) => {
+          base.setItem(key, value)
+          if (key !== DEFAULT_STORAGE_KEY) base.setItem(DEFAULT_STORAGE_KEY, valid)
+        },
+        removeItem,
+      }
+
+      const result = await createKeyValueTripRepository(store).setAsideDamagedData()
+
+      expect(result).toEqual({ key: expect.stringContaining(`${DEFAULT_STORAGE_KEY}:damaged-`) })
+      expect(removeItem).not.toHaveBeenCalled()
+      expect(base.entries.get(DEFAULT_STORAGE_KEY)).toBe(valid)
+      expect(base.entries.get(result?.key ?? '')).toBe(raw)
+    })
+
     it('an unreadable store cannot be set aside', async () => {
       const store: KeyValueStore = {
         getItem: () => {

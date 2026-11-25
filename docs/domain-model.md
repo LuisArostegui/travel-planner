@@ -66,7 +66,7 @@ interface TripRepository {
   getTrip(id: Id): Promise<Trip | undefined>            // undefined when not found
   saveTrip(trip: Trip, options?: WriteOptions): Promise<void>   // create or replace by id
   deleteTrip(id: Id, options?: WriteOptions): Promise<void>     // unknown id is a no-op unless a version is expected
-  setAsideDamagedData(): Promise<{ key: string } | null>        // copy corrupt data aside and clear the main key
+  setAsideDamagedData(): Promise<{ key: string } | null>        // copy corrupt data aside and clear the main key if unchanged
 }
 
 interface WriteOptions {
@@ -112,5 +112,5 @@ Damaged data that the person sets aside is copied unchanged to a side key, `<key
 
 - **One synchronous block.** A save or delete reads the document, checks `expectedUpdatedAt`, and writes inside one synchronous step. Nothing can run between the check and the write in the same tab.
 - **Cross-tab limit.** Another tab can still write between two reads, because `localStorage` has no lock. The guard narrows the window to that one block; it does not close it, and there is no live notice when another tab changes data.
-- **Set-aside order.** `setAsideDamagedData` first writes the copy under the side key, then calls `removeItem` on the main key. If the copy fails (for example the storage is full) the main key is left alone and the call rejects with `write-failed`. The copy needs free space. If `removeItem` fails after the copy, the call rejects with `write-failed` (`blocked`), the copy stays and the main key is untouched.
+- **Set-aside order.** `setAsideDamagedData` first writes the copy under the side key, then re-reads the main key and calls `removeItem` on it only if it still holds the copied text (another tab may have saved a valid document meanwhile; then the main key stays and the copy is kept). If the copy fails (for example the storage is full) the main key is left alone and the call rejects with `write-failed`. The copy needs free space. If `removeItem` fails after the copy, the call rejects with `write-failed` (`blocked`), the copy stays and the main key is untouched.
 - **Write failures.** A quota error (`QuotaExceededError` and the Firefox variants) becomes `write-failed` with reason `quota`; any other refusal is `blocked`.
