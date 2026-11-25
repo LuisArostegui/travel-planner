@@ -1,18 +1,29 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
+import { RepositoryError } from '../../persistence'
 import { tripContentCounts, tripDisplayName, type Trip } from '../../domain'
 import { formatDeleteSummary, formatTripDates } from '../../shared/format'
 import { ErrorMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
+import { writeFailureText } from './storageCopy'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
 
 /**
  * Delete area at the end of the edit screen: a heading, one line of text and "Borrar viaje…",
  * which opens the confirmation dialog. It is a quiet block, not a primary action.
  */
-export function DeleteTripSection({ trip, onStale }: { trip: Trip; onStale: () => void }) {
+export function DeleteTripSection({
+  trip,
+  onStale,
+  locked,
+}: {
+  trip: Trip
+  onStale: () => void
+  /** True while the edit form saves: the trigger stays focusable but opens nothing. */
+  locked: boolean
+}) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
 
@@ -25,10 +36,12 @@ export function DeleteTripSection({ trip, onStale }: { trip: Trip; onStale: () =
       <button
         ref={trigger}
         type="button"
+        aria-disabled={locked || undefined}
         onClick={() => {
+          if (locked) return
           setOpen(true)
         }}
-        className={`${ui.secondaryAction} mt-4 border-2 border-grava`}
+        className={`${ui.secondaryAction} mt-4 border-2 border-grava aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
       >
         {strings.editTrip.deleteOpen}
       </button>
@@ -75,7 +88,7 @@ function DeleteDialog({
   const cancel = useRef<HTMLButtonElement>(null)
   const deleting = useRef(false)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null)
   const [conflict, setConflict] = useState<'gone' | 'stale' | null>(null)
   const name = tripDisplayName(trip)
 
@@ -90,28 +103,26 @@ function DeleteDialog({
     if (deleting.current) return
     deleting.current = true
     setBusy(true)
-    setFailed(false)
+    setFailure(null)
     setConflict(null)
-    let stored: Trip
     try {
-      // Another tab may have changed or deleted the trip since this screen loaded. This check is
-      // not atomic; TP-11 owns stronger persistence guarantees.
-      const current = await repository.getTrip(trip.id)
-      if (!current || current.updatedAt !== trip.updatedAt) {
-        deleting.current = false
-        setBusy(false)
-        setConflict(current ? 'stale' : 'gone')
-        return
-      }
-      stored = current
-      await repository.deleteTrip(trip.id)
-    } catch {
+      // The adapter refuses the delete when another tab changed or deleted the trip since load.
+      await repository.deleteTrip(trip.id, { expectedUpdatedAt: trip.updatedAt })
+    } catch (error) {
       deleting.current = false
       setBusy(false)
-      setFailed(true)
+      if (
+        error instanceof RepositoryError &&
+        error.code === 'conflict' &&
+        (error.reason === 'stale' || error.reason === 'gone')
+      ) {
+        setConflict(error.reason)
+      } else {
+        setFailure({ error })
+      }
       return
     }
-    remember(stored, { timeLimit: !noLimit })
+    remember(trip, { timeLimit: !noLimit })
     void navigate('/')
   }
 
@@ -197,9 +208,13 @@ function DeleteDialog({
             </span>
           </ErrorMessage>
         )}
-        {failed && (
+        {failure && (
           <ErrorMessage title={strings.deleteTrip.errorTitle} className="mt-4">
-            {strings.deleteTrip.errorBody}
+            {writeFailureText(
+              failure.error,
+              strings.deleteTrip.errorKept,
+              strings.deleteTrip.errorBody,
+            )}
           </ErrorMessage>
         )}
         <div className="mt-6 flex flex-col gap-3 md:flex-row-reverse md:justify-start">

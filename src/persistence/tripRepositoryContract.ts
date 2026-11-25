@@ -82,5 +82,84 @@ export function describeTripRepositoryContract(
       await expect(repository.listTrips()).rejects.toMatchObject({ code: 'corrupt-data' })
       await expect(repository.saveTrip(lisbon)).rejects.toMatchObject({ code: 'corrupt-data' })
     })
+
+    it('a save with the stored version replaces the trip', async () => {
+      await repository.saveTrip(lisbon)
+      const next = {
+        ...lisbon,
+        destination: 'Lisboa centro',
+        updatedAt: '2026-03-02T00:00:00.000Z',
+      }
+
+      await repository.saveTrip(next, { expectedUpdatedAt: lisbon.updatedAt })
+
+      await expect(repository.getTrip(lisbon.id)).resolves.toEqual(next)
+    })
+
+    it('a save against another version rejects conflict stale and writes nothing', async () => {
+      await repository.saveTrip(lisbon)
+
+      await expect(
+        repository.saveTrip(
+          { ...lisbon, destination: 'Otro' },
+          { expectedUpdatedAt: '2000-01-01T00:00:00.000Z' },
+        ),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'stale' })
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+    })
+
+    it('a save expecting a version of a missing trip rejects conflict gone', async () => {
+      await expect(
+        repository.saveTrip(lisbon, { expectedUpdatedAt: lisbon.updatedAt }),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'gone' })
+      await expect(repository.listTrips()).resolves.toEqual([])
+    })
+
+    it('a save expecting no trip rejects conflict exists when the id is taken', async () => {
+      await repository.saveTrip(lisbon)
+
+      await expect(
+        repository.saveTrip({ ...lisbon, destination: 'Otro' }, { expectedUpdatedAt: null }),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'exists' })
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+
+      await expect(repository.saveTrip(porto, { expectedUpdatedAt: null })).resolves.toBeUndefined()
+      await expect(repository.getTrip(porto.id)).resolves.toEqual(porto)
+    })
+
+    it('a delete with the stored version removes it; with another version rejects stale; with a missing trip rejects gone', async () => {
+      await repository.saveTrip(lisbon)
+
+      await expect(
+        repository.deleteTrip(lisbon.id, { expectedUpdatedAt: '2000-01-01T00:00:00.000Z' }),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'stale' })
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+
+      await repository.deleteTrip(lisbon.id, { expectedUpdatedAt: lisbon.updatedAt })
+      await expect(repository.listTrips()).resolves.toEqual([])
+
+      await expect(
+        repository.deleteTrip(lisbon.id, { expectedUpdatedAt: lisbon.updatedAt }),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'gone' })
+      await expect(repository.listTrips()).resolves.toEqual([])
+    })
+
+    it('sets damaged data aside and starts empty', async () => {
+      corruptStorage()
+
+      await expect(repository.setAsideDamagedData()).resolves.toEqual({
+        key: expect.any(String) as string,
+      })
+      await expect(repository.listTrips()).resolves.toEqual([])
+      await repository.saveTrip(lisbon)
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+    })
+
+    it('setting aside does nothing when the data is readable', async () => {
+      await expect(repository.setAsideDamagedData()).resolves.toBeNull()
+      await repository.saveTrip(lisbon)
+      await expect(repository.setAsideDamagedData()).resolves.toBeNull()
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+    })
   })
 }

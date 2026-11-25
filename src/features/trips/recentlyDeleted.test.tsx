@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
-import { createTrip, type Trip } from '../../domain'
+import { createTrip, tripSchema, type Trip } from '../../domain'
 import { RepositoryError, type TripRepository } from '../../persistence'
 import { testDeps } from '../../test/fixtures'
 import { RecentlyDeletedProvider, UndoToast } from './recentlyDeleted'
@@ -34,6 +34,7 @@ function memoryRepository(overrides: Partial<TripRepository> = {}) {
       stored.delete(id)
       return Promise.resolve()
     },
+    setAsideDamagedData: () => Promise.resolve(null),
     ...overrides,
   }
   return { repository, stored }
@@ -232,7 +233,7 @@ describe('undo toast', () => {
       const { repository, stored } = memoryRepository()
       let fail = true
       const saveTrip = vi.fn((trip: Trip) => {
-        if (fail) return Promise.reject(new RepositoryError('write-failed', 'quota'))
+        if (fail) return Promise.reject(new RepositoryError('invalid-trip', 'rejected'))
         stored.set(trip.id, trip)
         return Promise.resolve()
       })
@@ -366,6 +367,7 @@ describe('undo toast', () => {
     const value = {
       status: 'offer' as const,
       trip: lisboa,
+      error: null,
       noTimeLimit: false,
       remember: vi.fn(),
       restore: vi.fn(),
@@ -433,6 +435,182 @@ describe('undo toast', () => {
 
     expect(saveTrip).toHaveBeenCalledTimes(2)
     expect(saveTrip.mock.calls[1]?.[0]).toStrictEqual(oporto)
+  })
+
+  describe('restore guard', () => {
+    it('Deshacer restores with a guard that the id is free', async () => {
+      const { repository } = memoryRepository()
+      const saveTrip = vi.spyOn(repository, 'saveTrip')
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await act(async () => {
+        click('Deshacer')
+        await Promise.resolve()
+      })
+
+      expect(saveTrip).toHaveBeenCalledWith(lisboa, { expectedUpdatedAt: null })
+    })
+
+    function existsRepository(stored: Trip) {
+      const { repository, stored: map } = memoryRepository({
+        saveTrip: () =>
+          Promise.reject(new RepositoryError('conflict', 'taken', { reason: 'exists' })),
+      })
+      map.set(stored.id, stored)
+      return { repository, map }
+    }
+
+    async function restoreOnce() {
+      await act(async () => {
+        click('Deshacer')
+        await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+    }
+
+    it('a restore that finds the identical trip already stored counts as restored', async () => {
+      const copy = tripSchema.parse(JSON.parse(JSON.stringify(lisboa)))
+      const { repository } = existsRepository(copy)
+      const { onRestored } = renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(deshacer()).not.toBeInTheDocument()
+      expect(onRestored).toHaveBeenCalledWith(lisboa)
+    })
+
+    it('a restore that finds a different trip with that id fails and leaves it untouched', async () => {
+      const { repository, map } = existsRepository({ ...lisboa, name: 'Otra' })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('No se ha podido restaurar «Lisboa».')
+      expect(alert).toHaveTextContent(
+        'Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+      )
+      expect(map.get(lisboa.id)?.name).toBe('Otra')
+    })
+
+    it('a failed restore names a full storage', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () =>
+          Promise.reject(new RepositoryError('write-failed', 'full', { reason: 'quota' })),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'El almacenamiento de este navegador está lleno. Libera espacio en este navegador y vuelve a intentarlo.',
+      )
+    })
+
+    it('a restore rejected as unreadable data does not send the user to Mis viajes', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () => Promise.reject(new RepositoryError('corrupt-data', 'bad')),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(
+        'Recupéralos con el aviso de Mis viajes y vuelve a intentarlo.',
+      )
+      expect(alert).toHaveTextContent('No recargues la página: perderías el viaje borrado.')
+      expect(alert).not.toHaveTextContent('Ve a Mis viajes')
+    })
+
+    it('a restore blocked by newer-version data says it cannot be restored here', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () => Promise.reject(new RepositoryError('unsupported-version', 'newer')),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('no podemos restaurar este viaje aquí')
+      expect(alert).toHaveTextContent('Recarga la página para usar la última versión.')
+      expect(alert).not.toHaveTextContent('No recargues')
+    })
+
+    it('a restore whose exists-check read fails shows that cause', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () =>
+          Promise.reject(new RepositoryError('conflict', 'taken', { reason: 'exists' })),
+        getTrip: () => Promise.reject(new RepositoryError('corrupt-data', 'bad')),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('Los datos guardados no se pueden leer')
+      expect(alert).toHaveTextContent('No recargues la página: perderías el viaje borrado.')
+    })
+
+    it('a settled stale restore does not clear the newer one in flight', async () => {
+      const lisboaGate = gate()
+      const oportoGate = gate()
+      const { repository } = memoryRepository()
+      const saveTrip = vi.fn((trip: Trip) =>
+        trip.id === lisboa.id ? lisboaGate.promise : oportoGate.promise,
+      )
+      const results: Promise<Trip>[] = []
+      function RestoreNow() {
+        const { restore } = useRecentlyDeleted()
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              const attempt = restore()
+              attempt.catch(() => {})
+              results.push(attempt)
+            }}
+          >
+            Restaurar ahora
+          </button>
+        )
+      }
+      render(
+        <RepositoryContext value={{ ...repository, saveTrip }}>
+          <RecentlyDeletedProvider>
+            <Remember />
+            <RestoreNow />
+          </RecentlyDeletedProvider>
+        </RepositoryContext>,
+      )
+      click('Recordar Lisboa')
+      click('Restaurar ahora')
+      click('Recordar Oporto')
+      click('Restaurar ahora')
+      await act(async () => {
+        lisboaGate.release()
+        await lisboaGate.promise
+        await Promise.resolve()
+      })
+      click('Restaurar ahora')
+
+      expect(saveTrip).toHaveBeenCalledTimes(2)
+      expect(results[2]).toBe(results[1])
+
+      await act(async () => {
+        oportoGate.release()
+        await oportoGate.promise
+      })
+    })
   })
 
   it('unmounting clears the countdown', () => {

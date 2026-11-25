@@ -1,6 +1,16 @@
 import { tripSchema, type Id, type Trip } from '../domain'
-import { parseStoredData, serializeStoredData, type StoredData } from './storedData'
-import { RepositoryError, type TripRepository } from './TripRepository'
+import {
+  emptyStoredData,
+  parseStoredData,
+  serializeStoredData,
+  type StoredData,
+} from './storedData'
+import {
+  RepositoryError,
+  type ConflictReason,
+  type TripRepository,
+  type WriteOptions,
+} from './TripRepository'
 
 /** The subset of the Web Storage API the adapter needs; `localStorage` satisfies it. */
 export interface KeyValueStore {
@@ -10,35 +20,96 @@ export interface KeyValueStore {
 
 export const DEFAULT_STORAGE_KEY = 'travel-planner:data'
 
+/** Where damaged data is copied; the random suffix keeps copies made at the same instant apart. */
+export function damagedDataKey(key: string, at: Date): string {
+  const suffix = crypto.randomUUID().slice(0, 8)
+  return `${key}:damaged-${at.toISOString()}-${suffix}`
+}
+
+/** Holds the side key of the last set-aside, so a damaged main value equal to it reads as empty. */
+export function setAsideMarkerKey(key: string): string {
+  return `${key}:set-aside`
+}
+
+const MAX_COPY_KEY_ATTEMPTS = 5
+
+function isQuotaError(cause: unknown): boolean {
+  if (typeof cause !== 'object' || cause === null) return false
+  const { name, code } = cause as { name?: unknown; code?: unknown }
+  return (
+    name === 'QuotaExceededError' ||
+    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    code === 22 ||
+    code === 1014
+  )
+}
+
+/** Throws `conflict` when the stored trip is not in the state the caller expected. */
+function check(data: StoredData, id: Id, expected: string | null | undefined): void {
+  if (expected === undefined) return
+  const stored = data.trips.find((trip) => trip.id === id)
+  let reason: ConflictReason | undefined
+  if (expected === null) {
+    if (stored) reason = 'exists'
+  } else if (!stored) {
+    reason = 'gone'
+  } else if (stored.updatedAt !== expected) {
+    reason = 'stale'
+  }
+  if (reason)
+    throw new RepositoryError('conflict', `Stored trip is not as expected: ${reason}`, { reason })
+}
+
 /**
- * Minimal adapter that keeps every trip in one versioned JSON document under one key.
- * It exists to exercise the contract; recovery and save-failure handling arrive in TP-11.
+ * Adapter that keeps every trip in one versioned JSON document under one key. Guarded
+ * writes check the stored version in the same synchronous step as the read and the write.
  */
 export function createKeyValueTripRepository(
   store: KeyValueStore,
   key: string = DEFAULT_STORAGE_KEY,
 ): TripRepository {
-  function read(): StoredData {
-    let raw: string | null
+  function readItem(itemKey: string): string | null {
     try {
-      raw = store.getItem(key)
+      return store.getItem(itemKey)
     } catch (cause) {
       throw new RepositoryError('unavailable', 'Storage cannot be read', { cause })
     }
+  }
+
+  /** The side key whose copy is exactly `raw`, per a valid marker; otherwise `null`. */
+  function markedCopyOf(raw: string): string | null {
+    const copyKey = readItem(setAsideMarkerKey(key))
+    if (copyKey === null || !copyKey.startsWith(`${key}:damaged-`)) return null
+    return readItem(copyKey) === raw ? copyKey : null
+  }
+
+  function read(): StoredData {
+    const raw = readItem(key)
     const parsed = parseStoredData(raw)
     if (!parsed.ok) {
+      // Only damaged text can be a set-aside one: valid and newer data never read the marker.
+      if (parsed.reason !== 'unsupported-version' && raw !== null && markedCopyOf(raw) !== null) {
+        return emptyStoredData()
+      }
       const code = parsed.reason === 'unsupported-version' ? 'unsupported-version' : 'corrupt-data'
       throw new RepositoryError(code, parsed.detail)
     }
     return parsed.data
   }
 
-  function write(data: StoredData): void {
+  function writeItem(itemKey: string, value: string, message: string): void {
     try {
-      store.setItem(key, serializeStoredData(data))
+      store.setItem(itemKey, value)
     } catch (cause) {
-      throw new RepositoryError('write-failed', 'Storage refused the write', { cause })
+      throw new RepositoryError('write-failed', message, {
+        cause,
+        reason: isQuotaError(cause) ? 'quota' : 'blocked',
+      })
     }
+  }
+
+  function write(data: StoredData): void {
+    writeItem(key, serializeStoredData(data), 'Storage refused the write')
   }
 
   return {
@@ -50,13 +121,14 @@ export function createKeyValueTripRepository(
       return Promise.resolve().then(() => read().trips.find((trip) => trip.id === id))
     },
 
-    saveTrip(trip: Trip) {
+    saveTrip(trip: Trip, options?: WriteOptions) {
       return Promise.resolve().then(() => {
         const result = tripSchema.safeParse(trip)
         if (!result.success) {
           throw new RepositoryError('invalid-trip', result.error.message)
         }
         const data = read()
+        check(data, trip.id, options?.expectedUpdatedAt)
         const index = data.trips.findIndex((t) => t.id === trip.id)
         const trips =
           index === -1 ? [...data.trips, result.data] : data.trips.with(index, result.data)
@@ -64,11 +136,38 @@ export function createKeyValueTripRepository(
       })
     },
 
-    deleteTrip(id: Id) {
+    deleteTrip(id: Id, options?: WriteOptions) {
       return Promise.resolve().then(() => {
         const data = read()
+        check(data, id, options?.expectedUpdatedAt)
         const trips = data.trips.filter((trip) => trip.id !== id)
         if (trips.length !== data.trips.length) write({ ...data, trips })
+      })
+    },
+
+    setAsideDamagedData() {
+      return Promise.resolve().then(() => {
+        const raw = readItem(key)
+        const parsed = parseStoredData(raw)
+        if (parsed.ok || parsed.reason === 'unsupported-version' || raw === null) return null
+
+        const existing = markedCopyOf(raw)
+        if (existing !== null) return { key: existing }
+
+        const at = new Date()
+        let copyKey = damagedDataKey(key, at)
+        for (let attempt = 1; readItem(copyKey) !== null; attempt++) {
+          if (attempt >= MAX_COPY_KEY_ATTEMPTS) {
+            throw new RepositoryError('write-failed', 'No free side key for damaged data', {
+              reason: 'blocked',
+            })
+          }
+          copyKey = damagedDataKey(key, at)
+        }
+        writeItem(copyKey, raw, 'Storage refused the copy of damaged data')
+        // The main key is never deleted or overwritten: another tab may save at any moment.
+        writeItem(setAsideMarkerKey(key), copyKey, 'Storage refused the set-aside marker')
+        return { key: copyKey }
       })
     },
   }

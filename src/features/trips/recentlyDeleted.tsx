@@ -9,10 +9,12 @@ import {
   type ReactNode,
 } from 'react'
 import { useTripRepository } from '../../app/repositoryContext'
-import { tripDisplayName, type Trip } from '../../domain'
+import { tripDisplayName, tripSchema, type Trip } from '../../domain'
+import { describeWriteFailure, RepositoryError } from '../../persistence'
 import { AlertIcon } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
+import { writeFailureText } from './storageCopy'
 import {
   RecentlyDeletedContext,
   UNDO_WINDOW_MS,
@@ -20,6 +22,11 @@ import {
   type RecentlyDeleted,
   type UndoStatus,
 } from './recentlyDeletedContext'
+
+/** Same stored shape; parsing normalises key order so a structural copy compares equal. */
+function sameTrip(a: Trip, b: Trip): boolean {
+  return JSON.stringify(tripSchema.parse(a)) === JSON.stringify(tripSchema.parse(b))
+}
 
 /**
  * Holds the last deleted trip in memory for 10 seconds (or until closed, if the person chose no time limit) so it can be restored (D-xx undo).
@@ -31,6 +38,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   const repository = useTripRepository()
   const [trip, setTrip] = useState<Trip | null>(null)
   const [status, setStatus] = useState<UndoStatus>('offer')
+  const [error, setError] = useState<unknown>(null)
   const [noTimeLimit, setNoTimeLimit] = useState(false)
   const noLimit = useRef(false)
   const tripRef = useRef<Trip | null>(null)
@@ -50,6 +58,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
     locked.current = false
     tripRef.current = null
     setStatus('offer')
+    setError(null)
     setTrip(null)
   }, [stop])
 
@@ -70,6 +79,7 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
       locked.current = false
       remainingMs.current = UNDO_WINDOW_MS
       setStatus('offer')
+      setError(null)
       setTrip(next)
       if (!limitless) start()
     },
@@ -94,16 +104,33 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
     stop()
     locked.current = true
     setStatus((previous) => (previous === 'offer' ? 'restoring' : 'retrying'))
-    const attempt = repository.saveTrip(current).then(
+    const write = repository
+      .saveTrip(current, { expectedUpdatedAt: null })
+      .catch(async (error: unknown) => {
+        // An identical trip already stored (an earlier write that looked lost) counts as restored.
+        if (
+          error instanceof RepositoryError &&
+          error.code === 'conflict' &&
+          error.reason === 'exists'
+        ) {
+          const stored = await repository.getTrip(current.id)
+          if (stored && sameTrip(stored, current)) return
+        }
+        throw error
+      })
+    const attempt: Promise<Trip> = write.then(
       () => {
-        restoring.current = null
+        if (restoring.current === attempt) restoring.current = null
         if (tripRef.current === current) forget()
         return current
       },
-      (error: unknown) => {
-        restoring.current = null
-        if (tripRef.current === current) setStatus('failed')
-        throw error
+      (failure: unknown) => {
+        if (restoring.current === attempt) restoring.current = null
+        if (tripRef.current === current) {
+          setError(failure)
+          setStatus('failed')
+        }
+        throw failure
       },
     )
     restoring.current = attempt
@@ -113,8 +140,18 @@ export function RecentlyDeletedProvider({ children }: { children: ReactNode }) {
   useEffect(() => stop, [stop])
 
   const value = useMemo<RecentlyDeleted>(
-    () => ({ status, trip, noTimeLimit, remember, restore, dismiss: forget, pause, resume }),
-    [status, trip, noTimeLimit, remember, restore, forget, pause, resume],
+    () => ({
+      status,
+      trip,
+      error,
+      noTimeLimit,
+      remember,
+      restore,
+      dismiss: forget,
+      pause,
+      resume,
+    }),
+    [status, trip, error, noTimeLimit, remember, restore, forget, pause, resume],
   )
 
   return <RecentlyDeletedContext value={value}>{children}</RecentlyDeletedContext>
@@ -130,13 +167,16 @@ const cardBase =
  */
 export function UndoToast({
   onRestored,
+  onRestoreFailed,
   onClearance,
 }: {
   onRestored: (trip: Trip) => void
+  /** Gets the error of a failed restore, so the page can react (for example reload My trips). */
+  onRestoreFailed?: (error: unknown) => void
   /** Gets the height the fixed toast covers, from the viewport bottom, so the page can reserve it. */
   onClearance?: (px: number) => void
 }) {
-  const { status, trip, noTimeLimit, restore, dismiss, pause, resume } = useRecentlyDeleted()
+  const { status, trip, error, noTimeLimit, restore, dismiss, pause, resume } = useRecentlyDeleted()
   const busy = status === 'restoring' || status === 'retrying'
   const guard = useRef(false)
   const toast = useRef<HTMLDivElement>(null)
@@ -214,8 +254,9 @@ export function UndoToast({
         guard.current = false
         onRestored(restored)
       },
-      () => {
+      (failure: unknown) => {
         guard.current = false
+        onRestoreFailed?.(failure)
       },
     )
   }
@@ -301,7 +342,13 @@ export function UndoToast({
                 >
                   {strings.undoDelete.restoreErrorTitle(name)}
                 </p>
-                <p>{strings.undoDelete.restoreErrorBody}</p>
+                <p>
+                  {error instanceof RepositoryError && error.code === 'unsupported-version'
+                    ? strings.storage.writeFailure.newerHere
+                    : describeWriteFailure(error) === 'unreadable'
+                      ? strings.storage.writeFailure.unreadableHere
+                      : writeFailureText(error, '', strings.undoDelete.restoreErrorBody)}
+                </p>
               </div>
               <div className="flex w-full shrink-0 flex-wrap gap-2 md:w-auto">
                 <button

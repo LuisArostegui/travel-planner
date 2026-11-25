@@ -7,6 +7,7 @@ import { RepositoryContext } from '../../app/repositoryContext'
 import { tripSchema, type Trip } from '../../domain'
 import {
   createKeyValueTripRepository,
+  DEFAULT_STORAGE_KEY,
   RepositoryError,
   type TripRepository,
 } from '../../persistence'
@@ -49,9 +50,12 @@ function path() {
 /** A real repository whose `saveTrip` is a spy; `impl` can reject or hold the save open. */
 function spiedRepository(impl?: (trip: Trip) => Promise<void>) {
   const real = createKeyValueTripRepository(memoryStore())
-  const saveTrip = vi.fn(impl ?? ((trip: Trip) => real.saveTrip(trip)))
-  const repository: TripRepository = { ...real, saveTrip }
-  return { real, repository, saveTrip }
+  const saveTrip = vi.fn<TripRepository['saveTrip']>(
+    impl ? (trip) => impl(trip) : (trip, options) => real.saveTrip(trip, options),
+  )
+  const getTrip = vi.fn<TripRepository['getTrip']>((id) => real.getTrip(id))
+  const repository: TripRepository = { ...real, saveTrip, getTrip }
+  return { real, repository, saveTrip, getTrip }
 }
 
 function gate() {
@@ -64,11 +68,11 @@ function gate() {
 
 /** Stores `trip` and opens its edit screen. */
 async function openEdit(trip: Trip, impl?: (trip: Trip) => Promise<void>) {
-  const { real, repository, saveTrip } = spiedRepository(impl)
+  const { real, repository, saveTrip, getTrip } = spiedRepository(impl)
   await real.saveTrip(trip)
   const { user } = renderEdit(repository, `/trips/${trip.id}/edit`)
   await screen.findByRole('heading', { level: 1, name: 'Editar viaje' })
-  return { user, real, saveTrip, trip }
+  return { user, real, saveTrip, getTrip, trip }
 }
 
 const destination = () => screen.getByRole('textbox', { name: 'Destino' })
@@ -402,7 +406,7 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     let calls = 0
     const { user, real } = await openEdit(trip, (next) => {
       calls += 1
-      if (calls === 1) return Promise.reject(new RepositoryError('write-failed', 'quota'))
+      if (calls === 1) return Promise.reject(new Error('unexpected'))
       return retry.promise.then(() => real.saveTrip(next))
     })
 
@@ -451,6 +455,79 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Oporto' })
   })
 
+  it('saves with the loaded version as guard and reads the trip only once', async () => {
+    const trip = lisbonTrip()
+    const { user, real, saveTrip, getTrip } = await openEdit(trip)
+    expect(getTrip).toHaveBeenCalledTimes(1)
+
+    await user.clear(destination())
+    await user.type(destination(), 'Oporto')
+    let readsAtSave = -1
+    saveTrip.mockImplementationOnce((next, options) => {
+      readsAtSave = getTrip.mock.calls.length
+      return real.saveTrip(next, options)
+    })
+    await user.click(save())
+    await screen.findByRole('heading', { level: 1, name: 'Oporto' })
+
+    expect(readsAtSave).toBe(1)
+    expect(saveTrip).toHaveBeenCalledWith(expect.objectContaining({ destination: 'Oporto' }), {
+      expectedUpdatedAt: trip.updatedAt,
+    })
+  })
+
+  it('Borrar viaje… is locked while saving and opens nothing', async () => {
+    const trip = lisbonTrip()
+    const open = gate()
+    const { user, real } = await openEdit(trip, (next) =>
+      open.promise.then(() => real.saveTrip(next)),
+    )
+
+    await user.clear(destination())
+    await user.type(destination(), 'Oporto')
+    await user.click(save())
+
+    const del = screen.getByRole('button', { name: 'Borrar viaje…' })
+    expect(del).toHaveAttribute('aria-disabled', 'true')
+    await user.click(del)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    open.release()
+    await screen.findByRole('heading', { level: 1, name: 'Oporto' })
+    expect(path()).toBe(`/trips/${trip.id}`)
+  })
+
+  it('full storage names the cause and keeps the changes', async () => {
+    const trip = lisbonTrip()
+    const { user } = await openEdit(trip, () =>
+      Promise.reject(new RepositoryError('write-failed', 'full', { reason: 'quota' })),
+    )
+
+    await user.clear(destination())
+    await user.type(destination(), 'Oporto')
+    await user.click(save())
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('No se han podido guardar los cambios')).toBeVisible()
+    expect(alert).toHaveTextContent(
+      'Tus cambios siguen en el formulario. El almacenamiento de este navegador está lleno',
+    )
+    expect(destination()).toHaveValue('Oporto')
+  })
+
+  it('a newer-version store loads its own message', async () => {
+    const store = memoryStore({
+      [DEFAULT_STORAGE_KEY]: JSON.stringify({ schemaVersion: 2, trips: [] }),
+    })
+    const repository = createKeyValueTripRepository(store)
+    renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tus viajes son de una versión más nueva',
+    )
+    expect(document.title).toBe('Tus viajes son de una versión más nueva · Travel Planner')
+  })
+
   it('loading, then not found', async () => {
     const { repository } = spiedRepository()
     renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')
@@ -469,7 +546,9 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     }
     renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido cargar el viaje')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El navegador no deja leer tus viajes',
+    )
   })
 
   it('the delete area at the end deletes the trip and My trips offers Deshacer', async () => {
@@ -498,7 +577,6 @@ describe('another tab changed the trip', () => {
     const { user, real, saveTrip } = await openEdit(trip)
     const theirs = otherTab(trip)
     await real.saveTrip(theirs)
-    saveTrip.mockClear()
 
     await user.clear(destination())
     await user.type(destination(), 'Oporto')
@@ -509,7 +587,7 @@ describe('another tab changed the trip', () => {
     expect(alert).toHaveTextContent(
       'No hemos guardado tus cambios para no pisar los de la otra pestaña. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
     )
-    expect(saveTrip).not.toHaveBeenCalled()
+    expect(saveTrip).toHaveBeenCalledTimes(1)
     expect(await stored(real, trip.id)).toStrictEqual(theirs)
     expect(destination()).toHaveValue('Oporto')
     expect(path()).toBe(`/trips/${trip.id}/edit`)
@@ -531,7 +609,6 @@ describe('another tab changed the trip', () => {
     const trip = lisbonTrip()
     const { user, real, saveTrip } = await openEdit(trip)
     await real.deleteTrip(trip.id)
-    saveTrip.mockClear()
 
     await user.clear(destination())
     await user.type(destination(), 'Oporto')
@@ -544,29 +621,24 @@ describe('another tab changed the trip', () => {
       'href',
       '/',
     )
-    expect(saveTrip).not.toHaveBeenCalled()
+    expect(saveTrip).toHaveBeenCalledTimes(1)
     expect(await real.getTrip(trip.id)).toBeUndefined()
     expect(path()).toBe(`/trips/${trip.id}/edit`)
   })
 
-  it('a failed version check is treated like a failed save', async () => {
+  it('unreadable data on save points to My trips', async () => {
     const trip = lisbonTrip()
-    const { real, repository } = spiedRepository()
-    await real.saveTrip(trip)
-    const getTrip = vi
-      .fn<TripRepository['getTrip']>()
-      .mockResolvedValueOnce(trip)
-      .mockRejectedValueOnce(new RepositoryError('unavailable', 'boom'))
-    const { user } = renderEdit({ ...repository, getTrip }, `/trips/${trip.id}/edit`)
-    await screen.findByRole('heading', { level: 1, name: 'Editar viaje' })
+    const { user } = await openEdit(trip, () =>
+      Promise.reject(new RepositoryError('corrupt-data', 'broken')),
+    )
 
     await user.clear(destination())
     await user.type(destination(), 'Oporto')
     await user.click(save())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se han podido guardar los cambios',
-    )
-    expect((await stored(real, trip.id)).destination).toBe('Lisboa')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('No se han podido guardar los cambios')
+    expect(alert).toHaveTextContent('Ve a Mis viajes para ver qué ha pasado y cómo recuperarlos.')
+    expect(destination()).toHaveValue('Oporto')
   })
 })

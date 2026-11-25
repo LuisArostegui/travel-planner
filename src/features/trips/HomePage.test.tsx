@@ -1,9 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
 import { createTrip, type Trip, type TripDates } from '../../domain'
-import { createKeyValueTripRepository, type TripRepository } from '../../persistence'
+import {
+  createKeyValueTripRepository,
+  DEFAULT_STORAGE_KEY,
+  RepositoryError,
+  type TripRepository,
+} from '../../persistence'
+import { strings } from '../../shared/strings'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from './HomePage'
@@ -32,14 +40,18 @@ const berlin = trip('Berlín')
 const madrid = trip('Madrid', { start: '2026-01-10', end: '2026-01-12' })
 const paris = trip('París', { start: '2026-02-01', end: '2026-02-03' })
 
-async function renderHome(trips: Trip[], repositoryOverride?: TripRepository) {
-  const repository = createKeyValueTripRepository(memoryStore())
+async function renderHome(trips: Trip[], repositoryOverride?: TripRepository, raw?: string) {
+  const repository = createKeyValueTripRepository(
+    memoryStore(raw === undefined ? {} : { [DEFAULT_STORAGE_KEY]: raw }),
+  )
   for (const t of trips) await repository.saveTrip(t)
   render(
     <RepositoryContext value={repositoryOverride ?? repository}>
       <RecentlyDeletedProvider>
         <MemoryRouter>
-          <HomePage />
+          <main>
+            <HomePage />
+          </main>
         </MemoryRouter>
       </RecentlyDeletedProvider>
     </RepositoryContext>,
@@ -157,11 +169,210 @@ describe('My trips dashboard', () => {
       getTrip: () => Promise.reject(new Error('boom')),
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
+      setAsideDamagedData: () => Promise.resolve(null),
     }
     await renderHome([], failing)
 
     expect(screen.getByText('Cargando tus viajes…')).toHaveAttribute('role', 'status')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se han podido cargar tus viajes')
+  })
+
+  it('corrupt data shows the recovery panel, never a blank list', async () => {
+    await renderHome([], undefined, '{not json')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No podemos leer tus viajes guardados',
+    )
+    expect(screen.queryByText('Tu primera ruta empieza aquí')).not.toBeInTheDocument()
+  })
+
+  it('Empezar de nuevo on My trips sets the data aside, shows the empty state, announces it and focuses Mis viajes', async () => {
+    const user = userEvent.setup()
+    await renderHome([], undefined, '{not json')
+
+    await user.click(await screen.findByRole('button', { name: 'Empezar de nuevo…' }))
+    await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Hemos apartado los datos dañados en este navegador. Mis viajes empieza vacío.',
+      ),
+    ).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('after a reset, Deshacer still focuses the restored trip', async () => {
+    const user = userEvent.setup()
+    const repository = createKeyValueTripRepository(memoryStore())
+    function Remember() {
+      const { remember } = useRecentlyDeleted()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            remember(madrid)
+          }}
+        >
+          Recordar Madrid
+        </button>
+      )
+    }
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <Remember />
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+    await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Recordar Madrid' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+
+    expect(await screen.findByRole('link', { name: /Madrid/ })).toHaveFocus()
+  })
+
+  it('does not announce a reset when My trips now lists stored trips', async () => {
+    const repository = createKeyValueTripRepository(memoryStore())
+    await repository.saveTrip(lisboa)
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+
+    expect(await screen.findAllByRole('link', { name: /Lisboa/ })).not.toHaveLength(0)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
+    for (const status of screen.queryAllByRole('status')) {
+      expect(status).not.toHaveTextContent('Mis viajes empieza vacío')
+    }
+  })
+
+  it('mounts the reset announcement empty, then fills it one commit later', async () => {
+    const repository = createKeyValueTripRepository(memoryStore())
+    const tree = (
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>
+    )
+    // A server render commits once and runs no effects: the first commit of a fresh mount.
+    const first = new DOMParser().parseFromString(renderToString(tree), 'text/html')
+    // The loading message is also a status; the announcement region is the visually hidden one.
+    const region = first.querySelector('p.sr-only[role="status"]')
+    expect(region).not.toBeNull()
+    expect(region?.textContent).toBe('')
+
+    render(tree)
+    await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' })
+    expect(screen.getByText(strings.storage.reset.done)).toBeInTheDocument()
+  })
+
+  it('a reset that set nothing aside focuses the heading and announces nothing', async () => {
+    const user = userEvent.setup()
+    let damaged = true
+    const repository: TripRepository = {
+      listTrips: () =>
+        damaged ? Promise.reject(new RepositoryError('corrupt-data', 'x')) : Promise.resolve([]),
+      getTrip: () => Promise.resolve(undefined),
+      saveTrip: () => Promise.resolve(),
+      deleteTrip: () => Promise.resolve(),
+      setAsideDamagedData: () => {
+        damaged = false
+        return Promise.resolve(null)
+      },
+    }
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Empezar de nuevo…' }))
+    await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
+    expect(screen.queryByText(strings.storage.reset.done)).not.toBeInTheDocument()
+  })
+
+  it('a stale reset flag is not announced when the list fails to load', async () => {
+    const repository = createKeyValueTripRepository(
+      memoryStore({ [DEFAULT_STORAGE_KEY]: JSON.stringify({ schemaVersion: 999, trips: [] }) }),
+    )
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tus viajes son de una versión más nueva',
+    )
+    expect(screen.queryByText(strings.storage.reset.done)).not.toBeInTheDocument()
+  })
+
+  function rejecting(error: unknown): TripRepository {
+    return {
+      listTrips: () => Promise.reject(error instanceof Error ? error : new Error('x')),
+      getTrip: () => Promise.resolve(undefined),
+      saveTrip: () => Promise.resolve(),
+      deleteTrip: () => Promise.resolve(),
+      setAsideDamagedData: () => Promise.resolve(null),
+    }
+  }
+
+  it('newer-version data shows its own message without a reset', async () => {
+    await renderHome([], rejecting(new RepositoryError('unsupported-version', 'x')))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tus viajes son de una versión más nueva',
+    )
+    expect(screen.queryByRole('button', { name: 'Empezar de nuevo…' })).not.toBeInTheDocument()
+  })
+
+  it('unreadable storage shows its own message', async () => {
+    await renderHome([], rejecting(new RepositoryError('unavailable', 'x')))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El navegador no deja leer tus viajes',
+    )
+    expect(screen.queryByRole('button', { name: 'Empezar de nuevo…' })).not.toBeInTheDocument()
   })
 
   it('shows no undo toast when nothing was deleted', async () => {

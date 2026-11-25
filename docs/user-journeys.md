@@ -25,7 +25,7 @@ The interface is in Spanish, with all strings kept in one place so it can be tra
 | 6 | Trip, day 1 | Opens "More details" on an activity | It expands in place with category (optional), cost, location, links, booking code and note. Closes with "Done" or Escape. |
 | 7 | Trip, days 2 and 3 | Repeats step 5 | Day and trip totals update (budget rules in the vision). |
 
-**Alternative paths:** missing destination, only one date, or end before start show an error next to the field and move focus to the first error. "Cancel" returns to My trips without creating anything. Reloading keeps everything. If saving fails (storage full or blocked), a persistent message explains what happened and suggests exporting a backup, without losing what is on screen.
+**Alternative paths:** missing destination, only one date, or end before start show an error next to the field and move focus to the first error. "Cancel" returns to My trips without creating anything. Reloading keeps everything. If saving fails, a persistent message names the cause (storage full, blocked or unreadable), without losing what is on screen. If the saved data is damaged, My trips says so and offers "Start over…", which sets the data aside in the browser instead of deleting it.
 
 ## Journey 2: turn an idea into a stop
 

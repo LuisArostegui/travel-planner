@@ -36,7 +36,10 @@ async function renderSection(
           <Routes>
             <Route element={<AppLayout />}>
               <Route index element={<HomePage />} />
-              <Route path="edit" element={<DeleteTripSection trip={trip} onStale={onStale} />} />
+              <Route
+                path="edit"
+                element={<DeleteTripSection trip={trip} onStale={onStale} locked={false} />}
+              />
             </Route>
           </Routes>
           <CurrentPath />
@@ -125,7 +128,7 @@ describe('delete trip section', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(await repository.getTrip(trip.id)).toBeDefined()
+    expect(await repository.getTrip(trip.id)).toEqual(trip)
     expect(openButton()).toHaveFocus()
   })
 
@@ -348,6 +351,43 @@ describe('another tab changed the trip', () => {
     expect(onStale).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await repository.getTrip(trip.id)).toStrictEqual(theirs)
+  })
+
+  it('deletes with the loaded version as guard', async () => {
+    const trip = lisbonTrip()
+    let deleteSpy!: ReturnType<typeof vi.fn<TripRepository['deleteTrip']>>
+    let getSpy!: ReturnType<typeof vi.fn<TripRepository['getTrip']>>
+    const { user } = await renderSection(trip, (r) => {
+      deleteSpy = vi.fn<TripRepository['deleteTrip']>((id, options) => r.deleteTrip(id, options))
+      getSpy = vi.fn<TripRepository['getTrip']>((id) => r.getTrip(id))
+      return { ...r, deleteTrip: deleteSpy, getTrip: getSpy }
+    })
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await screen.findByText('Has borrado «Lisboa».')
+
+    expect(deleteSpy).toHaveBeenCalledWith(trip.id, { expectedUpdatedAt: trip.updatedAt })
+    expect(getSpy).not.toHaveBeenCalled()
+  })
+
+  it('blocked storage on delete names the cause and keeps the trip', async () => {
+    const trip = lisbonTrip()
+    const deleteTrip = vi
+      .fn<TripRepository['deleteTrip']>()
+      .mockRejectedValueOnce(new RepositoryError('write-failed', 'blocked', { reason: 'blocked' }))
+    const { user, repository } = await renderSection(trip, (r) => ({ ...r, deleteTrip }))
+    const dialog = await openDialog(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('No se ha podido borrar el viaje')
+    expect(alert).toHaveTextContent(
+      'El viaje sigue guardado. El navegador no deja guardar datos de esta web',
+    )
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(await repository.getTrip(trip.id)).toBeDefined()
   })
 
   it('with a matching version it deletes and Deshacer restores it', async () => {

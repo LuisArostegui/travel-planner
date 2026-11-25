@@ -2,14 +2,17 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type SyntheticEven
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { planTripEdit, staysSpan, tripDisplayName, type Trip } from '../../domain'
+import { RepositoryError } from '../../persistence'
 import { formatList, formatRangeEnds, formatShortDate, formatShortRange } from '../../shared/format'
 import { PageTitle } from '../../shared/PageTitle'
 import { ErrorMessage, LoadingMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+import { useFixedBarClearance } from '../../shared/useFixedBarClearance'
 import { useLoad } from '../../shared/useLoad'
 import { DeleteTripSection } from './DeleteTripDialog'
+import { writeFailureText } from './storageCopy'
 import { TripLoadError, TripNotFound } from './TripPage'
 import { currencyOptions, type TripFormValues } from './tripForm'
 import { FieldError, TripFormFields } from './TripFormFields'
@@ -38,7 +41,7 @@ export function EditTripPage() {
   }, [trip.status])
 
   if (trip.status === 'loading') return <LoadingMessage>{strings.trip.loading}</LoadingMessage>
-  if (trip.status === 'error') return <TripLoadError />
+  if (trip.status === 'error') return <TripLoadError error={trip.error} />
   if (!trip.data) return <TripNotFound />
   return (
     <EditTripForm
@@ -77,6 +80,8 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
   const navigate = useNavigate()
   const savingRef = useRef(false)
   const form = useTripForm(initialValues(trip), savingRef)
+  const { attachBar, style: barStyle } = useFixedBarClearance()
+  const [saveError, setSaveError] = useState<unknown>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [conflict, setConflict] = useState<'gone' | 'stale' | null>(null)
   const [saving, setSaving] = useState(false)
@@ -148,6 +153,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
 
   async function submit() {
     setSaveFailed(false)
+    setSaveError(null)
     setConflict(null)
     const validated = form.validateForSubmit()
     if (!validated.ok) return
@@ -164,17 +170,22 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
     savingRef.current = true
     setSaving(true)
     try {
-      // Another tab may have renamed or deleted the trip since this form loaded. This check is
-      // not atomic; TP-11 owns stronger persistence guarantees.
-      const current = await repository.getTrip(trip.id)
-      if (!current || current.updatedAt !== trip.updatedAt) {
-        if (mountedRef.current) setConflict(current ? 'stale' : 'gone')
-        return
-      }
-      await repository.saveTrip(next.trip)
+      // The adapter refuses the write when another tab changed or deleted the trip since load.
+      await repository.saveTrip(next.trip, { expectedUpdatedAt: trip.updatedAt })
       if (mountedRef.current) void navigate(detail)
-    } catch {
-      if (mountedRef.current) setSaveFailed(true)
+    } catch (error) {
+      if (mountedRef.current) {
+        if (
+          error instanceof RepositoryError &&
+          error.code === 'conflict' &&
+          (error.reason === 'stale' || error.reason === 'gone')
+        ) {
+          setConflict(error.reason)
+        } else {
+          setSaveError(error)
+          setSaveFailed(true)
+        }
+      }
     } finally {
       savingRef.current = false
       if (mountedRef.current) setSaving(false)
@@ -267,7 +278,10 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
         </div>
 
         {/* Mobile: fixed bottom bar with the alert above the primary action. From md: a plain row. */}
-        <div className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none">
+        <div
+          ref={attachBar}
+          className="fixed inset-x-0 bottom-0 z-10 bg-niebla p-4 shadow-lg md:static md:mt-8 md:bg-transparent md:p-0 md:shadow-none"
+        >
           {conflict === 'gone' && (
             <ErrorMessage title={copy.goneTitle} className="mb-3">
               {copy.goneBody}
@@ -294,7 +308,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
           )}
           {saveFailed && (
             <ErrorMessage title={copy.saveErrorTitle} className="mb-3">
-              {copy.saveErrorBody}
+              {writeFailureText(saveError, copy.saveErrorKept, copy.saveErrorBody)}
             </ErrorMessage>
           )}
           <div className="flex items-center gap-4">
@@ -324,8 +338,8 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
       </form>
 
       {/* Mobile padding keeps the fixed bar off the delete area. */}
-      <div className={saveFailed || conflict ? 'pb-72 md:pb-0' : 'pb-28 md:pb-0'}>
-        <DeleteTripSection trip={trip} onStale={onReload} />
+      <div style={barStyle}>
+        <DeleteTripSection trip={trip} onStale={onReload} locked={saving} />
       </div>
     </>
   )
