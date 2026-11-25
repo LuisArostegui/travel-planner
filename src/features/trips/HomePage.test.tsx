@@ -201,7 +201,10 @@ describe('My trips dashboard', () => {
         'Hemos apartado los datos dañados en este navegador. Mis viajes empieza vacío.',
       ),
     ).toHaveAttribute('role', 'status')
-    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    // Focus moves in an effect, which may run after the content appears.
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -234,12 +237,18 @@ describe('My trips dashboard', () => {
       </RepositoryContext>,
     )
     await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' })
-    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    // Focus moves in an effect, which may run after the content appears.
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
 
     await user.click(screen.getByRole('button', { name: 'Recordar Madrid' }))
     await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
 
-    expect(await screen.findByRole('link', { name: /Madrid/ })).toHaveFocus()
+    const restored = await screen.findByRole('link', { name: /Madrid/ })
+    await waitFor(() => {
+      expect(restored).toHaveFocus()
+    })
   })
 
   it('does not announce a reset when My trips now lists stored trips', async () => {

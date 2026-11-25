@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -95,7 +95,10 @@ describe('navigation', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
     expect(screen.getByTestId('path')).toHaveTextContent(`/trips/${lisbon.id}`)
-    expect(heading).toHaveFocus()
+    // Focus and the title are set in effects, which may run after the heading appears.
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
     expect(screen.getByText('12–16 de marzo de 2026 · 5 días')).toBeVisible()
     expect(document.title).toBe('Lisboa · Travel Planner')
   })
@@ -159,7 +162,10 @@ describe('Trip (/trips/:tripId)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido cargar el viaje')
     expect(screen.getByTestId('path')).toHaveTextContent(`/trips/${lisbon.id}`)
-    expect(document.title).toBe('No se ha podido cargar el viaje · Travel Planner')
+    // The title is set in its own effect, which may run after the alert appears.
+    await waitFor(() => {
+      expect(document.title).toBe('No se ha podido cargar el viaje · Travel Planner')
+    })
   })
 
   it('caps the route of a very long trip at 366 days', async () => {
