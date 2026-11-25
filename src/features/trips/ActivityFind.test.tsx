@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, type Location } from 'react-router'
+import { MemoryRouter, useLocation, type Location } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -397,5 +397,81 @@ describe('Final fix wave', () => {
     await view.user.click(screen.getByRole('button', { name: 'Comida' }))
     expect(await screen.findByRole('heading', { name: 'Visita' })).toBeVisible()
     expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+  })
+})
+
+describe('Codex fix round', () => {
+  const urlSearch = { current: '' }
+  function Spy() {
+    urlSearch.current = useLocation().search
+    return null
+  }
+  async function openSpied(search: string, t: Trip = trip) {
+    const repository = await repositoryWith(t)
+    const view = render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[`/trips/${t.id}${search}`]}>
+            <Spy />
+            <AppRoutes />
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+    await screen.findByRole('search', { name: 'Buscar y ordenar' })
+    return { user: userEvent.setup(), ...view }
+  }
+
+  it('clearing on a trip without activities moves focus to the first day heading', async () => {
+    const empty = tripSchema.parse({ ...trip, activities: [] })
+    const { user } = renderAt(`/trips/${empty.id}?q=x`, await repositoryWith(empty))
+    await user.click(await screen.findByRole('button', { name: 'Quitar búsqueda y filtros' }))
+    expect(screen.queryByRole('search')).toBeNull()
+    expect(day(1).querySelector('h2')).toHaveFocus()
+    expect(
+      screen.getAllByRole('status').some((el) => el.textContent === 'Búsqueda y filtros quitados'),
+    ).toBe(true)
+  })
+
+  async function editThenHide() {
+    const view = await open()
+    await view.user.click(screen.getByRole('button', { name: 'Cena de despedida' }))
+    await view.user.type(searchBox(), 'tranvia')
+    return view
+  }
+
+  it('Cancelar on an edit kept visible by its panel lands on the day heading', async () => {
+    const { user } = await editThenHide()
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('heading', { name: 'Cena de despedida' })).toBeNull()
+    expect(day(5).querySelector('h2')).toHaveFocus()
+  })
+
+  it('Escape on an edit kept visible by its panel lands on the day heading', async () => {
+    const { user } = await editThenHide()
+    await user.click(screen.getByRole('textbox', { name: 'Nombre' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('heading', { name: 'Cena de despedida' })).toBeNull()
+    expect(day(5).querySelector('h2')).toHaveFocus()
+  })
+
+  it('a category toggle right after typing keeps both in the URL and the results', async () => {
+    const { user } = await openSpied('')
+    await user.type(searchBox(), 'c')
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(urlSearch.current).toContain('category=food')
+    await waitFor(() => {
+      expect(urlSearch.current).toContain('q=c')
+    })
+    expect(urlSearch.current).toContain('category=food')
+  })
+
+  it('the query reaches the URL after a short pause', async () => {
+    const { user } = await openSpied('')
+    await user.type(searchBox(), 'tra')
+    await waitFor(() => {
+      expect(urlSearch.current).toBe('?q=tra')
+    })
   })
 })

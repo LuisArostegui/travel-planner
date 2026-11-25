@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   ACTIVITY_CATEGORIES,
@@ -35,43 +36,91 @@ function toParams(find: ActivityFind, base: URLSearchParams): URLSearchParams {
   return next
 }
 
+const QUERY_DEBOUNCE_MS = 300
+
 /**
- * Search, category filters and sort order of the itinerary, kept in the URL (`q`, repeated
- * `category`, `sort=category`) so they survive reload and Back. Defaults are omitted and
- * unknown values ignored. Writes replace the entry and are tagged `state.find`, so the
- * itinerary does not treat them as a navigation to the trip.
+ * Search, category filters and sort order of the itinerary. The state is local and updates
+ * synchronously (so typing and toggles never use stale values) and is mirrored to the URL
+ * (`q`, repeated `category`, `sort=category`) so it survives reload and Back: categories, sort
+ * and clear at once, the query after a short pause. Defaults are omitted and unknown values
+ * ignored. Writes replace the entry and are tagged `state.find`, so the itinerary does not
+ * treat them as a navigation to the trip. A change of the URL made elsewhere is read back in.
  */
 export function useActivityFind(): ActivityFindControls {
   const [params, setParams] = useSearchParams()
-  const find = readFind(params)
+  const [find, setFind] = useState(() => readFind(params))
+  const latest = useRef(find)
+  const paramsRef = useRef(params)
+  const written = useRef<string[]>([])
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const search = params.toString()
 
-  function write(next: ActivityFind) {
-    setParams(toParams(next, params), {
-      replace: true,
-      preventScrollReset: true,
-      state: { find: true },
-    })
+  useEffect(() => {
+    paramsRef.current = params
+  })
+
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+    },
+    [],
+  )
+
+  // The URL changed: our own writes arrive in order and are ignored, anything else is outside.
+  useEffect(() => {
+    const index = written.current.indexOf(search)
+    if (index >= 0) {
+      written.current.splice(0, index + 1)
+      return
+    }
+    written.current = []
+    clearTimeout(timer.current)
+    const next = readFind(new URLSearchParams(search))
+    latest.current = next
+    setFind(next)
+  }, [search])
+
+  function mirror(next: ActivityFind) {
+    const nextParams = toParams(next, paramsRef.current)
+    written.current.push(nextParams.toString())
+    setParams(nextParams, { replace: true, preventScrollReset: true, state: { find: true } })
+  }
+
+  function update(change: (current: ActivityFind) => ActivityFind, debounced = false) {
+    const next = change(latest.current)
+    latest.current = next
+    setFind(next)
+    clearTimeout(timer.current)
+    if (debounced) {
+      timer.current = setTimeout(() => {
+        mirror(latest.current)
+      }, QUERY_DEBOUNCE_MS)
+    } else {
+      mirror(next)
+    }
   }
 
   return {
     find,
     setQuery: (query) => {
-      write({ ...find, query })
+      update((current) => ({ ...current, query }), true)
     },
     toggleCategory: (category) => {
-      const on = find.categories.includes(category)
-      write({
-        ...find,
-        categories: ACTIVITY_CATEGORIES.filter((c) =>
-          c === category ? !on : find.categories.includes(c),
-        ),
+      update((current) => {
+        const on = current.categories.includes(category)
+        return {
+          ...current,
+          categories: ACTIVITY_CATEGORIES.filter((c) =>
+            c === category ? !on : current.categories.includes(c),
+          ),
+        }
       })
     },
     setSort: (sort) => {
-      write({ ...find, sort })
+      update((current) => ({ ...current, sort }))
     },
     clear: () => {
-      write({ ...find, query: '', categories: [] })
+      update((current) => ({ ...current, query: '', categories: [] }))
     },
   }
 }

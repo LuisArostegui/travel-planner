@@ -106,13 +106,23 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
 
   function handleClose() {
     if (pending) return
+    const closing = panel
     flushSync(() => {
       setPanel(null)
     })
     const opener = [...document.querySelectorAll<HTMLElement>('[data-opener]')].find(
       (element) => element.dataset.opener === openerKey.current,
     )
-    opener?.focus()
+    if (opener) {
+      opener.focus()
+      return
+    }
+    // The card is gone (a search hid it while its panel was open): land on its day.
+    if (closing?.kind === 'edit') {
+      const date = trip.activities.find((a) => a.id === closing.id)?.date
+      const day = days.find((d) => d.date === date)
+      if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
+    }
   }
 
   function goToToday() {
@@ -186,6 +196,11 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             total={datedActivities}
             onCleared={() => {
               announce(strings.find.cleared)
+              if (datedActivities === 0) {
+                // The toolbar goes away with the find: keep focus on the page.
+                flushSync(() => undefined)
+                document.getElementById('day-1')?.focus()
+              }
             }}
           />
         </div>
