@@ -20,7 +20,7 @@ interface TripDaySectionProps {
   /** A write is pending: every control outside the open panel does nothing. */
   pending: boolean
   onOpen: (panel: OpenPanel, opener: HTMLElement) => void
-  onClose: (options?: { force: boolean }) => void
+  onClose: () => void
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onReload: () => void

@@ -353,6 +353,19 @@ describe('Edit, copy and delete an activity', () => {
     expect(toggle).toHaveFocus()
   })
 
+  it('discards with Escape while focus is still on the stop', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const toggle = await screen.findByRole('button', { name: 'Castillo de San Jorge' })
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard('{Escape}')
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveFocus()
+  })
+
   it('discards the draft when another panel opens', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
     await expandStop(user, 'Castillo de San Jorge')

@@ -32,8 +32,7 @@ export interface ActivityStopProps {
   /** A write is pending: the toggle does nothing. */
   pending: boolean
   onToggle: (button: HTMLButtonElement) => void
-  /** `force` closes right after this page's own write, when `pending` has not re-rendered yet. */
-  onClose: (options?: { force: boolean }) => void
+  onClose: () => void
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onReload: () => void
@@ -180,7 +179,6 @@ function EditFields({
 /** The expanded panel: the edit form with save, cancel, copy and delete. Discarded on close. */
 function EditForm({
   panelId,
-  titleId,
   trip,
   activity,
   day,
@@ -190,7 +188,7 @@ function EditForm({
   announce,
   onReload,
   focusDayHeading,
-}: Omit<ActivityStopProps, 'expanded' | 'onToggle'> & { panelId: string; titleId: string }) {
+}: Omit<ActivityStopProps, 'expanded' | 'onToggle'> & { panelId: string }) {
   const ids = { name: useId(), time: useId(), category: useId(), code: useId() }
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
@@ -219,7 +217,7 @@ function EditForm({
       const result = await write(updateActivity(trip, activity.id, validated.details))
       if (!mountedRef.current) return
       if (result.ok) {
-        onClose({ force: true })
+        onClose()
         announce(copy.saved)
       } else if (result.failure.kind !== 'busy') {
         setFailure(result.failure)
@@ -248,7 +246,7 @@ function EditForm({
     const result = await write(removeActivity(trip, activity.id))
     if (result.ok) {
       // The activity (and this form) go away: close the panel, then land on the day.
-      onClose({ force: true })
+      onClose()
       announce(copy.deleted)
       focusDayHeading()
     }
@@ -272,7 +270,6 @@ function EditForm({
       <form
         id={panelId}
         noValidate
-        aria-labelledby={titleId}
         onSubmit={onSubmit}
         onKeyDown={onKeyDown}
         className="flex flex-col gap-3 border-t border-grava px-4 pt-3 pb-4"
@@ -342,7 +339,7 @@ function EditForm({
  * the title's button, stretched over the whole header, expands the edit form in place.
  */
 export function ActivityStop(props: ActivityStopProps) {
-  const { activity, expanded, pending, onToggle } = props
+  const { activity, expanded, pending, onToggle, onClose } = props
   const panelId = useId()
   const titleId = useId()
   const timeId = useId()
@@ -351,7 +348,7 @@ export function ActivityStop(props: ActivityStopProps) {
 
   return (
     <article className={`rounded-2xl bg-papel ${expanded ? 'ring-2 ring-abismo' : ''}`}>
-      <div className="relative flex items-center gap-3 rounded-2xl px-4 py-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-abismo">
+      <div className="relative flex items-center gap-3 rounded-2xl px-4 py-3">
         {activity.time ? (
           <time
             id={timeId}
@@ -378,7 +375,13 @@ export function ActivityStop(props: ActivityStopProps) {
               onClick={(event) => {
                 if (!pending) onToggle(event.currentTarget)
               }}
-              className="text-left after:absolute after:inset-0 after:rounded-2xl aria-disabled:cursor-not-allowed focus-visible:shadow-none focus-visible:outline-none"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && expanded) {
+                  event.preventDefault()
+                  onClose()
+                }
+              }}
+              className="text-left after:absolute after:inset-0 after:rounded-2xl aria-disabled:cursor-not-allowed"
             >
               {activity.title}
             </button>
@@ -392,7 +395,7 @@ export function ActivityStop(props: ActivityStopProps) {
         </div>
         <Chevron expanded={expanded} />
       </div>
-      {expanded && <EditForm {...props} panelId={panelId} titleId={titleId} />}
+      {expanded && <EditForm {...props} panelId={panelId} />}
     </article>
   )
 }
