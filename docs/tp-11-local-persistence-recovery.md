@@ -112,6 +112,7 @@ New entries in `src/shared/strings.ts` under a `storage` group (problem titles a
 - Other tabs are not refreshed live. A stale tab finds out when it writes.
 - Undo is still in memory only (TP-10).
 - The set-aside copy needs free space equal to the damaged text.
+- The reset result travels in history state, so a browser reload or Back to that entry announces it and focuses the heading again (once per navigation, not once per reset).
 
 ## Left to the builder
 
@@ -283,7 +284,7 @@ export function StorageProblem(props: { error: unknown; fallbackTitle: string; f
 export function TripLoadError({ error }: { error?: unknown }) // document title = problem title, or trip.loadErrorTitle
 ```
 
-`StorageProblem` renders `ErrorMessage` with the chosen title and body (`className="my-8"`). With `canReset` it adds, inside the alert, a `ui.secondaryAction border-2 border-grava` button "Empezar de nuevo…" that mounts `ResetDialog` (same structure, classes, `useLayoutEffect` + `showModal()` + Cancel focus, `onCancel`/`onClose` busy guards as `DeleteDialog`). Confirm: guard ref, busy text in the button and a `role="status"` sr-only line, `await repository.setAsideDamagedData()`, then `void navigate('/', { state: { storageReset: result !== null } })`. Failure: `ErrorMessage` titled `reset.errorTitle` with `writeFailureText(error, reset.errorKept, reset.errorBody)`, dialog stays open, nothing navigates. Cancel/Escape close and return focus to "Empezar de nuevo…".
+`StorageProblem` renders `ErrorMessage` with the chosen title and body (default `className`). With `canReset` it adds, inside the alert, a `ui.secondaryAction border-2 border-grava` button "Empezar de nuevo…" that mounts `ResetDialog` (same structure, classes, `useLayoutEffect` + `showModal()` + Cancel focus, `onCancel`/`onClose` busy guards as `DeleteDialog`). Confirm: guard ref, busy text in the button and a `role="status"` sr-only line, `await repository.setAsideDamagedData()`, then `void navigate('/', { state: { storageReset: result !== null } })`. Failure: `ErrorMessage` titled `reset.errorTitle` with `writeFailureText(error, reset.errorKept, reset.errorBody)`, dialog stays open, nothing navigates. Cancel/Escape close and return focus to "Empezar de nuevo…".
 
 - [ ] **Failing tests** (`storageCopy.test.ts`):
   - "chooses problem copy by code" — `corrupt-data` → title 'No podemos leer tus viajes guardados', `canReset: true`; `unsupported-version` → 'Tus viajes son de una versión más nueva', `canReset: false`; `unavailable` → 'El navegador no deja leer tus viajes', `false`; `new Error('x')` and `write-failed` → `null`.
@@ -303,7 +304,7 @@ export function TripLoadError({ error }: { error?: unknown }) // document title 
 
 **Owns:** `src/features/trips/HomePage.tsx`, `src/features/trips/HomePage.test.tsx`.
 
-Load key becomes `` `trips:${location.key}:${String(refresh)}` `` (`useLocation()`), so any navigation to `/`, including from `/`, reloads. Read error renders `<StorageProblem error={trips.error} fallbackTitle={strings.loadError.title} fallbackBody={strings.loadError.body} />`. `storageReset` is read from `location.state` with a type guard (`isObject && state.storageReset === true`); when true, the existing sr-only `role="status"` shows `strings.storage.reset.done` (the restored-trip text keeps priority if both), and an effect keyed on `location.key` focuses `main h1` once the list settles.
+Load key becomes `` `trips:${location.key}:${String(refresh)}` `` (`useLocation()`), so any navigation to `/`, including from `/`, reloads. Read error renders `<StorageProblem error={trips.error} fallbackTitle={strings.loadError.title} fallbackBody={strings.loadError.body} />`. `storageReset` is read from `location.state` with a type guard (`isObject && state.storageReset === true`); when true, the existing sr-only `role="status"` shows `strings.storage.reset.done` (the restored-trip text keeps priority if both), and an effect keyed on `location.key` focuses `main h1` once the list settles, for a `true` or a `false` flag (nothing to set aside). The announcement region mounts empty and is filled one commit later so screen readers read it. The flag lives in history state, so a reload or Back to that entry announces and focuses again.
 
 - [ ] **Failing tests** (`HomePage.test.tsx`; the fake at :155 gains `setAsideDamagedData`; `renderHome` gains an optional raw store):
   - "corrupt data shows the recovery panel, never a blank list" — alert 'No podemos leer tus viajes guardados'; no 'Tu primera ruta empieza aquí'.
@@ -411,7 +412,7 @@ Helper in the file: `mountApp(store, path)` sets `window.history.pushState({}, '
 - `deleteTrip(id, { expectedUpdatedAt: null })` on an existing trip rejects `exists`; on a missing one it is a no-op (same semantics as save).
 - A failed `removeItem` after a successful copy rejects `write-failed`/`blocked` and leaves the copy; the next read still shows the corrupt panel, so a retry is safe.
 - `setAsideDamagedData()` resolving `null` (another tab fixed or reset it) still navigates to My trips, without the "apartado" status.
-- My trips reloads through `location.key`; the reset result travels in history state. Limit: a browser reload right after a reset re-announces it once (history state survives reload).
+- My trips reloads through `location.key`; the reset result travels in history state. Limit: the reset flag lives in history state, so a browser reload, or Back to that history entry, announces and focuses again; it is once per navigation, not once per reset.
 - "Disabled while saving" is `aria-disabled` plus a guard, per the TP-10 rule that nothing becomes `disabled`.
 - The undo failure body also names the cause; `RecentlyDeleted` exposes `error` for it.
 - Side-key timestamp comes from `new Date()`; tests fix it with `vi.setSystemTime` (Date only) instead of adding a clock option to the adapter.
