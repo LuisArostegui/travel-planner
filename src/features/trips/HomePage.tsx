@@ -52,6 +52,8 @@ export function HomePage() {
   // The flag is `true` when data was set aside and `false` when there was nothing to set aside.
   const hasReset = isObject(location.state) && typeof location.state.storageReset === 'boolean'
   const wasReset = isObject(location.state) && location.state.storageReset === true
+  // A stale flag (Back or reload) must not contradict a list that fails to load again.
+  const loaded = trips.status === 'success'
   // The live region mounts empty and gets its text one commit later, so it is announced.
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -63,12 +65,11 @@ export function HomePage() {
   // list has settled. The ref keeps later reloads on the same navigation (Deshacer) from taking
   // focus back. The flag lives in history state, so Back or a reload to this entry repeats it.
   const focusedKey = useRef<string | null>(null)
-  const loading = trips.status === 'loading'
   useEffect(() => {
-    if (!hasReset || loading || focusedKey.current === location.key) return
+    if (!hasReset || !loaded || focusedKey.current === location.key) return
     focusedKey.current = location.key
     document.querySelector<HTMLElement>('main h1')?.focus()
-  }, [location.key, hasReset, loading])
+  }, [location.key, hasReset, loaded])
 
   // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
   useEffect(() => {
@@ -120,7 +121,7 @@ export function HomePage() {
           ? ''
           : restored
             ? strings.undoDelete.restored(tripDisplayName(restored))
-            : wasReset
+            : wasReset && loaded
               ? strings.storage.reset.done
               : ''}
       </p>

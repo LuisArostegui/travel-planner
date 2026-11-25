@@ -269,12 +269,17 @@ describe('My trips dashboard', () => {
 
   it('a reset that set nothing aside focuses the heading and announces nothing', async () => {
     const user = userEvent.setup()
+    let damaged = true
     const repository: TripRepository = {
-      listTrips: () => Promise.reject(new RepositoryError('corrupt-data', 'x')),
+      listTrips: () =>
+        damaged ? Promise.reject(new RepositoryError('corrupt-data', 'x')) : Promise.resolve([]),
       getTrip: () => Promise.resolve(undefined),
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
-      setAsideDamagedData: () => Promise.resolve(null),
+      setAsideDamagedData: () => {
+        damaged = false
+        return Promise.resolve(null)
+      },
     }
     render(
       <RepositoryContext value={repository}>
@@ -293,6 +298,28 @@ describe('My trips dashboard', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
     })
+    expect(screen.queryByText(strings.storage.reset.done)).not.toBeInTheDocument()
+  })
+
+  it('a stale reset flag is not announced when the list fails to load', async () => {
+    const repository = createKeyValueTripRepository(
+      memoryStore({ [DEFAULT_STORAGE_KEY]: JSON.stringify({ schemaVersion: 999, trips: [] }) }),
+    )
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tus viajes son de una versión más nueva',
+    )
     expect(screen.queryByText(strings.storage.reset.done)).not.toBeInTheDocument()
   })
 
