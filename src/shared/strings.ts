@@ -1,3 +1,5 @@
+import type { ActivityCategory } from '../domain'
+
 /**
  * Spanish interface copy. Every user-facing string lives here so the UI can be
  * translated later without touching components (decision D-27).
@@ -75,7 +77,24 @@ export const strings = {
     undated: 'Sin fechas',
     dayCount: (count: number) => (count === 1 ? '1 día' : `${String(count)} días`),
     edit: 'Editar viaje',
+    today: 'Hoy',
+    dayOfTrip: (x: number, n: number) => `día ${String(x)} de ${String(n)}`,
+    dayTitle: (n: number) => `Día ${String(n)}`,
+    routeLabel: 'Ruta por días',
+    emptyDay: 'Aún no hay actividades este día.',
+    emptyDayHint: 'Aquí aparecerán las actividades que añadas.',
+    noRouteTitle: 'Aún no hay ruta',
+    noRouteBody: 'La ruta organiza el viaje por días. Necesita fechas de ida y vuelta.',
+    addDates: 'Añadir fechas',
+    untimed: 'Sin hora',
+    routeLimited: (total: number, shown: number) =>
+      `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  categories: {
+    transport: 'Transporte',
+    food: 'Comida',
+    visit: 'Visita',
+  } satisfies Record<ActivityCategory, string>,
   editTrip: {
     title: 'Editar viaje',
     documentTitle: (name: string) => `Editar «${name}»`,

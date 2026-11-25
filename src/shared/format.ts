@@ -24,6 +24,13 @@ const shortDate = new Intl.DateTimeFormat(strings.locale, {
   timeZone: 'UTC',
 })
 
+const dayLabel = new Intl.DateTimeFormat(strings.locale, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+})
+
 function toUtcDate(isoDate: string): Date {
   return new Date(`${isoDate}T00:00:00Z`)
 }
@@ -36,6 +43,15 @@ export function formatTripDates(dates: TripDates): string {
 /** "22 nov"; a short day and month for compact labels. Formatted in UTC like formatTripDates. */
 export function formatShortDate(date: IsoDate): string {
   return shortDate.format(toUtcDate(date))
+}
+
+/** "dom 22 nov"; weekday, day and short month, without the dots the locale adds. Formatted in UTC. */
+export function formatDayLabel(date: IsoDate): string {
+  return dayLabel
+    .formatToParts(toUtcDate(date))
+    .filter((part) => part.type === 'weekday' || part.type === 'day' || part.type === 'month')
+    .map((part) => part.value.replace(/[.,]$/, ''))
+    .join(' ')
 }
 
 /** "12–15 mar"; a compact range for stay labels. Formatted in UTC. */
