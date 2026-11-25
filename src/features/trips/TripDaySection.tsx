@@ -73,7 +73,14 @@ export function TripDaySection({
   onReload,
 }: TripDaySectionProps) {
   const allActivities = activitiesOnDay(trip, day.date)
-  const activities = findActivitiesOnDay(trip, day.date, find)
+  const matching = new Set(findActivitiesOnDay(trip, day.date, find).map((a) => a.id))
+  // The activity whose edit panel is open stays, in its sorted place, even if a find hides it.
+  const editingId = openPanel?.kind === 'edit' ? openPanel.id : undefined
+  const activities = findActivitiesOnDay(trip, day.date, {
+    ...find,
+    query: '',
+    categories: [],
+  }).filter((a) => matching.has(a.id) || a.id === editingId)
   const filtering = isFindActive(find)
   const matches = (activity: Activity) => matchesFind(activity, find)
   const isPast = day.date < today

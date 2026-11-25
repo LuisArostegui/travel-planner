@@ -109,6 +109,10 @@ export function QuickAddForm({
   const ids = { title: useId(), name: useId(), time: useId(), help: useId() }
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
+  const matchesRef = useRef(matches)
+  useEffect(() => {
+    matchesRef.current = matches
+  })
   const form = useActivityForm(emptyActivityValues, savingRef)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
@@ -140,7 +144,7 @@ export function QuickAddForm({
         form.reset()
         titleInput.current?.focus()
         const text = copy.added(day.number)
-        announce(added && !matches(added) ? strings.find.withHidden(text) : text)
+        announce(added && !matchesRef.current(added) ? strings.find.withHidden(text) : text)
       } else if (result.failure.kind !== 'busy') {
         setFailure(result.failure)
       }

@@ -219,6 +219,10 @@ function EditForm({
   }
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
+  const matchesRef = useRef(matches)
+  useEffect(() => {
+    matchesRef.current = matches
+  })
   const deleteButton = useRef<HTMLButtonElement>(null)
   const form = useActivityForm(activityValues(activity), savingRef)
   const [saving, setSaving] = useState(false)
@@ -243,8 +247,9 @@ function EditForm({
     try {
       const next = updateActivity(trip, activity.id, validated.details)
       const saved = next.activities.find((a) => a.id === activity.id)
-      const hidden = saved !== undefined && !matches(saved)
       const result = await write(next)
+      // Judged now, with the search and filters as they are when the write lands.
+      const hidden = saved !== undefined && !matchesRef.current(saved)
       // A hidden activity's card (and this form) unmount as soon as the write lands, so the
       // announcement and focus move cannot wait for a mounted form.
       if (!mountedRef.current && !(hidden && result.ok)) return

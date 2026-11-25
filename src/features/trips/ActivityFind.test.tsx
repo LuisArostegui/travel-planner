@@ -345,3 +345,57 @@ describe('TP-13 flows with filters active', () => {
     expect(within(day(5)).getByRole('heading', { level: 2 })).toHaveFocus()
   })
 })
+
+describe('Final fix wave', () => {
+  it('keeps the caret where it is when typing in the middle of the search text', async () => {
+    const { user } = await open('?q=tranvia')
+    const input = searchBox() as HTMLInputElement
+    input.setSelectionRange(2, 2)
+    await user.type(input, 'xy', { initialSelectionStart: 2, initialSelectionEnd: 2 })
+    expect(input).toHaveValue('trxyanvia')
+  })
+
+  it('keeps an activity with an open edit panel visible and its draft when a search would hide it', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Cena de despedida' }))
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Borrador')
+    await user.type(searchBox(), 'tranvia')
+
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Borrador')
+    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+  })
+
+  it('Hoy still scrolls to and focuses today with a find active', async () => {
+    cleanup()
+    setToday(new Date(2026, 2, 13, 10, 0))
+    const { user } = await open('?q=tranvia')
+    scrollIntoView.mockClear()
+    await user.click(screen.getByRole('button', { name: 'Hoy' }))
+    expect(scrollIntoView).toHaveBeenCalled()
+    expect(day(2).querySelector('h2')).toHaveFocus()
+  })
+
+  it('judges a hidden save with the filter as it is when the write lands', async () => {
+    const repository = await repositoryWith(trip)
+    const slow: TripRepository = {
+      ...repository,
+      saveTrip: async (t, options) => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return repository.saveTrip(t, options)
+      },
+    }
+    const view = renderAt(`/trips/${trip.id}?category=food`, slow)
+    await screen.findByRole('search', { name: 'Buscar y ordenar' })
+    await view.user.click(screen.getByRole('button', { name: 'Cena de despedida' }))
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await view.user.clear(name)
+    await view.user.type(name, 'Visita')
+    await view.user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    // The filter is cleared while the save is pending: the saved activity now shows.
+    await view.user.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(await screen.findByRole('heading', { name: 'Visita' })).toBeVisible()
+    expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+  })
+})

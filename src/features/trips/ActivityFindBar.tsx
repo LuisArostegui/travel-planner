@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ACTIVITY_CATEGORIES, ACTIVITY_SORTS, isFindActive, type ActivitySort } from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
@@ -38,6 +38,20 @@ export function ActivityFindBar({ controls, shown, total, onCleared }: ActivityF
   const { find, setQuery, toggleCategory, setSort, clear } = controls
   const searchRef = useRef<HTMLInputElement>(null)
   const active = isFindActive(find)
+  // The URL updates inside a router transition and lags behind typing; the input's own text
+  // lives here so the caret never jumps. Queries written and not yet seen in the URL are
+  // remembered, so only an outside change (clear, Back) replaces the text.
+  const [text, setText] = useState(find.query)
+  const written = useRef<string[]>([])
+  useEffect(() => {
+    const index = written.current.indexOf(find.query)
+    if (index >= 0) {
+      written.current.splice(0, index + 1)
+    } else {
+      written.current = []
+      setText(find.query)
+    }
+  }, [find.query])
 
   return (
     <form
@@ -56,10 +70,12 @@ export function ActivityFindBar({ controls, shown, total, onCleared }: ActivityF
           ref={searchRef}
           id="activity-search"
           type="search"
-          value={find.query}
+          value={text}
           placeholder={copy.searchPlaceholder}
           autoComplete="off"
           onChange={(event) => {
+            written.current.push(event.target.value)
+            setText(event.target.value)
             setQuery(event.target.value)
           }}
           className={ui.field}
