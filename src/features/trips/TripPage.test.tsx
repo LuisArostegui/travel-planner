@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
-import { createActivity, createTrip, type Trip } from '../../domain'
+import { addDays, createActivity, createTrip, type Trip } from '../../domain'
 import { createKeyValueTripRepository, type TripRepository } from '../../persistence'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
@@ -29,13 +29,19 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   setClock(2026, 5, 1, 10, 0)
   scrollIntoView.mockClear()
-  Element.prototype.scrollIntoView = scrollIntoView
+  // jsdom has no scrollIntoView; define the stub per test and remove it afterwards.
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: scrollIntoView,
+    configurable: true,
+    writable: true,
+  })
   stubReducedMotion(false)
 })
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
 })
 
 const deps = testDeps()
@@ -141,6 +147,8 @@ describe('Trip itinerary', () => {
     const region = await screen.findByRole('region', { name: /^Día 3/ })
     expect(within(region).getByText('Hoy')).toBeVisible()
     expect(dayHeading(3)).toHaveFocus()
+    expect(dayHeading(3)).toHaveAccessibleName(/Hoy/)
+    expect(region).toHaveAccessibleName(/Hoy/)
     expect(screen.getByText(/día 3 de 5/)).toBeVisible()
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
   })
@@ -201,5 +209,42 @@ describe('Trip itinerary', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa' })).toHaveFocus()
     expect(screen.queryByRole('button', { name: 'Hoy' })).not.toBeInTheDocument()
     expect(screen.queryByText('Hoy')).not.toBeInTheDocument()
+  })
+
+  it('shows no Hoy once today is past the 366 days the route draws', async () => {
+    const long = createTrip(
+      {
+        destination: 'Vuelta al mundo',
+        dates: { start: addDays('2026-06-01', -400), end: addDays('2026-06-01', 10) },
+      },
+      deps,
+    )
+    renderAt(`/trips/${long.id}`, await repositoryWith([long]))
+
+    await screen.findByRole('heading', { level: 1, name: 'Vuelta al mundo' })
+    expect(screen.queryByRole('button', { name: 'Hoy' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Hoy')).not.toBeInTheDocument()
+    expect(screen.getByText(/la ruta muestra los primeros 366/)).toBeVisible()
+  })
+
+  it('shows no Hoy before the trip starts and focuses the destination', async () => {
+    setClock(2026, 1, 1, 10, 0)
+    const user = renderAt('/', await repositoryWith([lisbon]))
+
+    await user.click(await screen.findByRole('link', { name: /Lisboa/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa' })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Hoy' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Hoy')).not.toBeInTheDocument()
+  })
+
+  it('scrolls to today on a fresh load without moving focus', async () => {
+    setClock(2026, 2, 14, 10, 0)
+    renderAt(`/trips/${lisbon.id}`, await repositoryWith([lisbon]))
+
+    await screen.findByRole('region', { name: /^Día 3/ })
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
+    expect(document.body).toHaveFocus()
   })
 })

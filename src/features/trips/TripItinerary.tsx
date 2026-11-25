@@ -115,7 +115,7 @@ export function TripItinerary({ trip }: { trip: Trip }) {
       <div className="mt-8 md:order-6 md:basis-full md:mt-12">
         {trip.dates ? (
           <>
-            <ol aria-label={strings.trip.routeLabel}>
+            <ol role="list" aria-label={strings.trip.routeLabel}>
               {days.map((day) => (
                 <TripDaySection
                   key={day.date}

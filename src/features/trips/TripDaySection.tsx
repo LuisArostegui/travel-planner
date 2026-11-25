@@ -25,7 +25,9 @@ function Stop({ activity }: { activity: Activity }) {
   return (
     <article className="flex items-baseline gap-3 rounded-2xl bg-papel px-4 py-3">
       {activity.time ? (
-        <p className="w-16 shrink-0 font-bold tabular-nums">{activity.time}</p>
+        <time dateTime={activity.time} className="w-16 shrink-0 text-stop font-bold tabular-nums">
+          {activity.time}
+        </time>
       ) : (
         <p className="w-16 shrink-0 text-meta font-bold text-pizarra">{strings.trip.untimed}</p>
       )}
@@ -51,11 +53,10 @@ export function TripDaySection({ trip, day, today, isToday, headingRef }: TripDa
   const isPast = day.date < today
   const headingId = `day-${String(day.number)}`
 
+  // Today's station is larger at every width and stays centred on the line (mobile 12 px, desktop 20 px).
   const station = isToday
-    ? 'bg-senal md:size-8 md:left-1'
-    : isPast
-      ? 'bg-abismo md:left-2'
-      : 'bg-papel md:left-2'
+    ? 'size-8 top-0 -left-1 bg-senal md:left-1'
+    : `size-6 top-0.5 left-0 md:top-0 md:left-2 ${isPast ? 'bg-abismo' : 'bg-papel'}`
   const segment = activities.length === 0 && !isPast ? 'bg-grava' : 'bg-abismo'
 
   return (
@@ -68,9 +69,7 @@ export function TripDaySection({ trip, day, today, isToday, headingRef }: TripDa
           <span
             className={`absolute top-3.5 bottom-0 left-2.5 w-1 rounded-sm md:top-3 md:left-4.5 ${segment}`}
           />
-          <span
-            className={`absolute top-0.5 left-0 size-6 rounded-full border-4 border-abismo md:top-0 ${station}`}
-          />
+          <span className={`absolute rounded-full border-4 border-abismo ${station}`} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 md:order-1 md:w-40 md:shrink-0 md:flex-col md:items-start md:gap-1">
@@ -78,18 +77,21 @@ export function TripDaySection({ trip, day, today, isToday, headingRef }: TripDa
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="scroll-mt-16 font-display text-day focus-visible:shadow-none focus-visible:outline-none md:scroll-mt-6"
+            className="font-display text-day focus-visible:shadow-none focus-visible:outline-none md:scroll-mt-6"
           >
             {strings.trip.dayTitle(day.number)}{' '}
             <span className="font-sans text-body font-normal text-pizarra md:block">
               {formatDayLabel(day.date)}
             </span>
+            {isToday && (
+              <>
+                {' '}
+                <span className="inline-block rounded-full bg-abismo px-3 py-px align-middle font-sans text-meta font-bold text-papel">
+                  {strings.trip.today}
+                </span>
+              </>
+            )}
           </h2>
-          {isToday && (
-            <span className="rounded-full bg-abismo px-3 py-px text-meta font-bold text-papel">
-              {strings.trip.today}
-            </span>
-          )}
         </div>
 
         <div className="mt-3 flex min-w-0 flex-col gap-2 md:order-3 md:mt-0 md:flex-1">

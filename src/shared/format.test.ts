@@ -39,8 +39,8 @@ describe('formatDayLabel', () => {
     expect(formatDayLabel('2026-03-01')).toBe('dom 1 mar')
   })
 
-  it('keeps the calendar day in a zone ahead of UTC', async () => {
-    vi.stubEnv('TZ', 'Pacific/Kiritimati')
+  it('keeps the calendar day in a zone behind UTC', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
     vi.resetModules()
     const { formatDayLabel: label } = await import('./format')
     expect(label('2026-11-22')).toBe('dom 22 nov')
