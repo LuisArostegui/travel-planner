@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
 import { tripSchema, type Trip } from '../../domain'
@@ -14,6 +14,16 @@ import {
 import { lisbonTrip } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
+
+// The 12-16 March 2026 fixture must never contain "today", whatever the real date is.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 5, 1, 10, 0))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -522,10 +532,11 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     const repository = createKeyValueTripRepository(store)
     renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Tus viajes son de una versión más nueva',
-    )
-    expect(document.title).toBe('Tus viajes son de una versión más nueva · Travel Planner')
+    // The title is set in its own effect, which may run after the alert appears.
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Tus viajes son de una versión más nueva')
+      expect(document.title).toBe('Tus viajes son de una versión más nueva · Travel Planner')
+    })
   })
 
   it('loading, then not found', async () => {

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
 import type { Trip } from '../../domain'
@@ -13,6 +13,16 @@ import {
 } from '../../persistence'
 import { memoryStore } from '../../test/memoryStore'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
+
+// The 12-16 March 2026 fixture must never contain "today", whatever the real date is.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 5, 1, 10, 0))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 type User = ReturnType<typeof userEvent.setup>
 

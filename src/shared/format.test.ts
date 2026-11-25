@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { strings } from './strings'
-import { formatDeleteSummary, formatList, formatRangeEnds, formatShortRange } from './format'
+import {
+  formatDayLabel,
+  formatDeleteSummary,
+  formatList,
+  formatRangeEnds,
+  formatShortRange,
+} from './format'
 
 describe('formatShortDate', () => {
   afterEach(() => {
@@ -19,6 +25,25 @@ describe('formatShortDate', () => {
     vi.resetModules()
     const { formatShortDate } = await import('./format')
     expect(formatShortDate('2026-03-12')).toBe('12 mar')
+  })
+})
+
+describe('formatDayLabel', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('gives weekday, day and short month without locale dots', () => {
+    expect(formatDayLabel('2026-11-22')).toBe('dom 22 nov')
+    expect(formatDayLabel('2026-03-01')).toBe('dom 1 mar')
+  })
+
+  it('keeps the calendar day in a zone behind UTC', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    vi.resetModules()
+    const { formatDayLabel: label } = await import('./format')
+    expect(label('2026-11-22')).toBe('dom 22 nov')
   })
 })
 

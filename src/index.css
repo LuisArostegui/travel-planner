@@ -65,6 +65,10 @@
   /* Keeps a focused field above the fixed mobile action bar (bar plus save alert). */
   @media (width < 48rem) {
     html {
+      /* The sticky trip bar (8 + 44 + 8 px) would cover a focused or scrolled-to element
+         (WCAG 2.4.11); 17 x 4 px is the bar plus an 8 px gap. Day headings rely on this
+         instead of their own scroll margin. */
+      scroll-padding-top: calc(var(--spacing) * 17);
       scroll-padding-bottom: calc(var(--spacing) * 56);
     }
   }

@@ -162,19 +162,20 @@ describe('Trip (/trips/:tripId)', () => {
     expect(document.title).toBe('No se ha podido cargar el viaje · Travel Planner')
   })
 
-  it('counts the days of a very long trip without listing every date', async () => {
-    // The form accepts any valid range; listing 3.6 million dates took over a second.
+  it('caps the route of a very long trip at 366 days', async () => {
+    // The form accepts any valid range. The cap itself is pinned by the section count; render
+    // time depends on the machine, so this functional test sets no time limit.
     const longTrip = createTrip(
       { destination: 'Vuelta al mundo', dates: { start: '0100-01-01', end: '9999-12-31' } },
       deps,
     )
-    const repository = await repositoryWith([longTrip])
-    const startedAt = performance.now()
+    renderAt(`/trips/${longTrip.id}`, await repositoryWith([longTrip]))
 
-    renderAt(`/trips/${longTrip.id}`, repository)
-
-    expect(await screen.findByText(/· 3615900 días$/)).toBeVisible()
-    expect(performance.now() - startedAt).toBeLessThan(500)
+    expect(await screen.findAllByRole('region', { name: /^Día/ })).toHaveLength(366)
+    expect(
+      screen.getByText('Este viaje dura 3615900 días; la ruta muestra los primeros 366.'),
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Editar viaje' })).toBeVisible()
   })
 
   it('says when the trip does not exist', async () => {

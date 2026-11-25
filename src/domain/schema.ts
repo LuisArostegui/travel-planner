@@ -9,6 +9,11 @@ import { isIsoDate, isLocalTime } from './dates'
 
 const text = z.string().trim().min(1)
 const id = z.uuid()
+
+/** True when `value` is a UUID, the same rule every entity id follows. */
+export function isTripId(value: string): boolean {
+  return id.safeParse(value).success
+}
 const isoDate = z.string().refine(isIsoDate, { error: 'Expected a calendar date YYYY-MM-DD' })
 const localTime = z.string().refine(isLocalTime, { error: 'Expected a time HH:mm' })
 const timestamp = z.iso.datetime({ offset: true })
