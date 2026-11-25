@@ -62,12 +62,15 @@ export function TripDaySection({ trip, day, today, isToday, headingRef }: TripDa
   return (
     <li>
       <section aria-labelledby={headingId} className="relative pb-6 pl-9 md:flex md:pb-12 md:pl-0">
+        {/* The segment must meet the next station. Mobile: it overshoots by the station's 2 px top
+            offset (-bottom-0.5). Desktop: this column is a flex item that stops above the section's
+            bottom padding (md:pb-12), so the segment reaches through it (md:-bottom-12). */}
         <div
           aria-hidden="true"
           className="absolute inset-y-0 left-0 w-6 md:relative md:order-2 md:w-10 md:shrink-0"
         >
           <span
-            className={`absolute top-3.5 bottom-0 left-2.5 w-1 rounded-sm md:top-3 md:left-4.5 ${segment}`}
+            className={`absolute top-3.5 -bottom-0.5 left-2.5 w-1 rounded-sm md:top-3 md:-bottom-12 md:left-4.5 ${segment}`}
           />
           <span className={`absolute rounded-full border-4 border-abismo ${station}`} />
         </div>

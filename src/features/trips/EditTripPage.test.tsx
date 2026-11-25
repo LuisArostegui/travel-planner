@@ -532,10 +532,11 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     const repository = createKeyValueTripRepository(store)
     renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Tus viajes son de una versión más nueva',
-    )
-    expect(document.title).toBe('Tus viajes son de una versión más nueva · Travel Planner')
+    // The title is set in its own effect, which may run after the alert appears.
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Tus viajes son de una versión más nueva')
+      expect(document.title).toBe('Tus viajes son de una versión más nueva · Travel Planner')
+    })
   })
 
   it('loading, then not found', async () => {
