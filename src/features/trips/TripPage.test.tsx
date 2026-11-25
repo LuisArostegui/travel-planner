@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,6 +39,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // React may still owe this test its effects: unmounting runs them, so unmount while the
+  // stubs below exist. The global cleanup in `src/test/setup.ts` only runs after this hook.
+  cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
@@ -80,6 +83,9 @@ function renderAt(path: string, repository: TripRepository) {
 
 const dayHeading = (n: number) =>
   screen.getByRole('heading', { level: 2, name: new RegExp(`^Día ${String(n)}`) })
+
+// Focus and scroll happen in effects, which may run after the content is already on screen,
+// so tests wait for them instead of asserting right after a `find*` query.
 
 describe('Trip itinerary', () => {
   it('lists every day of the trip in order', async () => {
@@ -146,7 +152,9 @@ describe('Trip itinerary', () => {
 
     const region = await screen.findByRole('region', { name: /^Día 3/ })
     expect(within(region).getByText('Hoy')).toBeVisible()
-    expect(dayHeading(3)).toHaveFocus()
+    await waitFor(() => {
+      expect(dayHeading(3)).toHaveFocus()
+    })
     expect(dayHeading(3)).toHaveAccessibleName(/Hoy/)
     expect(region).toHaveAccessibleName(/Hoy/)
     expect(screen.getByText(/día 3 de 5/)).toBeVisible()
@@ -173,6 +181,11 @@ describe('Trip itinerary', () => {
     setClock(2026, 2, 14, 10, 0)
     const user = renderAt(`/trips/${lisbon.id}`, await repositoryWith([lisbon]))
     const edit = await screen.findByRole('link', { name: /Editar viaje/ })
+    // The opening scroll runs in an effect: let it happen before clearing, or it can land
+    // after the button's scroll.
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalled()
+    })
     edit.focus()
     scrollIntoView.mockClear()
 
@@ -198,7 +211,9 @@ describe('Trip itinerary', () => {
     await user.click(cancel as HTMLElement)
 
     await screen.findByRole('region', { name: /^Día 3/ })
-    expect(dayHeading(3)).toHaveFocus()
+    await waitFor(() => {
+      expect(dayHeading(3)).toHaveFocus()
+    })
   })
 
   it('keeps focus on the destination for trips not in progress', async () => {
@@ -206,7 +221,10 @@ describe('Trip itinerary', () => {
 
     await user.click(await screen.findByRole('link', { name: /Lisboa/ }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa' })).toHaveFocus()
+    const destination = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    await waitFor(() => {
+      expect(destination).toHaveFocus()
+    })
     expect(screen.queryByRole('button', { name: 'Hoy' })).not.toBeInTheDocument()
     expect(screen.queryByText('Hoy')).not.toBeInTheDocument()
   })
@@ -233,7 +251,10 @@ describe('Trip itinerary', () => {
 
     await user.click(await screen.findByRole('link', { name: /Lisboa/ }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa' })).toHaveFocus()
+    const destination = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    await waitFor(() => {
+      expect(destination).toHaveFocus()
+    })
     expect(screen.queryByRole('button', { name: 'Hoy' })).not.toBeInTheDocument()
     expect(screen.queryByText('Hoy')).not.toBeInTheDocument()
   })
@@ -244,7 +265,9 @@ describe('Trip itinerary', () => {
 
     await screen.findByRole('region', { name: /^Día 3/ })
 
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
+    })
     expect(document.body).toHaveFocus()
   })
 })
