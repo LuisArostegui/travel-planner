@@ -54,6 +54,7 @@ export function useActivityFind(): ActivityFindControls {
   const written = useRef<string[]>([])
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const search = params.toString()
+  const seenSearch = useRef(search)
 
   useEffect(() => {
     paramsRef.current = params
@@ -68,6 +69,8 @@ export function useActivityFind(): ActivityFindControls {
 
   // The URL changed: our own writes arrive in order and are ignored, anything else is outside.
   useEffect(() => {
+    if (search === seenSearch.current) return
+    seenSearch.current = search
     const index = written.current.indexOf(search)
     if (index >= 0) {
       written.current.splice(0, index + 1)

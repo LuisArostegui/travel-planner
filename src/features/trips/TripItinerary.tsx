@@ -67,6 +67,18 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0)
     : datedActivities
 
+  const showBar = Boolean(trip.dates) && (datedActivities > 0 || isFindActive(find))
+  // The toolbar leaves with the find on a trip without activities (text deleted, last category
+  // off, clear): focus would fall to the body, so it moves to the first day.
+  const barWasShown = useRef(showBar)
+  useEffect(() => {
+    const was = barWasShown.current
+    barWasShown.current = showBar
+    if (was && !showBar && (!document.activeElement || document.activeElement === document.body)) {
+      document.getElementById('day-1')?.focus()
+    }
+  }, [showBar])
+
   // Once per navigation to this trip. Child effects run first, so `PageTitle` has already
   // moved focus from `main` to the `h1`; focus then follows the view to today's heading.
   // Search and filter changes replace the location with `state.find`; they are not navigation.
@@ -188,7 +200,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         {status}
       </p>
 
-      {trip.dates && (datedActivities > 0 || isFindActive(find)) && (
+      {showBar && (
         <div className="md:order-6 md:basis-full">
           <ActivityFindBar
             controls={findControls}
@@ -196,11 +208,6 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             total={datedActivities}
             onCleared={() => {
               announce(strings.find.cleared)
-              if (datedActivities === 0) {
-                // The toolbar goes away with the find: keep focus on the page.
-                flushSync(() => undefined)
-                document.getElementById('day-1')?.focus()
-              }
             }}
           />
         </div>

@@ -1,6 +1,7 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, type Location } from 'react-router'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/AppRoutes'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -9,6 +10,7 @@ import { createKeyValueTripRepository, type TripRepository } from '../../persist
 import { lisbonTrip } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
+import { useActivityFind } from './useActivityFind'
 
 const scrollIntoView = vi.fn()
 
@@ -250,7 +252,9 @@ describe('Find state left in history or URL', () => {
       await repositoryWith(trip),
     )
     await screen.findByRole('search', { name: 'Buscar y ordenar' })
-    expect(scrollIntoView).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalled()
+    })
   })
 
   it('keeps the bar so a find on a trip without activities can be cleared', async () => {
@@ -306,7 +310,9 @@ describe('TP-13 flows with filters active', () => {
     await user.click(screen.getByRole('button', { name: 'Añadir' }))
 
     expect(await screen.findByRole('heading', { name: 'Museo' })).toBeVisible()
-    expect(announced(/Actividad añadida/)).toHaveTextContent(/^Actividad añadida al día 3$/)
+    await waitFor(() => {
+      expect(announced(/Actividad añadida/)).toHaveTextContent(/^Actividad añadida al día 3$/)
+    })
   })
 
   it('saving an edit that no longer matches says so and focuses the day heading', async () => {
@@ -331,7 +337,9 @@ describe('TP-13 flows with filters active', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
     expect(await screen.findByRole('button', { name: 'Cena en Alfama' })).toHaveFocus()
-    expect(announced(/Cambios guardados/)).toHaveTextContent(/^Cambios guardados$/)
+    await waitFor(() => {
+      expect(announced(/Cambios guardados/)).toHaveTextContent(/^Cambios guardados$/)
+    })
   })
 
   it('deleting the only match leaves the day with "Sin coincidencias" and focus on its heading', async () => {
@@ -473,5 +481,55 @@ describe('Codex fix round', () => {
     await waitFor(() => {
       expect(urlSearch.current).toBe('?q=tra')
     })
+  })
+})
+
+describe('Owner review round', () => {
+  it('keeps a keystroke made before the hook mount effect runs', async () => {
+    let seen = ''
+    let search = ''
+    function Harness() {
+      const controls = useActivityFind()
+      seen = controls.find.query
+      search = useLocation().search
+      useLayoutEffect(() => {
+        controls.setQuery('t')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+      return null
+    }
+    render(
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>,
+    )
+    expect(seen).toBe('t')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+    expect(seen).toBe('t')
+    expect(search).toBe('?q=t')
+  })
+
+  it('moves focus to Día 1 when deleting the search text hides the toolbar of an empty trip', async () => {
+    const empty = tripSchema.parse({ ...trip, activities: [] })
+    const { user } = renderAt(`/trips/${empty.id}?q=x`, await repositoryWith(empty))
+    const box = await screen.findByRole('searchbox', { name: 'Buscar actividades' })
+    await user.click(box)
+    await user.keyboard('{Backspace}')
+    await waitFor(() => {
+      expect(screen.queryByRole('search')).toBeNull()
+    })
+    expect(day(1).querySelector('h2')).toHaveFocus()
+  })
+
+  it('moves focus to Día 1 when turning off the only category hides the toolbar of an empty trip', async () => {
+    const empty = tripSchema.parse({ ...trip, activities: [] })
+    const { user } = renderAt(`/trips/${empty.id}?category=food`, await repositoryWith(empty))
+    const food = await screen.findByRole('button', { name: 'Comida' })
+    food.focus()
+    await user.keyboard(' ')
+    expect(screen.queryByRole('search')).toBeNull()
+    expect(day(1).querySelector('h2')).toHaveFocus()
   })
 })
