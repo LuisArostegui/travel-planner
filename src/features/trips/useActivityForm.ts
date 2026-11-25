@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FocusEvent, type RefObject } from 'react'
+import { useRef, useState, type ChangeEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import {
   validateActivityForm,
@@ -17,8 +17,8 @@ export interface ActivityForm {
   change: (
     field: keyof ActivityFormValues,
   ) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void
-  blur: (field: ActivityField) => (event: FocusEvent<HTMLInputElement>) => void
-  /** Re-reads badInput from the DOM; on errors shows every field (flushSync), focuses the first, returns the result. */
+  blur: (field: ActivityField) => () => void
+  /** On errors shows every field (flushSync), focuses the first, returns the result. */
   validateForSubmit: () => ReturnType<typeof validateActivityForm>
   /** Restores the initial values and hides every error. */
   reset: () => void
@@ -35,12 +35,11 @@ export function useActivityForm(
 ): ActivityForm {
   const [values, setValues] = useState<ActivityFormValues>(initial)
   const [shown, setShown] = useState<ReadonlySet<ActivityField>>(new Set())
-  const [badTime, setBadTime] = useState(false)
   const title = useRef<HTMLInputElement>(null)
   const time = useRef<HTMLInputElement>(null)
   const refs = { title, time }
 
-  const validation = validateActivityForm(values, { time: badTime })
+  const validation = validateActivityForm(values)
   const errors: ActivityFormErrors = {}
   if (!validation.ok) {
     for (const field of ALL_FIELDS) {
@@ -56,18 +55,14 @@ export function useActivityForm(
       if (lockedRef.current) return
       const { value } = event.target
       setValues((current) => ({ ...current, [field]: value }))
-      if (field === 'time') setBadTime(event.target.validity.badInput)
     }
 
-  const blur = (field: ActivityField) => (event: FocusEvent<HTMLInputElement>) => {
-    if (field === 'time') setBadTime(event.currentTarget.validity.badInput)
+  const blur = (field: ActivityField) => () => {
     setShown((current) => new Set([...current, field]))
   }
 
   function validateForSubmit() {
-    const bad = time.current?.validity.badInput === true
-    setBadTime(bad)
-    const result = validateActivityForm(values, { time: bad })
+    const result = validateActivityForm(values)
     if (!result.ok) {
       const first = ALL_FIELDS.find((field) => result.errors[field])
       // Commit the errors first, so the field already has aria-invalid when it gets focus.
@@ -82,7 +77,6 @@ export function useActivityForm(
   function reset() {
     setValues(initial)
     setShown(new Set())
-    setBadTime(false)
   }
 
   return { values, errors, refs, change, blur, validateForSubmit, reset }

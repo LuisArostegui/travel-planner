@@ -12,15 +12,26 @@ describe('validateActivityForm', () => {
     }
   })
 
-  it('flags a half-typed time', () => {
-    const result = validateActivityForm(base, { time: true })
-    expect(result).toEqual({ ok: false, errors: { time: 'timeInvalid' } })
+  it.each([
+    ['', undefined],
+    ['09:30', '09:30'],
+    ['9:30', '09:30'],
+    [' 9:30 ', '09:30'],
+  ])('accepts the time %j', (time, stored) => {
+    const result = validateActivityForm({ ...base, time })
+    expect(result).toEqual({
+      ok: true,
+      details: { title: 'Belém', ...(stored ? { time: stored } : {}) },
+    })
   })
 
-  it('flags a time that is not HH:mm', () => {
-    const result = validateActivityForm({ ...base, time: '25:00' })
-    expect(result).toEqual({ ok: false, errors: { time: 'timeInvalid' } })
-  })
+  it.each(['1', '930', '25:00', '12:6', '09:', '9:5', '09:60', 'ab:cd'])(
+    'rejects the time %j',
+    (time) => {
+      const result = validateActivityForm({ ...base, time })
+      expect(result).toEqual({ ok: false, errors: { time: 'timeInvalid' } })
+    },
+  )
 
   it('drops empty optional fields and trims', () => {
     const result = validateActivityForm({

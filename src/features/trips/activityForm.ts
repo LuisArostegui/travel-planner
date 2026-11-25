@@ -34,31 +34,35 @@ export function activityValues(activity: Activity): ActivityFormValues {
   }
 }
 
+/** "9:30" becomes "09:30" (a single-digit hour only); anything else is left for the check. */
+function normalizeTime(value: string): string {
+  const trimmed = value.trim()
+  return /^\d:\d\d$/.test(trimmed) ? `0${trimmed}` : trimmed
+}
+
 const activityFormSchema = z.object({
   title: z.string().trim().min(1, { error: 'titleRequired' }),
-  time: z.string().refine((value) => value === '' || isLocalTime(value), { error: 'timeInvalid' }),
+  time: z
+    .string()
+    .transform(normalizeTime)
+    .refine((value) => value === '' || (/^\d\d:\d\d$/.test(value) && isLocalTime(value)), {
+      error: 'timeInvalid',
+    }),
   category: z.union([z.literal(''), z.enum(ACTIVITY_CATEGORIES)]),
   bookingCode: z.string().trim(),
 })
 
-/**
- * `incomplete.time` flags a time control the browser reports as half-typed
- * (`validity.badInput`): its value is '' but it is not empty, so it is invalid.
- */
 export function validateActivityForm(
   values: ActivityFormValues,
-  incomplete: { time?: boolean } = {},
 ): { ok: true; details: ActivityDetails } | { ok: false; errors: ActivityFormErrors } {
   const parsed = activityFormSchema.safeParse(values)
-  if (!parsed.success || incomplete.time === true) {
+  if (!parsed.success) {
     const errors: ActivityFormErrors = {}
-    const issues = parsed.success ? [] : parsed.error.issues
-    for (const issue of issues) {
+    for (const issue of parsed.error.issues) {
       const field = issue.path[0]
       if (field === 'title' && issue.message === 'titleRequired') errors.title ??= 'titleRequired'
       if (field === 'time' && issue.message === 'timeInvalid') errors.time ??= 'timeInvalid'
     }
-    if (incomplete.time === true) errors.time = 'timeInvalid'
     return { ok: false, errors }
   }
 

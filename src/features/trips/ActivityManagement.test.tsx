@@ -168,8 +168,20 @@ describe('Quick-add activity', () => {
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
-  // jsdom never reports validity.badInput for a time control, so "Esta hora no es válida"
-  // cannot be exercised here without faking the browser; the rule is covered in activityForm.test.ts.
+  it('rejects an incomplete time and focuses it', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await openFirstOfDay2(user)
+
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
+    await user.type(within(region).getByRole('textbox', { name: 'Hora (opcional)' }), '1{Enter}')
+
+    expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
+    const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
+    expect(time).toHaveAttribute('aria-invalid', 'true')
+    expect(time).toHaveFocus()
+    expect(await repository.getTrip(trip.id)).toEqual(trip)
+  })
 
   it('opens one panel at a time and returns focus on close', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
@@ -296,6 +308,22 @@ describe('Edit, copy and delete an activity', () => {
       category: 'visit',
       bookingCode: 'CS-1',
     })
+  })
+
+  it('rejects a half-typed time when editing and keeps the stored one', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Castillo de San Jorge')
+    const time = screen.getByRole('textbox', { name: 'Hora (opcional)' })
+    await user.clear(time)
+    await user.type(time, '09:')
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(screen.getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
+    expect(time).toHaveFocus()
+    const stored = await repository.getTrip(trip.id)
+    expect(stored?.activities.find((a) => a.title === 'Castillo de San Jorge')?.time).toBe('09:00')
   })
 
   it('keeps fields the form does not show', async () => {

@@ -101,6 +101,7 @@ export const strings = {
     nameLabel: 'Nombre',
     namePlaceholder: 'Ej.: Castillo de San Jorge',
     timeLabel: 'Hora',
+    timePlaceholder: 'hh:mm',
     optional: '(opcional)',
     timeHelp: 'Sin hora va al final del día.',
     submitAdd: 'Añadir',
