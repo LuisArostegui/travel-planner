@@ -50,6 +50,8 @@ Rules that change data, such as moving activities to ideas when dates leave the 
 
 The result is parsed with `tripSchema` as the final guard.
 
+For TP-13 the activity use cases live in `src/domain/activityEdit.ts`: `addActivity` (quick-add on a trip date), `updateActivity` (title, time, category and booking code; every other field kept, cleared optional fields removed) and `removeActivity`. Each sets `updatedAt` to the time of the change and parses the result with `tripSchema`. Screens write the result with `expectedUpdatedAt` set to the version they loaded.
+
 ## Order within a day
 
 **Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.

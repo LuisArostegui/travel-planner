@@ -111,9 +111,11 @@ describe('Trip itinerary', () => {
       within(second as HTMLElement).getByText('Aún no hay actividades este día.'),
     ).toBeVisible()
     expect(
-      within(second as HTMLElement).getByText('Aquí aparecerán las actividades que añadas.'),
+      within(second as HTMLElement).getByRole('button', { name: 'Añadir la primera actividad' }),
     ).toBeVisible()
-    expect(screen.queryByRole('button', { name: /añadir/i })).not.toBeInTheDocument()
+    expect(
+      within(first as HTMLElement).getByRole('button', { name: 'Añadir actividad' }),
+    ).toBeVisible()
   })
 
   it('explains that an undated trip needs dates', async () => {
@@ -269,5 +271,46 @@ describe('Trip itinerary', () => {
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
     })
     expect(document.body).toHaveFocus()
+  })
+})
+
+describe('Reload focus', () => {
+  it('focuses today after reloading a trip in progress', async () => {
+    setClock(2026, 2, 14, 10, 0)
+    const repository = await repositoryWith([lisbon])
+    const user = renderAt(`/trips/${lisbon.id}`, repository)
+    const first = await screen.findByRole('region', { name: /^Día 1/ })
+    await user.click(within(first).getByRole('button', { name: 'Añadir actividad' }))
+    await repository.saveTrip({ ...lisbon, updatedAt: '2026-04-01T10:00:00.000Z' })
+    await user.type(within(first).getByRole('textbox', { name: 'Nombre' }), 'Fado{Enter}')
+
+    await user.click(await screen.findByRole('button', { name: 'Recargar el viaje' }))
+
+    const today = await screen.findByRole('heading', { level: 2, name: /^Día 3.*Hoy/ })
+    await waitFor(() => {
+      expect(today).toHaveFocus()
+    })
+  })
+
+  it('keeps focus in the page when the reload fails', async () => {
+    const real = await repositoryWith([lisbon])
+    let reads = 0
+    const repository: TripRepository = {
+      ...real,
+      getTrip: (id) => (++reads > 1 ? Promise.reject(new Error('boom')) : real.getTrip(id)),
+    }
+    const user = renderAt(`/trips/${lisbon.id}`, repository)
+    const first = await screen.findByRole('region', { name: /^Día 1/ })
+    await user.click(within(first).getByRole('button', { name: 'Añadir actividad' }))
+    await real.saveTrip({ ...lisbon, updatedAt: '2026-04-01T10:00:00.000Z' })
+    await user.type(within(first).getByRole('textbox', { name: 'Nombre' }), 'Fado{Enter}')
+
+    await user.click(await screen.findByRole('button', { name: 'Recargar el viaje' }))
+
+    await screen.findByRole('alert')
+    await waitFor(() => {
+      expect(screen.getByRole('main')).toHaveFocus()
+    })
+    expect(document.body).not.toHaveFocus()
   })
 })
