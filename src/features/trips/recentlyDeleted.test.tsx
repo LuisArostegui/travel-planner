@@ -523,7 +523,10 @@ describe('undo toast', () => {
       await restoreOnce()
 
       const alert = screen.getByRole('alert')
-      expect(alert).toHaveTextContent('Recarga la página para ver qué ha pasado.')
+      expect(alert).toHaveTextContent(
+        'Recupéralos con el aviso de Mis viajes y vuelve a intentarlo.',
+      )
+      expect(alert).toHaveTextContent('No recargues la página: perderías el viaje borrado.')
       expect(alert).not.toHaveTextContent('Ve a Mis viajes')
     })
 
@@ -540,7 +543,7 @@ describe('undo toast', () => {
 
       const alert = screen.getByRole('alert')
       expect(alert).toHaveTextContent('Los datos guardados no se pueden leer')
-      expect(alert).toHaveTextContent('Recarga la página para ver qué ha pasado.')
+      expect(alert).toHaveTextContent('No recargues la página: perderías el viaje borrado.')
     })
 
     it('a settled stale restore does not clear the newer one in flight', async () => {

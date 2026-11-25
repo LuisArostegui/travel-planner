@@ -108,6 +108,39 @@ describe('reload keeps the data', () => {
     expect(JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')).toEqual(before)
   })
 
+  it('a failed undo on damaged storage can be recovered and retried without reloading', async () => {
+    const trip = lisbonTrip()
+    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: document1(trip) })
+    const { user } = mountApp(store, `/trips/${trip.id}/edit`)
+    await user.click(await screen.findByRole('button', { name: strings.editTrip.deleteOpen }))
+    const dialog = screen.getByRole('dialog', { name: '¿Borrar «Lisboa»?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
+    await screen.findByText('Has borrado «Lisboa».')
+
+    store.entries.set(DEFAULT_STORAGE_KEY, CORRUPT)
+    await user.click(screen.getByRole('button', { name: strings.undoDelete.undo }))
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('alert')
+          .some((alert) => alert.textContent?.includes('No recargues la página')),
+      ).toBe(true),
+    )
+    expect(await screen.findByText(strings.storage.problems.corruptData.title)).toBeVisible()
+    expect(screen.getByRole('button', { name: strings.undoDelete.retry })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: strings.storage.reset.open }))
+    const reset = await screen.findByRole('dialog')
+    await user.click(within(reset).getByRole('button', { name: strings.storage.reset.confirm }))
+    await user.click(await screen.findByRole('button', { name: strings.undoDelete.retry }))
+
+    expect(await screen.findByRole('link', { name: /Lisboa/ })).toBeVisible()
+    expect(JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')).toMatchObject({
+      trips: [{ id: trip.id }],
+    })
+  })
+
   it('Deshacer is gone after a reload', async () => {
     const trip = lisbonTrip()
     const store = memoryStore({ [DEFAULT_STORAGE_KEY]: document1(trip) })

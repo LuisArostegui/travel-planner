@@ -203,7 +203,7 @@ export const strings = {
       unreadable:
         'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Ve a Mis viajes para ver qué ha pasado y cómo recuperarlos.',
       unreadableHere:
-        'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Recarga la página para ver qué ha pasado.',
+        'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Recupéralos con el aviso de Mis viajes y vuelve a intentarlo. No recargues la página: perderías el viaje borrado.',
     },
   },
   backToTrips: 'Volver a Mis viajes',

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
+import { describeWriteFailure } from '../../persistence'
 import {
   groupTrips,
   localIsoDate,
@@ -85,6 +86,11 @@ export function HomePage() {
       {/* Right after the intro in DOM order so keyboard users reach Deshacer before the trip links. */}
       <UndoToast
         onClearance={setToastCovers}
+        onRestoreFailed={(error) => {
+          // Unreadable data: reload the list in place so the recovery panel shows. A page reload
+          // would lose the deleted trip, which only lives in memory.
+          if (describeWriteFailure(error) === 'unreadable') setRefresh((n) => n + 1)
+        }}
         onRestored={(trip) => {
           // The list unmounts while it reloads: park focus on the heading until the link exists.
           document.querySelector<HTMLElement>('main h1')?.focus()

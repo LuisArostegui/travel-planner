@@ -167,9 +167,12 @@ const cardBase =
  */
 export function UndoToast({
   onRestored,
+  onRestoreFailed,
   onClearance,
 }: {
   onRestored: (trip: Trip) => void
+  /** Gets the error of a failed restore, so the page can react (for example reload My trips). */
+  onRestoreFailed?: (error: unknown) => void
   /** Gets the height the fixed toast covers, from the viewport bottom, so the page can reserve it. */
   onClearance?: (px: number) => void
 }) {
@@ -251,8 +254,9 @@ export function UndoToast({
         guard.current = false
         onRestored(restored)
       },
-      () => {
+      (failure: unknown) => {
         guard.current = false
+        onRestoreFailed?.(failure)
       },
     )
   }
