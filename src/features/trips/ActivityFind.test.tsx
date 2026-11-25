@@ -62,6 +62,29 @@ async function open(search = '', t: Trip = trip) {
   return view
 }
 
+/** The current URL search, read by a component inside the router. */
+const urlSearch = { current: '' }
+function Spy() {
+  urlSearch.current = useLocation().search
+  return null
+}
+
+async function openSpied(search: string, t: Trip = trip) {
+  const repository = await repositoryWith(t)
+  const view = render(
+    <RepositoryContext value={repository}>
+      <RecentlyDeletedProvider>
+        <MemoryRouter initialEntries={[`/trips/${t.id}${search}`]}>
+          <Spy />
+          <AppRoutes />
+        </MemoryRouter>
+      </RecentlyDeletedProvider>
+    </RepositoryContext>,
+  )
+  await screen.findByRole('search', { name: 'Buscar y ordenar' })
+  return { user: userEvent.setup(), ...view }
+}
+
 const day = (n: number) => screen.getByRole('region', { name: new RegExp(`^Día ${String(n)}`) })
 const searchBox = () => screen.getByRole('searchbox', { name: 'Buscar actividades' })
 const titlesOf = (region: HTMLElement) =>
@@ -105,10 +128,18 @@ describe('Search', () => {
   it('does not scroll to today or move focus while typing', async () => {
     cleanup()
     setToday(new Date(2026, 2, 13, 10, 0))
-    const { user } = await open()
+    const { user } = await openSpied('')
+    // Let the first-mount landing on today happen first, so it is not mistaken for a typing scroll.
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalled()
+    })
     scrollIntoView.mockClear()
 
     await user.type(searchBox(), 'tra')
+    // The query reaches the URL after a pause; only that location change could trigger the scroll.
+    await waitFor(() => {
+      expect(urlSearch.current).toBe('?q=tra')
+    })
 
     expect(searchBox()).toHaveFocus()
     expect(searchBox()).toHaveValue('tra')
@@ -409,27 +440,6 @@ describe('Final fix wave', () => {
 })
 
 describe('Codex fix round', () => {
-  const urlSearch = { current: '' }
-  function Spy() {
-    urlSearch.current = useLocation().search
-    return null
-  }
-  async function openSpied(search: string, t: Trip = trip) {
-    const repository = await repositoryWith(t)
-    const view = render(
-      <RepositoryContext value={repository}>
-        <RecentlyDeletedProvider>
-          <MemoryRouter initialEntries={[`/trips/${t.id}${search}`]}>
-            <Spy />
-            <AppRoutes />
-          </MemoryRouter>
-        </RecentlyDeletedProvider>
-      </RepositoryContext>,
-    )
-    await screen.findByRole('search', { name: 'Buscar y ordenar' })
-    return { user: userEvent.setup(), ...view }
-  }
-
   it('clearing on a trip without activities moves focus to the first day heading', async () => {
     const empty = tripSchema.parse({ ...trip, activities: [] })
     const { user } = renderAt(`/trips/${empty.id}?q=x`, await repositoryWith(empty))
