@@ -202,6 +202,8 @@ export const strings = {
         'El navegador no deja guardar datos de esta web, algo habitual en ventanas privadas o con los datos de sitios bloqueados. Permítelo y vuelve a intentarlo.',
       unreadable:
         'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Ve a Mis viajes para ver qué ha pasado y cómo recuperarlos.',
+      unreadableHere:
+        'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Recarga la página para ver qué ha pasado.',
     },
   },
   backToTrips: 'Volver a Mis viajes',

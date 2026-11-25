@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -10,6 +11,7 @@ import {
   RepositoryError,
   type TripRepository,
 } from '../../persistence'
+import { strings } from '../../shared/strings'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from './HomePage'
@@ -238,6 +240,60 @@ describe('My trips dashboard', () => {
     await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
 
     expect(await screen.findByRole('link', { name: /Madrid/ })).toHaveFocus()
+  })
+
+  it('mounts the reset announcement empty, then fills it one commit later', async () => {
+    const repository = createKeyValueTripRepository(memoryStore())
+    const tree = (
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>
+    )
+    // A server render commits once and runs no effects: the first commit of a fresh mount.
+    const first = new DOMParser().parseFromString(renderToString(tree), 'text/html')
+    // The loading message is also a status; the announcement region is the visually hidden one.
+    const region = first.querySelector('p.sr-only[role="status"]')
+    expect(region).not.toBeNull()
+    expect(region?.textContent).toBe('')
+
+    render(tree)
+    await screen.findByRole('heading', { name: 'Tu primera ruta empieza aquí' })
+    expect(screen.getByText(strings.storage.reset.done)).toBeInTheDocument()
+  })
+
+  it('a reset that set nothing aside focuses the heading and announces nothing', async () => {
+    const user = userEvent.setup()
+    const repository: TripRepository = {
+      listTrips: () => Promise.reject(new RepositoryError('corrupt-data', 'x')),
+      getTrip: () => Promise.resolve(undefined),
+      saveTrip: () => Promise.resolve(),
+      deleteTrip: () => Promise.resolve(),
+      setAsideDamagedData: () => Promise.resolve(null),
+    }
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Empezar de nuevo…' }))
+    await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
+    expect(screen.queryByText(strings.storage.reset.done)).not.toBeInTheDocument()
   })
 
   function rejecting(error: unknown): TripRepository {

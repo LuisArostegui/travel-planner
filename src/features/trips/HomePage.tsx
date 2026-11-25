@@ -49,17 +49,26 @@ export function HomePage() {
   const location = useLocation()
   // The key changes on every navigation, so reaching `/` again (even from `/`) reloads the list.
   const trips = useLoad(`trips:${location.key}:${String(refresh)}`, () => repository.listTrips())
+  // The flag is `true` when data was set aside and `false` when there was nothing to set aside.
+  const hasReset = isObject(location.state) && typeof location.state.storageReset === 'boolean'
   const wasReset = isObject(location.state) && location.state.storageReset === true
+  // The live region mounts empty and gets its text one commit later, so it is announced.
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate second commit
+    setReady(true)
+  }, [])
 
-  // After "Empezar de nuevo" focus the heading once per navigation, when the list has settled.
-  // The ref keeps later reloads on the same navigation (Deshacer) from taking focus back.
+  // After "Empezar de nuevo" (whatever it found) focus the heading once per navigation, when the
+  // list has settled. The ref keeps later reloads on the same navigation (Deshacer) from taking
+  // focus back. The flag lives in history state, so Back or a reload to this entry repeats it.
   const focusedKey = useRef<string | null>(null)
   const loading = trips.status === 'loading'
   useEffect(() => {
-    if (!wasReset || loading || focusedKey.current === location.key) return
+    if (!hasReset || loading || focusedKey.current === location.key) return
     focusedKey.current = location.key
     document.querySelector<HTMLElement>('main h1')?.focus()
-  }, [location.key, wasReset, loading])
+  }, [location.key, hasReset, loading])
 
   // After an undo the list reloads; the restored trip's link takes focus so the user lands on it.
   useEffect(() => {
@@ -107,11 +116,13 @@ export function HomePage() {
       )}
 
       <p role="status" className="sr-only">
-        {restored
-          ? strings.undoDelete.restored(tripDisplayName(restored))
-          : wasReset
-            ? strings.storage.reset.done
-            : ''}
+        {!ready
+          ? ''
+          : restored
+            ? strings.undoDelete.restored(tripDisplayName(restored))
+            : wasReset
+              ? strings.storage.reset.done
+              : ''}
       </p>
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link

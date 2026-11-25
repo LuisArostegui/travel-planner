@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { useTripRepository } from '../../app/repositoryContext'
 import { tripDisplayName, tripSchema, type Trip } from '../../domain'
-import { RepositoryError } from '../../persistence'
+import { describeWriteFailure, RepositoryError } from '../../persistence'
 import { AlertIcon } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
@@ -338,7 +338,11 @@ export function UndoToast({
                 >
                   {strings.undoDelete.restoreErrorTitle(name)}
                 </p>
-                <p>{writeFailureText(error, '', strings.undoDelete.restoreErrorBody)}</p>
+                <p>
+                  {describeWriteFailure(error) === 'unreadable'
+                    ? strings.storage.writeFailure.unreadableHere
+                    : writeFailureText(error, '', strings.undoDelete.restoreErrorBody)}
+                </p>
               </div>
               <div className="flex w-full shrink-0 flex-wrap gap-2 md:w-auto">
                 <button

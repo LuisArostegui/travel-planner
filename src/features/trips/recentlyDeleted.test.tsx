@@ -513,6 +513,36 @@ describe('undo toast', () => {
       )
     })
 
+    it('a restore rejected as unreadable data does not send the user to Mis viajes', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () => Promise.reject(new RepositoryError('corrupt-data', 'bad')),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('Recarga la página para ver qué ha pasado.')
+      expect(alert).not.toHaveTextContent('Ve a Mis viajes')
+    })
+
+    it('a restore whose exists-check read fails shows that cause', async () => {
+      const { repository } = memoryRepository({
+        saveTrip: () =>
+          Promise.reject(new RepositoryError('conflict', 'taken', { reason: 'exists' })),
+        getTrip: () => Promise.reject(new RepositoryError('corrupt-data', 'bad')),
+      })
+      renderToast(repository)
+      click('Recordar Lisboa')
+
+      await restoreOnce()
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('Los datos guardados no se pueden leer')
+      expect(alert).toHaveTextContent('Recarga la página para ver qué ha pasado.')
+    })
+
     it('a settled stale restore does not clear the newer one in flight', async () => {
       const lisboaGate = gate()
       const oportoGate = gate()
