@@ -26,6 +26,7 @@ The trip page is where the person plans and later checks the trip on the move (v
 - Trip in progress (D-35, D-57): today's day carries a "Hoy" tag and the larger yellow station; the trip opens scrolled to today; a "Hoy" button (header) scrolls back to today and moves focus to its heading.
 - Focus on opening a trip in progress (owner decision, option B): focus goes to today's heading instead of the destination, so focus and viewport match. Every other trip opens at the top with focus on the destination, as before. Recorded as a new decision.
 - Keep loading, not found and the TP-11 storage states unchanged.
+- Very long trips (owner decision, found while planning): the route draws at most 366 days. Below them a note says how long the trip is and that the route shows the first 366, with a link to Edit trip. If today falls after day 366 there is no "Hoy". The form and stored data are unchanged.
 
 **Non-goals:** creating, editing, deleting or reordering activities (TP-13); search, filters and sort (TP-14); Ideas, stays and trip info sections, the bottom tabs and the floating add button (TP-21, TP-23, TP-24); costs and totals (TP-19); the trip menu "⋯" ("Editar viaje" stays a link); the line-drawing animation when a trip opens (see Deviations).
 
@@ -48,7 +49,7 @@ The trip page is where the person plans and later checks the trip on the move (v
 
 - `todayInTrip(trip: Pick<Trip, 'dates'>, today: IsoDate): TripDay | undefined` in `trip.ts`: the day whose date equals `today`, or `undefined` for undated, upcoming and past trips. Inclusive on both ends. Pure; the caller passes `localIsoDate(new Date())`.
 - `isTripId(value: string): boolean` next to the schema (uses the same `z.uuid()` rule as `id`), exported from `src/domain/index.ts`.
-- No other domain change: days come from `tripDays`, activities from `activitiesOnDay`.
+- `tripDays(trip, limit?)` gains an optional `limit`: at most `limit` days, computed with `addDays` from the start without listing the whole range (the 3.6-million-day test trip must stay fast). Activities come from `activitiesOnDay`.
 
 ### Formatting: `src/shared/format.ts`
 
@@ -112,3 +113,95 @@ New: `today: 'Hoy'` (tag and button; the visible text is the accessible name), `
 - Component split and file names inside `src/features/trips`.
 - How the sticky bar and the desktop "Hoy" share one element.
 - Exact `scroll-mt` value, derived from the sticky bar height.
+
+## Implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** read-only itinerary at `/trips/:tripId` as designed above.
+
+**Architecture:** pure helpers in `src/domain` (`todayInTrip`, `isTripId`, capped `tripDays`), one formatter and strings in `src/shared`, and the screen in `src/features/trips` split into `TripPage` (states), `TripItinerary` (header, "Hoy", opening behaviour) and `TripDaySection` (one day).
+
+**Tech stack:** React 19, React Router 8 declarative, Tailwind 4 tokens, Zod, Vitest + Testing Library.
+
+**Spec:** this document, sections above.
+
+### Global constraints
+
+- Copy only in `src/shared/strings.ts`, Spanish, exactly as listed under Strings (plus `routeLimited`, Task 2).
+- Only `@theme` tokens and `ui.*` classes; no arbitrary values; touch targets `min-h-11`.
+- `domain` imports nothing from the app; screens reach data only through `useTripRepository()`; this page never writes.
+- Route limit: `ROUTE_DAY_LIMIT = 366`, defined in `src/features/trips/TripItinerary.tsx`.
+- Today: `localIsoDate(new Date())`, read on every render.
+- Tests query by role and visible text; fake clock with `vi.useFakeTimers({ toFake: ['Date'] })` + `vi.setSystemTime(new Date(y, m, d, h, min))` (local time).
+- Narrow runs: `npx vitest run <file>`; before review: `npm run check`.
+
+### Review focus
+
+1. **Huge range** (0100-01-01 → 9999-12-31): 366 day sections, the limit note with "3615900 días", render under 500 ms. Test in Task 3 (replaces the existing long-trip test in `AppRoutes.test.tsx`).
+2. **Late evening local time** (14 March 2026, 23:30 local, trip 12–16 March): "Hoy" on Día 3, never on the UTC date. Test in Task 3.
+3. **Inclusive edges:** a trip starting today has "Hoy" on Día 1; ending today, on the last day. Tests in Task 1 (`todayInTrip`) and Task 3 (one rendering check for the last day).
+4. **Coming back from Edit trip** to a trip in progress: focus on today's heading again. Test in Task 3.
+5. **Long destination at 390 px:** the sticky bar keeps back link and "Hoy" on one row; the `h1` wraps (`wrap-anywhere`). Manual check in the verification step.
+
+### Task 1: Domain helpers
+
+**Files:** modify `src/domain/trip.ts`, `src/domain/schema.ts`, `src/domain/index.ts`; test `src/domain/trip.test.ts`, `src/domain/types.test.ts` (or the existing schema test file).
+
+**Interfaces — produces:**
+- `tripDays(trip: Pick<Trip, 'dates'>, limit?: number): TripDay[]`
+- `todayInTrip(trip: Pick<Trip, 'dates'>, today: IsoDate): TripDay | undefined`
+- `isTripId(value: string): boolean`
+
+- [ ] **Step 1: Failing tests.** `todayInTrip` for trip 2026-03-12..16: `'2026-03-11'` → `undefined`; `'2026-03-12'` → `{ date: '2026-03-12', number: 1 }`; `'2026-03-14'` → number 3; `'2026-03-16'` → number 5; `'2026-03-17'` → `undefined`; undated → `undefined`; one-day trip on its date → number 1. `tripDays` with `limit`: trip 0100-01-01..9999-12-31 and `limit: 366` → length 366, last `{ date: '0101-01-01', number: 366 }` (year 100 is not a leap year; adjust if the test shows otherwise), runs under 50 ms; `limit` larger than the trip → all days; 2026-02-27..03-02 → 4 days across the month boundary. `isTripId`: a `crypto.randomUUID()` → true; `''`, `'abc'`, `'00000000-0000-4000-8000-999999999999'` → true for the last (it is a valid UUID shape used by tests), false for the first two.
+- [ ] **Step 2:** `npx vitest run src/domain/trip.test.ts` → FAIL (missing exports).
+- [ ] **Step 3: Implement.** `tripDays` loops `min(limit, daysBetween + 1)` times with `addDays(start, i)`. `todayInTrip` uses `daysBetween(start, today)` and checks `0 <= n <= daysBetween(start, end)`; no listing. `isTripId` = `z.uuid().safeParse(value).success`, sharing the schema's `id` definition.
+- [ ] **Step 4:** run again → PASS.
+- [ ] **Step 5: Commit** `feat: derive today and capped days for the itinerary (TP-12)`.
+
+### Task 2: Formatter and strings
+
+**Files:** modify `src/shared/format.ts`, `src/shared/strings.ts`; test `src/shared/format.test.ts`.
+
+**Interfaces — produces:** `formatDayLabel(date: IsoDate): string`; `strings.trip.{ today, dayOfTrip(x, n), dayTitle(n), routeLabel, emptyDay, emptyDayHint, noRouteTitle, noRouteBody, addDates, untimed, routeLimited(total, shown) }`; `strings.categories.{ transport, food, visit }` (reuse if a category map already exists).
+
+- [ ] **Step 1: Failing test.** `formatDayLabel('2026-11-22')` → `'dom 22 nov'`; `formatDayLabel('2026-03-01')` → `'dom 1 mar'`; passes with `TZ` independent formatting (UTC).
+- [ ] **Step 2:** `npx vitest run src/shared/format.test.ts` → FAIL.
+- [ ] **Step 3: Implement** with `Intl.DateTimeFormat(strings.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).formatToParts`, joining weekday, day and month with spaces and dropping any trailing dot or comma the locale adds. Strings: values from the Strings section; `dayOfTrip: (x, n) => \`día ${x} de ${n}\``; `dayTitle: (n) => \`Día ${n}\``; `routeLimited: (total, shown) => \`Este viaje dura ${total} días; la ruta muestra los primeros ${shown}.\``.
+- [ ] **Step 4:** run again → PASS; `npx vitest run src/shared/strings.test.ts` still PASS.
+- [ ] **Step 5: Commit** `feat: day label and itinerary copy (TP-12)`.
+
+### Task 3: Itinerary screen
+
+**Files:** modify `src/features/trips/TripPage.tsx`; create `src/features/trips/TripItinerary.tsx`, `src/features/trips/TripDaySection.tsx`, `src/features/trips/TripPage.test.tsx`; modify `src/app/AppRoutes.test.tsx` (long-trip test now expects the limit note).
+
+**Interfaces — consumes:** Tasks 1 and 2. **Produces:** `TripItinerary({ trip }: { trip: Trip })`, `TripDaySection({ trip, day, today, isToday, headingRef? })`; `TripNotFound` and `TripLoadError` keep their exports (Edit trip imports them).
+
+- [ ] **Step 1: Failing tests** in `TripPage.test.tsx`, rendering `AppRoutes` in a `MemoryRouter` with a key-value repository over `memoryStore()` (same harness as `AppRoutes.test.tsx`), clock at 1 June 2026 unless stated. Use a Lisboa trip 12–16 March 2026 with activities built via `createActivity` (one 09:00, one untimed on 12 March; one on 14 March).
+  - `lists every day of the trip in order`: 5 `region`s named `/^Día [1-5]/` in order; the first contains "jue 12 mar".
+  - `shows activities in default order and an empty state elsewhere`: Día 1 region shows "09:00" before "Sin hora"; Día 2 shows "Aún no hay actividades este día." and "Aquí aparecerán las actividades que añadas."; no `button` named /añadir/i anywhere.
+  - `explains that an undated trip needs dates`: heading "Aún no hay ruta", link "Añadir fechas" → `/trips/<id>/edit`, no `region` named /^Día/, no "Hoy".
+  - `treats a malformed id as not found without reading storage`: `/trips/abc` with a repository whose `getTrip` is a `vi.fn()`; heading "No encontramos este viaje" visible immediately (no "Cargando el viaje…"), `getTrip` not called.
+  - `marks today and opens on it` (clock 14 March 2026, 10:00): start at `/`, click the trip link; Día 3 region contains "Hoy"; `document.activeElement` is the Día 3 heading; the date line contains "día 3 de 5"; `Element.prototype.scrollIntoView` (stubbed with `vi.fn()` in `beforeEach`) was called with `{ block: 'start', behavior: 'auto' }`.
+  - `uses the local date late in the evening` (clock 14 March 2026, 23:30): Día 3 has "Hoy".
+  - `marks the last day when the trip ends today` (clock 16 March): Día 5 has "Hoy".
+  - `brings today back with the Hoy button`: focus the "Editar viaje" link, click button "Hoy"; focus is on the Día 3 heading; `scrollIntoView` last called with `behavior: 'smooth'`; with `window.matchMedia` stubbed to match `(prefers-reduced-motion: reduce)`, `behavior: 'auto'`.
+  - `focuses today again after coming back from Edit trip`: open trip in progress, click "Editar viaje", click "Cancelar"; focus on the Día 3 heading.
+  - `keeps focus on the destination for trips not in progress` (clock 1 June): navigate from `/`; focus on the `h1` "Lisboa"; no button "Hoy"; no "Hoy" text.
+  - In `AppRoutes.test.tsx`, the long-trip test expects 366 regions named /^Día/, the text "Este viaje dura 3615900 días; la ruta muestra los primeros 366." and a link "Editar viaje", still under 500 ms.
+- [ ] **Step 2:** `npx vitest run src/features/trips/TripPage.test.tsx src/app/AppRoutes.test.tsx` → FAIL.
+- [ ] **Step 3: Implement** per the Design section (load the `travel-planner-design` skill first; follow canvas boards `Movil` and `Main`):
+  - `TripPage`: `isTripId` guard before any hook that loads; a child `LoadedTrip` component owns `useLoad`.
+  - `TripItinerary`: `today = localIsoDate(new Date())`; `days = tripDays(trip, ROUTE_DAY_LIMIT)`; `todayDay = todayInTrip(trip, today)` only if `todayDay.number <= ROUTE_DAY_LIMIT`. Today's `h2` ref; opening effect keyed on `location.key` + trip id: `scrollIntoView({ block: 'start', behavior: 'auto' })`, then `focus({ preventScroll: true })` if `document.activeElement` is the `h1` or `main`. "Hoy" handler: `scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })` with `reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches` (guard for a missing `matchMedia`), then `focus({ preventScroll: true })`.
+  - `TripDaySection`: `<section aria-labelledby>` inside the `<li>`, station and segment `aria-hidden`, stops as `<article>` with `h3`, empty box, `scroll-mt` on the heading.
+  - Limit note under the `<ol>` when `tripDayCount(trip) > ROUTE_DAY_LIMIT`, with the "Editar viaje" link.
+- [ ] **Step 4:** run again → PASS; `npx vitest run src/features/trips` all PASS (Edit trip tests import `TripNotFound` and `TripLoadError`).
+- [ ] **Step 5: Commit** `feat: trip itinerary with days and today (TP-12)`.
+
+### Task 4: Verification, docs and evidence (main session)
+
+- [ ] Preview `dev` at 390 and 1280 px: dated, undated, in progress (Hoy, sticky bar, opening on today), long trip, not found, `/trips/abc`; keyboard only; reduced motion emulated. Screenshots as evidence.
+- [ ] `docs/architecture.md` route table: Trip states now include the itinerary, today and the route limit.
+- [ ] Independent review (`tp-reviewer`), Codex second opinion, fixes under `receiving-code-review`.
+- [ ] `npm run check` green; record evidence in the vault note TP-12 and the new decisions (focus on today, route limit, line animation deferred) in `Wiki/Decisiones y pendientes.md`; confirm D-57.
+- [ ] Commit `docs: TP-12 evidence and architecture` locally; ask before pushing or opening the PR.
