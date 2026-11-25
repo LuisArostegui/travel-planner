@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -264,7 +264,9 @@ describe('Reload focus', () => {
     await user.click(await screen.findByRole('button', { name: 'Recargar el viaje' }))
 
     const today = await screen.findByRole('heading', { level: 2, name: /^Día 3.*Hoy/ })
-    expect(today).toHaveFocus()
+    await waitFor(() => {
+      expect(today).toHaveFocus()
+    })
   })
 
   it('keeps focus in the page when the reload fails', async () => {
@@ -283,7 +285,9 @@ describe('Reload focus', () => {
     await user.click(await screen.findByRole('button', { name: 'Recargar el viaje' }))
 
     await screen.findByRole('alert')
+    await waitFor(() => {
+      expect(screen.getByRole('main')).toHaveFocus()
+    })
     expect(document.body).not.toHaveFocus()
-    expect(screen.getByRole('main')).toHaveFocus()
   })
 })

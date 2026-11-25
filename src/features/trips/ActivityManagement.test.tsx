@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // React may still owe this test its effects: unmounting runs them, so unmount while the
+  // stubs below exist. The global cleanup in `src/test/setup.ts` only runs after this hook.
+  cleanup()
   vi.useRealTimers()
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
 })
@@ -77,10 +80,14 @@ describe('Quick-add activity', () => {
     expect(within(region).getByText('10:00')).toBeVisible()
     const name = within(region).getByRole('textbox', { name: 'Nombre' })
     expect(name).toHaveValue('')
-    expect(name).toHaveFocus()
-    expect(
-      screen.getAllByRole('status').some((el) => el.textContent === 'Actividad añadida al día 2'),
-    ).toBe(true)
+    await waitFor(() => {
+      expect(name).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole('status').some((el) => el.textContent === 'Actividad añadida al día 2'),
+      ).toBe(true)
+    })
     const [stored] = await storedActivities(repository, 'Belém')
     expect(stored?.date).toBe('2026-03-13')
   })
@@ -164,7 +171,9 @@ describe('Quick-add activity', () => {
     expect(within(region).getByText('Escribe un nombre para la actividad.')).toBeVisible()
     const name = within(region).getByRole('textbox', { name: 'Nombre' })
     expect(name).toHaveAttribute('aria-invalid', 'true')
-    expect(name).toHaveFocus()
+    await waitFor(() => {
+      expect(name).toHaveFocus()
+    })
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
@@ -179,7 +188,9 @@ describe('Quick-add activity', () => {
     expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
     const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
     expect(time).toHaveAttribute('aria-invalid', 'true')
-    expect(time).toHaveFocus()
+    await waitFor(() => {
+      expect(time).toHaveFocus()
+    })
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
@@ -194,9 +205,12 @@ describe('Quick-add activity', () => {
     await user.click(screen.getByRole('button', { name: 'Cerrar' }))
 
     expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
-    expect(
-      within(await day(2)).getByRole('button', { name: 'Añadir la primera actividad' }),
-    ).toHaveFocus()
+    const second = await day(2)
+    await waitFor(() => {
+      expect(
+        within(second).getByRole('button', { name: 'Añadir la primera actividad' }),
+      ).toHaveFocus()
+    })
   })
 
   it('shows a conflict and keeps the draft', async () => {
@@ -220,7 +234,9 @@ describe('Quick-add activity', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa y Sintra' })
     expect(heading).toBeVisible()
-    expect(heading).toHaveFocus()
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
     expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
   })
 
@@ -299,8 +315,12 @@ describe('Edit, copy and delete an activity', () => {
         .getAllByRole('heading', { level: 3 })
         .map((h) => h.textContent),
     ).toEqual(['Castelo', 'Tranvía 28'])
-    expect(saved).toHaveFocus()
-    expect(statusTexts()).toContain('Cambios guardados')
+    await waitFor(() => {
+      expect(saved).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(statusTexts()).toContain('Cambios guardados')
+    })
     const [stored] = await storedActivities(repository, 'Castelo')
     expect(stored).toMatchObject({
       title: 'Castelo',
@@ -321,7 +341,9 @@ describe('Edit, copy and delete an activity', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
     expect(screen.getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
-    expect(time).toHaveFocus()
+    await waitFor(() => {
+      expect(time).toHaveFocus()
+    })
     const stored = await repository.getTrip(trip.id)
     expect(stored?.activities.find((a) => a.title === 'Castillo de San Jorge')?.time).toBe('09:00')
   })
@@ -355,7 +377,9 @@ describe('Edit, copy and delete an activity', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
     expect(screen.getByText('Escribe un nombre para la actividad.')).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveFocus()
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveFocus()
+    })
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
@@ -378,7 +402,9 @@ describe('Edit, copy and delete an activity', () => {
     expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Castillo de San Jorge' })).toBe(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveFocus()
+    await waitFor(() => {
+      expect(toggle).toHaveFocus()
+    })
   })
 
   it('discards with Escape while focus is still on the stop', async () => {
@@ -391,7 +417,9 @@ describe('Edit, copy and delete an activity', () => {
     await user.keyboard('{Escape}')
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveFocus()
+    await waitFor(() => {
+      expect(toggle).toHaveFocus()
+    })
   })
 
   it('discards the draft when another panel opens', async () => {
@@ -454,14 +482,18 @@ describe('Edit, copy and delete an activity', () => {
     await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
 
     const dialog = await screen.findByRole('dialog', { name: '¿Borrar «Tranvía 28»?' })
-    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+    })
 
     await user.keyboard('{Escape}')
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tranvía 28' })).toBeVisible()
     expect(await storedActivities(repository, 'Tranvía 28')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Borrar actividad…' })).toHaveFocus()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Borrar actividad…' })).toHaveFocus()
+    })
   })
 
   it('deletes only the chosen activity', async () => {
@@ -487,8 +519,12 @@ describe('Edit, copy and delete an activity', () => {
       'Cena de despedida',
       'Sintra',
     ])
-    expect(screen.getByRole('heading', { level: 2, name: /^Día 1/ })).toHaveFocus()
-    expect(statusTexts()).toContain('Actividad borrada')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: /^Día 1/ })).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(statusTexts()).toContain('Actividad borrada')
+    })
   })
 
   it('shows a delete failure inside the dialog', async () => {
@@ -561,8 +597,12 @@ describe('Final fix wave', () => {
           .map((h) => h.textContent),
       ).toEqual(['Castillo de San Jorge', 'Desayuno', 'Tranvía 28'])
     })
-    expect(within(region).getByRole('button', { name: 'Desayuno' })).toHaveFocus()
-    expect(statusTexts()).toContain('Cambios guardados')
+    await waitFor(() => {
+      expect(within(region).getByRole('button', { name: 'Desayuno' })).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(statusTexts()).toContain('Cambios guardados')
+    })
   })
 
   it('closes quick-add with Escape and returns focus to the opener', async () => {
@@ -573,9 +613,11 @@ describe('Final fix wave', () => {
     await user.keyboard('{Escape}')
 
     expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
-    expect(
-      within(region).getByRole('button', { name: 'Añadir la primera actividad' }),
-    ).toHaveFocus()
+    await waitFor(() => {
+      expect(
+        within(region).getByRole('button', { name: 'Añadir la primera actividad' }),
+      ).toHaveFocus()
+    })
   })
 
   it('shows a stale conflict inside the edit form and keeps the draft', async () => {
@@ -601,7 +643,9 @@ describe('Final fix wave', () => {
     await user.click(screen.getByRole('button', { name: 'Recargar el viaje' }))
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa y Sintra' })
-    expect(heading).toHaveFocus()
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
     expect(screen.getByRole('button', { name: 'Castillo de San Jorge' })).toBeVisible()
   })
 
@@ -707,14 +751,49 @@ describe('Codex fixes', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Borrar actividad' }))
 
-    expect(
-      within(dialog)
-        .getAllByRole('status')
-        .map((el) => el.textContent),
-    ).toContain('Borrando…')
+    await waitFor(() => {
+      expect(
+        within(dialog)
+          .getAllByRole('status')
+          .map((el) => el.textContent),
+      ).toContain('Borrando…')
+    })
     release()
     await vi.waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
+  })
+
+  it('rejects a pasted over-long time in quick-add instead of cutting it', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await openFirstOfDay2(user)
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
+    const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
+    await user.click(time)
+    await user.paste('12:300')
+
+    await user.keyboard('{Enter}')
+
+    expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
+    expect(time).toHaveAttribute('aria-invalid', 'true')
+    expect(await repository.getTrip(trip.id)).toEqual(trip)
+  })
+
+  it('rejects a pasted over-long time when editing and keeps the stored one', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Castillo de San Jorge')
+    const time = screen.getByRole('textbox', { name: 'Hora (opcional)' })
+    await user.clear(time)
+    await user.click(time)
+    await user.paste('12:300')
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(screen.getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
+    expect(time).toHaveAttribute('aria-invalid', 'true')
+    const stored = await repository.getTrip(trip.id)
+    expect(stored?.activities.find((a) => a.title === 'Castillo de San Jorge')?.time).toBe('09:00')
   })
 })

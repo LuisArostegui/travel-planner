@@ -64,7 +64,6 @@ function QuickAddFields({
             inputMode="numeric"
             autoComplete="off"
             placeholder={copy.timePlaceholder}
-            maxLength={5}
             value={values.time}
             onChange={change('time')}
             onBlur={blur('time')}
