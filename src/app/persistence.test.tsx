@@ -156,11 +156,13 @@ describe('the six storage states', () => {
   })
 
   it('newer version: says the data comes from a newer version', async () => {
-    mountApp(memoryStore({ [DEFAULT_STORAGE_KEY]: NEWER }), '/')
+    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: NEWER })
+    mountApp(store, '/')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Tus viajes son de una versión más nueva',
+      strings.storage.problems.unsupportedVersion.title,
     )
+    expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(NEWER)
   })
 
   it('blocked read: says the browser does not let the app read', async () => {
@@ -171,7 +173,7 @@ describe('the six storage states', () => {
     mountApp(store, '/')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'El navegador no deja leer tus viajes',
+      strings.storage.problems.unavailable.title,
     )
   })
 
@@ -206,7 +208,8 @@ describe('reset from a trip page', () => {
 
     expect(await screen.findByText(strings.home.emptyTitle)).toBeVisible()
     expect(currentPath()).toBe('/')
-    expect(await screen.findByText(strings.storage.reset.done)).toHaveAttribute('role', 'status')
+    const statuses = await screen.findAllByRole('status')
+    expect(statuses.map((el) => el.textContent)).toContain(strings.storage.reset.done)
     first.unmount()
 
     mountApp(store, '/')
@@ -216,6 +219,20 @@ describe('reset from a trip page', () => {
     )
     expect(damaged).toHaveLength(1)
     expect(damaged[0]?.[1]).toBe(CORRUPT)
+  })
+})
+
+describe('reset from Mis viajes itself', () => {
+  it('reloads the list when the reset lands on the same path', async () => {
+    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: CORRUPT })
+    const { user } = mountApp(store, '/')
+
+    await user.click(await screen.findByRole('button', { name: strings.storage.reset.open }))
+    const dialog = screen.getByRole('dialog', { name: strings.storage.reset.title })
+    await user.click(within(dialog).getByRole('button', { name: strings.storage.reset.confirm }))
+
+    expect(await screen.findByText(strings.home.emptyTitle)).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 
