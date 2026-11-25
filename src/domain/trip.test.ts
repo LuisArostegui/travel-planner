@@ -6,6 +6,7 @@ import {
   activitiesOnDay,
   createActivity,
   createTrip,
+  todayInTrip,
   tripDays,
   tripDisplayName,
   tripIdeas,
@@ -58,6 +59,59 @@ describe('trip days', () => {
 
   it('has no days for an undated trip', () => {
     expect(tripDays({ dates: null })).toEqual([])
+  })
+
+  it('caps the listing at limit without changing the uncapped result', () => {
+    const days = tripDays(lisbonTrip(), 2)
+    expect(days).toEqual([
+      { date: '2026-03-12', number: 1 },
+      { date: '2026-03-13', number: 2 },
+    ])
+    expect(tripDays(lisbonTrip(), 50)).toHaveLength(5)
+    expect(tripDays(lisbonTrip())).toHaveLength(5)
+  })
+
+  it('lists a very long trip under the limit quickly, with correct leap-year dates', () => {
+    const longTrip = { dates: { start: '0100-01-01', end: '9999-12-31' } }
+    const started = performance.now()
+    const days = tripDays(longTrip, 366)
+    expect(performance.now() - started).toBeLessThan(50)
+    expect(days).toHaveLength(366)
+    expect(days[365]).toEqual({ date: '0101-01-01', number: 366 })
+  })
+
+  it('crosses a month boundary', () => {
+    const days = tripDays({ dates: { start: '2026-02-27', end: '2026-03-02' } })
+    expect(days.map((d) => d.date)).toEqual([
+      '2026-02-27',
+      '2026-02-28',
+      '2026-03-01',
+      '2026-03-02',
+    ])
+  })
+})
+
+describe('todayInTrip', () => {
+  const trip = lisbonTrip()
+
+  it('is undefined before the trip starts and after it ends', () => {
+    expect(todayInTrip(trip, '2026-03-11')).toBeUndefined()
+    expect(todayInTrip(trip, '2026-03-17')).toBeUndefined()
+  })
+
+  it('returns the day with its 1-based number on any day of the trip', () => {
+    expect(todayInTrip(trip, '2026-03-12')).toEqual({ date: '2026-03-12', number: 1 })
+    expect(todayInTrip(trip, '2026-03-14')).toEqual({ date: '2026-03-14', number: 3 })
+    expect(todayInTrip(trip, '2026-03-16')).toEqual({ date: '2026-03-16', number: 5 })
+  })
+
+  it('is undefined for an undated trip', () => {
+    expect(todayInTrip({ dates: null }, '2026-03-12')).toBeUndefined()
+  })
+
+  it('is day 1 on the date of a one-day trip', () => {
+    const oneDay = { dates: { start: '2026-03-12', end: '2026-03-12' } }
+    expect(todayInTrip(oneDay, '2026-03-12')).toEqual({ date: '2026-03-12', number: 1 })
   })
 })
 

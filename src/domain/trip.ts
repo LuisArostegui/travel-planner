@@ -1,4 +1,4 @@
-import { eachDateInRange, type IsoDate, type LocalTime } from './dates'
+import { addDays, daysBetween, type IsoDate, type LocalTime } from './dates'
 import { createId as defaultCreateId, type Id } from './ids'
 import {
   activitySchema,
@@ -72,13 +72,26 @@ export interface TripDay {
   number: number
 }
 
-/** One day per date in the trip range; none for an undated trip. */
-export function tripDays(trip: Pick<Trip, 'dates'>): TripDay[] {
+/**
+ * One day per date in the trip range; none for an undated trip. `limit` caps how many days
+ * are built, so a very long trip does not allocate every date when only a few are shown.
+ */
+export function tripDays(trip: Pick<Trip, 'dates'>, limit = Infinity): TripDay[] {
   if (!trip.dates) return []
-  return eachDateInRange(trip.dates.start, trip.dates.end).map((date, index) => ({
-    date,
+  const { start, end } = trip.dates
+  const count = Math.max(0, Math.min(limit, daysBetween(start, end) + 1))
+  return Array.from({ length: count }, (_, index) => ({
+    date: addDays(start, index),
     number: index + 1,
   }))
+}
+
+/** The trip day that falls on `today`, or `undefined` when today is outside the trip or it is undated. */
+export function todayInTrip(trip: Pick<Trip, 'dates'>, today: IsoDate): TripDay | undefined {
+  if (!trip.dates) return undefined
+  const offset = daysBetween(trip.dates.start, today)
+  if (offset < 0 || offset > daysBetween(trip.dates.start, trip.dates.end)) return undefined
+  return { date: today, number: offset + 1 }
 }
 
 /**
