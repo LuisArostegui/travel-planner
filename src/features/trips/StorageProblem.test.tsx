@@ -84,7 +84,7 @@ describe('StorageProblem', () => {
     expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe('{not json')
   })
 
-  it('newer version and unavailable show their copy with no reset', async () => {
+  it('newer version shows its copy with no reset', async () => {
     await setup(undefined, { error: new RepositoryError('unsupported-version', 'x') })
     expect(screen.getByText('Tus viajes son de una versión más nueva')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Empezar de nuevo…' })).toBeNull()
@@ -185,8 +185,8 @@ describe('StorageProblem', () => {
     })
     await user.click(trigger())
     await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }))
-    const alert = await screen.findByText('No se han podido apartar los datos')
-    const panel = alert.closest('[role="alert"]') as HTMLElement
+    const panel = await within(screen.getByRole('dialog')).findByRole('alert')
+    expect(panel).toHaveTextContent('No se han podido apartar los datos')
     expect(panel).toHaveTextContent(
       'No hemos cambiado nada. El almacenamiento de este navegador está lleno.',
     )

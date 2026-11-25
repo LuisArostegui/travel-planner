@@ -128,7 +128,7 @@ describe('delete trip section', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(await repository.getTrip(trip.id)).toBeDefined()
+    expect(await repository.getTrip(trip.id)).toEqual(trip)
     expect(openButton()).toHaveFocus()
   })
 

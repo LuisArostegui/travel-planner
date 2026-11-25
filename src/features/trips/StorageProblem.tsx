@@ -26,7 +26,7 @@ export function StorageProblem({
 
   return (
     <>
-      <ErrorMessage title={copy?.title ?? fallbackTitle} className="my-8">
+      <ErrorMessage title={copy?.title ?? fallbackTitle}>
         {copy?.body ?? fallbackBody}
         {copy?.canReset && (
           <span className="mt-3 flex">
