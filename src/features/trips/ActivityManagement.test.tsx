@@ -249,3 +249,250 @@ describe('Quick-add activity', () => {
     expect(screen.queryByRole('button', { name: /añadir/i })).not.toBeInTheDocument()
   })
 })
+
+const statusTexts = () => screen.getAllByRole('status').map((el) => el.textContent)
+
+async function expandStop(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const toggle = await screen.findByRole('button', { name })
+  await user.click(toggle)
+  return toggle
+}
+
+describe('Edit, copy and delete an activity', () => {
+  it('edits an activity in place', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const toggle = await screen.findByRole('button', { name: 'Castillo de San Jorge' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    expect(name).toHaveValue('Castillo de San Jorge')
+    expect(screen.getByLabelText('Hora (opcional)')).toHaveValue('09:00')
+
+    await user.clear(name)
+    await user.type(name, 'Castelo')
+    await user.clear(screen.getByLabelText('Hora (opcional)'))
+    await user.type(screen.getByLabelText('Hora (opcional)'), '18:00')
+    await user.selectOptions(screen.getByLabelText('Categoría (opcional)'), 'Visita')
+    await user.type(screen.getByLabelText('Código de reserva (opcional)'), 'CS-1')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    const region = await day(1)
+    const saved = await within(region).findByRole('button', { name: /Castelo/ })
+    expect(
+      within(region)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(['Castelo', 'Tranvía 28'])
+    expect(saved).toHaveFocus()
+    expect(statusTexts()).toContain('Cambios guardados')
+    const [stored] = await storedActivities(repository, 'Castelo')
+    expect(stored).toMatchObject({
+      title: 'Castelo',
+      time: '18:00',
+      category: 'visit',
+      bookingCode: 'CS-1',
+    })
+  })
+
+  it('keeps fields the form does not show', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Cena de despedida')
+
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Cena en Alfama')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await screen.findByRole('button', { name: /Cena en Alfama/ })
+    const [stored] = await storedActivities(repository, 'Cena en Alfama')
+    expect(stored).toMatchObject({
+      cost: 4500,
+      note: 'Mesa junto a la ventana',
+      location: { address: 'Rua da Rosa 1, Lisboa' },
+    })
+    expect(stored?.links).toHaveLength(1)
+  })
+
+  it('uses the same rules as quick-add', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Castillo de San Jorge')
+
+    await user.clear(screen.getByRole('textbox', { name: 'Nombre' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(screen.getByText('Escribe un nombre para la actividad.')).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveFocus()
+    expect(await repository.getTrip(trip.id)).toEqual(trip)
+  })
+
+  it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    [
+      'Cancelar',
+      async (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(screen.getByRole('button', { name: 'Cancelar' })),
+    ],
+  ])('discards with %s', async (_label, discard) => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const toggle = await expandStop(user, 'Castillo de San Jorge')
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Otra cosa')
+
+    await discard(user)
+
+    expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Castillo de San Jorge' })).toBe(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveFocus()
+  })
+
+  it('discards the draft when another panel opens', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await expandStop(user, 'Castillo de San Jorge')
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), ' X')
+
+    const other = await expandStop(user, 'Tranvía 28')
+
+    expect(screen.getAllByRole('textbox', { name: 'Nombre' })).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Tranvía 28')
+    expect(other).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Castillo de San Jorge' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
+  it('copies the booking code', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    // After `userEvent.setup()`, which installs its own clipboard stub.
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await expandStop(user, 'Cena de despedida')
+
+    await user.click(screen.getByRole('button', { name: 'Copiar código' }))
+
+    expect(writeText).toHaveBeenCalledWith('AB12')
+    await vi.waitFor(() => {
+      expect(statusTexts()).toContain('Código copiado')
+    })
+  })
+
+  it('shows the code when copying fails', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    // After `userEvent.setup()`, which installs its own clipboard stub.
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await expandStop(user, 'Cena de despedida')
+
+    await user.click(screen.getByRole('button', { name: 'Copiar código' }))
+
+    await vi.waitFor(() => {
+      expect(statusTexts()).toContain('No se ha podido copiar. El código es AB12.')
+    })
+  })
+
+  it('offers no copy without a booking code', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await expandStop(user, 'Tranvía 28')
+
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).not.toBeInTheDocument()
+  })
+
+  it('asks before deleting and cancelling keeps it', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Tranvía 28')
+
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '¿Borrar «Tranvía 28»?' })
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tranvía 28' })).toBeVisible()
+    expect(await storedActivities(repository, 'Tranvía 28')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Borrar actividad…' })).toHaveFocus()
+  })
+
+  it('deletes only the chosen activity', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Tranvía 28')
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Borrar actividad' }),
+    )
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Tranvía 28' })).not.toBeInTheDocument()
+    })
+    for (const title of ['Castillo de San Jorge', 'Oceanário', 'Cena de despedida']) {
+      expect(screen.getByRole('button', { name: title })).toBeVisible()
+    }
+    const stored = await repository.getTrip(trip.id)
+    expect(stored?.activities.map((a) => a.title)).toEqual([
+      'Castillo de San Jorge',
+      'Oceanário',
+      'Cena de despedida',
+      'Sintra',
+    ])
+    expect(screen.getByRole('heading', { level: 2, name: /^Día 1/ })).toHaveFocus()
+    expect(statusTexts()).toContain('Actividad borrada')
+  })
+
+  it('shows a delete failure inside the dialog', async () => {
+    const real = await repositoryWith([trip])
+    const repository: TripRepository = {
+      ...real,
+      saveTrip: () =>
+        Promise.reject(new RepositoryError('write-failed', 'full', { reason: 'quota' })),
+    }
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, 'Tranvía 28')
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+    const dialog = await screen.findByRole('dialog')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar actividad' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'No se ha podido borrar la actividad',
+    )
+    expect(screen.getByRole('button', { name: 'Tranvía 28' })).toBeInTheDocument()
+  })
+
+  it('locks the page while a write is pending', async () => {
+    const real = await repositoryWith([trip])
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const saveTrip = vi.fn(async (...args: Parameters<TripRepository['saveTrip']>) => {
+      await held
+      return real.saveTrip(...args)
+    })
+    const { user } = renderAt(`/trips/${trip.id}`, { ...real, saveTrip })
+    await expandStop(user, 'Castillo de San Jorge')
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Castelo')
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    const other = screen.getByRole('button', { name: 'Oceanário' })
+    await user.click(other)
+
+    expect(other).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Guardando…' })).toBeVisible()
+    release()
+    await screen.findByRole('button', { name: /Castelo/ })
+  })
+})

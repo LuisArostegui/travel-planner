@@ -1,0 +1,398 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import {
+  removeActivity,
+  updateActivity,
+  type Activity,
+  type Trip,
+  type TripDay,
+} from '../../domain'
+import { ACTIVITY_CATEGORIES } from '../../domain'
+import { strings } from '../../shared/strings'
+import { ui } from '../../shared/ui'
+import { activityValues } from './activityForm'
+import { DeleteActivityDialog } from './DeleteActivityDialog'
+import { FieldError } from './TripFormFields'
+import { useActivityForm, type ActivityForm } from './useActivityForm'
+import type { ShownFailure, WriteResult } from './useTripWrites'
+import { WriteFailureMessage } from './WriteFailureMessage'
+
+const copy = strings.activity
+
+const categoryDot = {
+  transport: 'bg-transport',
+  food: 'bg-food',
+  visit: 'bg-visit',
+} as const
+
+export interface ActivityStopProps {
+  trip: Trip
+  activity: Activity
+  day: TripDay
+  expanded: boolean
+  /** A write is pending: the toggle does nothing. */
+  pending: boolean
+  onToggle: (button: HTMLButtonElement) => void
+  /** `force` closes right after this page's own write, when `pending` has not re-rendered yet. */
+  onClose: (options?: { force: boolean }) => void
+  write: (next: Trip) => Promise<WriteResult>
+  announce: (text: string) => void
+  onReload: () => void
+  focusDayHeading: () => void
+}
+
+function Chevron({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className={`size-5 shrink-0 fill-none stroke-pizarra stroke-2 motion-safe:transition-transform ${expanded ? 'rotate-180' : ''}`}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  )
+}
+
+interface FieldIds {
+  name: string
+  time: string
+  category: string
+  code: string
+}
+
+/** Name, time, category and booking code, driven by `useActivityForm`. */
+function EditFields({
+  form,
+  ids,
+  saving,
+  hasSavedCode,
+  onCopy,
+  copyNote,
+}: {
+  form: ActivityForm
+  ids: FieldIds
+  saving: boolean
+  hasSavedCode: boolean
+  onCopy: () => void
+  copyNote: string
+}) {
+  const { values, errors, change, blur } = form
+  const { title: titleRef, time: timeRef } = form.refs
+  const nameErrorId = `${ids.name}-error`
+  const timeErrorId = `${ids.time}-error`
+  const optional = <span className="font-normal text-pizarra">{copy.optional}</span>
+
+  return (
+    <>
+      <div>
+        <label htmlFor={ids.name} className="text-meta font-bold">
+          {copy.nameLabel}
+        </label>
+        <input
+          ref={titleRef}
+          id={ids.name}
+          type="text"
+          autoComplete="off"
+          value={values.title}
+          onChange={change('title')}
+          onBlur={blur('title')}
+          readOnly={saving}
+          aria-invalid={errors.title ? true : undefined}
+          aria-describedby={errors.title ? nameErrorId : undefined}
+          className={ui.field}
+        />
+        {errors.title && <FieldError id={nameErrorId}>{copy.errors[errors.title]}</FieldError>}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="min-w-0">
+          <label htmlFor={ids.time} className="text-meta font-bold">
+            {copy.timeLabel} {optional}
+          </label>
+          <input
+            ref={timeRef}
+            id={ids.time}
+            type="time"
+            value={values.time}
+            onChange={change('time')}
+            onBlur={blur('time')}
+            readOnly={saving}
+            aria-invalid={errors.time ? true : undefined}
+            aria-describedby={errors.time ? timeErrorId : undefined}
+            className={`${ui.field} tabular-nums`}
+          />
+        </div>
+        <div className="min-w-0">
+          <label htmlFor={ids.category} className="text-meta font-bold">
+            {copy.categoryLabel} {optional}
+          </label>
+          <select
+            id={ids.category}
+            value={values.category}
+            onChange={change('category')}
+            disabled={saving}
+            className={ui.field}
+          >
+            <option value="">{copy.noCategory}</option>
+            {ACTIVITY_CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {strings.categories[category]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {errors.time && <FieldError id={timeErrorId}>{copy.errors[errors.time]}</FieldError>}
+      <div>
+        <label htmlFor={ids.code} className="text-meta font-bold">
+          {copy.bookingCodeLabel} {optional}
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id={ids.code}
+            type="text"
+            autoComplete="off"
+            value={values.bookingCode}
+            onChange={change('bookingCode')}
+            readOnly={saving}
+            className={ui.field}
+          />
+          {hasSavedCode && (
+            <button
+              type="button"
+              onClick={onCopy}
+              className={`${ui.secondaryAction} shrink-0 border-2 border-grava`}
+            >
+              {copy.copy}
+            </button>
+          )}
+        </div>
+        {copyNote && (
+          <p aria-hidden="true" className="mt-1 text-meta text-pizarra">
+            {copyNote}
+          </p>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** The expanded panel: the edit form with save, cancel, copy and delete. Discarded on close. */
+function EditForm({
+  panelId,
+  titleId,
+  trip,
+  activity,
+  day,
+  pending,
+  onClose,
+  write,
+  announce,
+  onReload,
+  focusDayHeading,
+}: Omit<ActivityStopProps, 'expanded' | 'onToggle'> & { panelId: string; titleId: string }) {
+  const ids = { name: useId(), time: useId(), category: useId(), code: useId() }
+  const savingRef = useRef(false)
+  const mountedRef = useRef(true)
+  const deleteButton = useRef<HTMLButtonElement>(null)
+  const form = useActivityForm(activityValues(activity), savingRef)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<ShownFailure>()
+  const [copyNote, setCopyNote] = useState('')
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  async function submit() {
+    if (savingRef.current) return
+    setFailure(undefined)
+    const validated = form.validateForSubmit()
+    if (!validated.ok) return
+    savingRef.current = true
+    setSaving(true)
+    try {
+      const result = await write(updateActivity(trip, activity.id, validated.details))
+      if (!mountedRef.current) return
+      if (result.ok) {
+        onClose({ force: true })
+        announce(copy.saved)
+      } else if (result.failure.kind !== 'busy') {
+        setFailure(result.failure)
+      }
+    } finally {
+      savingRef.current = false
+      if (mountedRef.current) setSaving(false)
+    }
+  }
+
+  async function copyCode() {
+    const code = activity.bookingCode
+    if (!code) return
+    let text: string
+    try {
+      await navigator.clipboard.writeText(code)
+      text = copy.copied
+    } catch {
+      text = copy.copyFailed(code)
+    }
+    announce(text)
+    if (mountedRef.current) setCopyNote(text)
+  }
+
+  async function confirmDelete(): Promise<WriteResult> {
+    const result = await write(removeActivity(trip, activity.id))
+    if (result.ok) {
+      // The activity (and this form) go away: close the panel, then land on the day.
+      onClose({ force: true })
+      announce(copy.deleted)
+      focusDayHeading()
+    }
+    return result
+  }
+
+  function onSubmit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void submit()
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === 'Escape' && !savingRef.current) {
+      event.preventDefault()
+      onClose()
+    }
+  }
+
+  return (
+    <>
+      <form
+        id={panelId}
+        noValidate
+        aria-labelledby={titleId}
+        onSubmit={onSubmit}
+        onKeyDown={onKeyDown}
+        className="flex flex-col gap-3 border-t border-grava px-4 pt-3 pb-4"
+      >
+        <EditFields
+          form={form}
+          ids={ids}
+          saving={saving}
+          hasSavedCode={Boolean(activity.bookingCode)}
+          onCopy={() => void copyCode()}
+          copyNote={copyNote}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            aria-disabled={saving || undefined}
+            className={`${ui.primaryAction} inline-flex aria-disabled:cursor-progress`}
+          >
+            {saving ? copy.saving : copy.save}
+          </button>
+          <button
+            type="button"
+            aria-disabled={saving || undefined}
+            onClick={() => {
+              if (!savingRef.current) onClose()
+            }}
+            className={`${ui.secondaryAction} aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+          >
+            {copy.cancel}
+          </button>
+          <button
+            ref={deleteButton}
+            type="button"
+            aria-disabled={saving || pending || undefined}
+            onClick={() => {
+              if (!savingRef.current && !pending) setConfirmingDelete(true)
+            }}
+            className={`${ui.secondaryAction} border-2 border-grava aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+          >
+            {copy.deleteOpen}
+          </button>
+        </div>
+        <p role="status" className="sr-only">
+          {saving ? copy.saving : ''}
+        </p>
+        {failure && <WriteFailureMessage failure={failure} onReload={onReload} />}
+      </form>
+      {confirmingDelete && (
+        <DeleteActivityDialog
+          activity={activity}
+          day={day}
+          pending={pending}
+          onConfirm={confirmDelete}
+          onReload={onReload}
+          onClosed={() => {
+            setConfirmingDelete(false)
+            deleteButton.current?.focus()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/**
+ * One stop of the route. Collapsed it shows time (or "Sin hora"), title and category label;
+ * the title's button, stretched over the whole header, expands the edit form in place.
+ */
+export function ActivityStop(props: ActivityStopProps) {
+  const { activity, expanded, pending, onToggle } = props
+  const panelId = useId()
+  const titleId = useId()
+  const timeId = useId()
+  const categoryId = useId()
+  const category = activity.category
+
+  return (
+    <article className={`rounded-2xl bg-papel ${expanded ? 'ring-2 ring-abismo' : ''}`}>
+      <div className="relative flex items-center gap-3 rounded-2xl px-4 py-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-abismo">
+        {activity.time ? (
+          <time
+            id={timeId}
+            dateTime={activity.time}
+            className="w-16 shrink-0 text-stop font-bold tabular-nums"
+          >
+            {activity.time}
+          </time>
+        ) : (
+          <p id={timeId} className="w-16 shrink-0 text-meta font-bold text-pizarra">
+            {strings.trip.untimed}
+          </p>
+        )}
+        <div className="min-w-0 flex-1">
+          <h3 className="text-stop wrap-anywhere">
+            <button
+              type="button"
+              id={titleId}
+              data-opener={`activity-${activity.id}`}
+              aria-expanded={expanded}
+              aria-controls={expanded ? panelId : undefined}
+              aria-describedby={category ? `${timeId} ${categoryId}` : timeId}
+              aria-disabled={pending || undefined}
+              onClick={(event) => {
+                if (!pending) onToggle(event.currentTarget)
+              }}
+              className="text-left after:absolute after:inset-0 after:rounded-2xl aria-disabled:cursor-not-allowed focus-visible:shadow-none focus-visible:outline-none"
+            >
+              {activity.title}
+            </button>
+          </h3>
+          {category && (
+            <p id={categoryId} className="mt-1 flex items-center gap-2 text-meta text-pizarra">
+              <span aria-hidden="true" className={`size-2 rounded-full ${categoryDot[category]}`} />
+              {strings.categories[category]}
+            </p>
+          )}
+        </div>
+        <Chevron expanded={expanded} />
+      </div>
+      {expanded && <EditForm {...props} panelId={panelId} titleId={titleId} />}
+    </article>
+  )
+}

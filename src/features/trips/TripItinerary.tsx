@@ -80,8 +80,9 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     setPanel(next)
   }
 
-  function handleClose() {
-    if (pending) return
+  /** `force` is for the page's own write that just settled: `pending` is stale until re-render. */
+  function handleClose(options?: { force: boolean }) {
+    if (pending && !options?.force) return
     flushSync(() => {
       setPanel(null)
     })

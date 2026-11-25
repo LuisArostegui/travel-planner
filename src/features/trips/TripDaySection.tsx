@@ -1,7 +1,8 @@
 import type { Ref } from 'react'
-import { activitiesOnDay, type Activity, type IsoDate, type Trip, type TripDay } from '../../domain'
+import { activitiesOnDay, type IsoDate, type Trip, type TripDay } from '../../domain'
 import { formatDayLabel } from '../../shared/format'
 import { strings } from '../../shared/strings'
+import { ActivityStop } from './ActivityStop'
 import { QuickAddForm } from './QuickAddForm'
 import type { OpenPanel } from './TripItinerary'
 import type { WriteResult } from './useTripWrites'
@@ -19,7 +20,7 @@ interface TripDaySectionProps {
   /** A write is pending: every control outside the open panel does nothing. */
   pending: boolean
   onOpen: (panel: OpenPanel, opener: HTMLElement) => void
-  onClose: () => void
+  onClose: (options?: { force: boolean }) => void
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onReload: () => void
@@ -38,37 +39,6 @@ function PlusIcon({ className }: { className: string }) {
     >
       <path d="M12 5v14M5 12h14" />
     </svg>
-  )
-}
-
-const categoryDot = {
-  transport: 'bg-transport',
-  food: 'bg-food',
-  visit: 'bg-visit',
-} as const
-
-/** Read-only stop: time and title bold, category as a text label (colour is only a hint). */
-function Stop({ activity }: { activity: Activity }) {
-  const category = activity.category
-  return (
-    <article className="flex items-baseline gap-3 rounded-2xl bg-papel px-4 py-3">
-      {activity.time ? (
-        <time dateTime={activity.time} className="w-16 shrink-0 text-stop font-bold tabular-nums">
-          {activity.time}
-        </time>
-      ) : (
-        <p className="w-16 shrink-0 text-meta font-bold text-pizarra">{strings.trip.untimed}</p>
-      )}
-      <div className="min-w-0">
-        <h3 className="text-stop wrap-anywhere">{activity.title}</h3>
-        {category && (
-          <p className="mt-1 flex items-center gap-2 text-meta text-pizarra">
-            <span aria-hidden="true" className={`size-2 rounded-full ${categoryDot[category]}`} />
-            {strings.categories[category]}
-          </p>
-        )}
-      </div>
-    </article>
   )
 }
 
@@ -163,7 +133,25 @@ export function TripDaySection({
               )}
             </div>
           ) : (
-            activities.map((activity) => <Stop key={activity.id} activity={activity} />)
+            activities.map((activity) => (
+              <ActivityStop
+                key={activity.id}
+                trip={trip}
+                activity={activity}
+                day={day}
+                expanded={openPanel?.kind === 'edit' && openPanel.id === activity.id}
+                pending={pending}
+                onToggle={(button) => {
+                  if (openPanel?.kind === 'edit' && openPanel.id === activity.id) onClose()
+                  else onOpen({ kind: 'edit', id: activity.id }, button)
+                }}
+                onClose={onClose}
+                write={write}
+                announce={announce}
+                onReload={onReload}
+                focusDayHeading={() => document.getElementById(headingId)?.focus()}
+              />
+            ))
           )}
           {adding && (
             <QuickAddForm
