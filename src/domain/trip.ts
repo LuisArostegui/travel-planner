@@ -112,7 +112,9 @@ export function compareByDefaultOrder(a: Activity, b: Activity): number {
   }
   if (a.time !== undefined && b.time === undefined) return -1
   if (a.time === undefined && b.time !== undefined) return 1
-  return compareCreatedAt(a, b)
+  const byCreation = compareCreatedAt(a, b)
+  if (byCreation !== 0) return byCreation
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
 export function activitiesOnDay(trip: Pick<Trip, 'activities'>, date: IsoDate): Activity[] {

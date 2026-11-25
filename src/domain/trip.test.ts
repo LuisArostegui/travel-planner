@@ -4,6 +4,7 @@ import { testDeps } from '../test/fixtures'
 import { tripSchema, type Trip } from './schema'
 import {
   activitiesOnDay,
+  compareByDefaultOrder,
   createActivity,
   createTrip,
   todayInTrip,
@@ -256,5 +257,27 @@ describe('trip rules', () => {
         activities: [createActivity({ title: 'X', date: '2026-03-12' }, testDeps())],
       }).success,
     ).toBe(false)
+  })
+})
+
+describe('compareByDefaultOrder tie-break', () => {
+  it('breaks equal creation instants by id, whatever the input order', () => {
+    const base = createActivity({ title: 'A', date: '2026-03-12' }, testDeps())
+    const first = {
+      ...base,
+      id: '00000000-0000-4000-8000-000000000001',
+      createdAt: '2026-03-01T10:00:00Z',
+    }
+    const second = {
+      ...first,
+      id: '00000000-0000-4000-8000-000000000002',
+      createdAt: '2026-03-01T12:00:00+02:00',
+    }
+    const trip = lisbonTrip({ activities: [second, first] })
+
+    expect(activitiesOnDay(trip, '2026-03-12').map((a) => a.id)).toEqual([first.id, second.id])
+    expect(compareByDefaultOrder(first, second)).toBeLessThan(0)
+    expect(compareByDefaultOrder(second, first)).toBeGreaterThan(0)
+    expect(compareByDefaultOrder(first, first)).toBe(0)
   })
 })
