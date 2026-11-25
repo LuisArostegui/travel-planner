@@ -127,7 +127,7 @@ export function HomePage() {
           ? ''
           : restored
             ? strings.undoDelete.restored(tripDisplayName(restored))
-            : wasReset && loaded
+            : wasReset && trips.status === 'success' && trips.data.length === 0
               ? strings.storage.reset.done
               : ''}
       </p>

@@ -242,6 +242,30 @@ describe('My trips dashboard', () => {
     expect(await screen.findByRole('link', { name: /Madrid/ })).toHaveFocus()
   })
 
+  it('does not announce a reset when My trips now lists stored trips', async () => {
+    const repository = createKeyValueTripRepository(memoryStore())
+    await repository.saveTrip(lisboa)
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { storageReset: true } }]}>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+
+    expect(await screen.findAllByRole('link', { name: /Lisboa/ })).not.toHaveLength(0)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+    })
+    for (const status of screen.queryAllByRole('status')) {
+      expect(status).not.toHaveTextContent('Mis viajes empieza vacío')
+    }
+  })
+
   it('mounts the reset announcement empty, then fills it one commit later', async () => {
     const repository = createKeyValueTripRepository(memoryStore())
     const tree = (
