@@ -267,6 +267,65 @@ describe('Key-value adapter storage details', () => {
       })
     })
 
+    it('reads a valid document without consulting the marker', async () => {
+      const base = memoryStore()
+      await createKeyValueTripRepository(base).saveTrip(trip)
+      const reads: string[] = []
+      const store: KeyValueStore = {
+        ...base,
+        getItem: (k) => {
+          reads.push(k)
+          return base.getItem(k)
+        },
+      }
+
+      await expect(createKeyValueTripRepository(store).listTrips()).resolves.toEqual([trip])
+      expect(reads).toEqual([DEFAULT_STORAGE_KEY])
+    })
+
+    it('newer-version data with a matching marker still rejects unsupported-version', async () => {
+      const newer = '{"schemaVersion":2,"trips":[]}'
+      const copyKey = `${DEFAULT_STORAGE_KEY}:damaged-x`
+      const store = memoryStore({
+        [DEFAULT_STORAGE_KEY]: newer,
+        [copyKey]: newer,
+        [`${DEFAULT_STORAGE_KEY}:set-aside`]: copyKey,
+      })
+
+      await expect(createKeyValueTripRepository(store).listTrips()).rejects.toMatchObject({
+        code: 'unsupported-version',
+      })
+    })
+
+    it('ignores a marker that does not point at a damaged-data side key', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const store = memoryStore({
+        [DEFAULT_STORAGE_KEY]: raw,
+        [`${DEFAULT_STORAGE_KEY}:set-aside`]: DEFAULT_STORAGE_KEY,
+      })
+
+      await expect(createKeyValueTripRepository(store).listTrips()).rejects.toMatchObject({
+        code: 'corrupt-data',
+      })
+    })
+
+    it('a second set-aside of the same damaged text makes no new copy and writes nothing', async () => {
+      const raw = '{"schemaVersion":1,"trips":[{'
+      const base = memoryStore({ [DEFAULT_STORAGE_KEY]: raw })
+      const first = await createKeyValueTripRepository(base).setAsideDamagedData()
+      const full: KeyValueStore = {
+        ...base,
+        setItem: () => {
+          throw new DOMException('Full', 'QuotaExceededError')
+        },
+      }
+
+      await expect(createKeyValueTripRepository(full).setAsideDamagedData()).resolves.toEqual({
+        key: first?.key,
+      })
+      expect(base.entries.size).toBe(3)
+    })
+
     it('two set-asides at the same instant keep both copies', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-11-24T10:00:00.000Z'))

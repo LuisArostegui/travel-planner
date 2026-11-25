@@ -76,17 +76,21 @@ export function createKeyValueTripRepository(
     }
   }
 
-  /** True when `raw` is exactly the damaged text that a set-aside copied away. */
-  function isSetAside(raw: string): boolean {
+  /** The side key whose copy is exactly `raw`, per a valid marker; otherwise `null`. */
+  function markedCopyOf(raw: string): string | null {
     const copyKey = readItem(setAsideMarkerKey(key))
-    return copyKey !== null && readItem(copyKey) === raw
+    if (copyKey === null || !copyKey.startsWith(`${key}:damaged-`)) return null
+    return readItem(copyKey) === raw ? copyKey : null
   }
 
   function read(): StoredData {
     const raw = readItem(key)
-    if (raw !== null && isSetAside(raw)) return emptyStoredData()
     const parsed = parseStoredData(raw)
     if (!parsed.ok) {
+      // Only damaged text can be a set-aside one: valid and newer data never read the marker.
+      if (parsed.reason !== 'unsupported-version' && raw !== null && markedCopyOf(raw) !== null) {
+        return emptyStoredData()
+      }
       const code = parsed.reason === 'unsupported-version' ? 'unsupported-version' : 'corrupt-data'
       throw new RepositoryError(code, parsed.detail)
     }
@@ -146,6 +150,9 @@ export function createKeyValueTripRepository(
         const raw = readItem(key)
         const parsed = parseStoredData(raw)
         if (parsed.ok || parsed.reason === 'unsupported-version' || raw === null) return null
+
+        const existing = markedCopyOf(raw)
+        if (existing !== null) return { key: existing }
 
         const at = new Date()
         let copyKey = damagedDataKey(key, at)

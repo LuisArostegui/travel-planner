@@ -21,9 +21,10 @@ export interface TripRepository {
    */
   deleteTrip(id: Id, options?: WriteOptions): Promise<void>
   /**
-   * Copies unreadable (corrupt) stored data under a separate key and clears the main one,
-   * so the app can start empty. Resolves the new key, or `null` when the data is readable
-   * or comes from a newer version (nothing is touched then).
+   * Copies unreadable (corrupt) stored data under a separate key and marks it, so the app
+   * starts empty without deleting or overwriting the main key. Resolves the side key, or
+   * `null` when the data is readable or comes from a newer version (nothing is touched then).
+   * Repeating it for the same damaged text resolves the existing copy and writes nothing.
    */
   setAsideDamagedData(): Promise<{ key: string } | null>
 }

@@ -66,7 +66,7 @@ interface TripRepository {
   getTrip(id: Id): Promise<Trip | undefined>            // undefined when not found
   saveTrip(trip: Trip, options?: WriteOptions): Promise<void>   // create or replace by id
   deleteTrip(id: Id, options?: WriteOptions): Promise<void>     // unknown id is a no-op unless a version is expected
-  setAsideDamagedData(): Promise<{ key: string } | null>        // copy corrupt data aside and clear the main key if unchanged
+  setAsideDamagedData(): Promise<{ key: string } | null>        // copy corrupt data aside and mark it; never deletes the main key
 }
 
 interface WriteOptions {
@@ -112,5 +112,5 @@ Damaged data that the person sets aside is copied unchanged to a side key, `<key
 
 - **One synchronous block.** A save or delete reads the document, checks `expectedUpdatedAt`, and writes inside one synchronous step. Nothing can run between the check and the write in the same tab.
 - **Cross-tab limit.** Another tab can still write between two reads, because `localStorage` has no lock. The guard narrows the window to that one block; it does not close it, and there is no live notice when another tab changes data.
-- **Set-aside never deletes.** `setAsideDamagedData` writes the copy under a fresh side key, then the `<key>:set-aside` marker with that key's name. It never removes or overwrites the main key, because `localStorage` has no compare-and-delete and another tab may save at any moment. Reading treats a main value byte-identical to the marked copy as an empty collection; any other main value (another tab's save) is parsed normally. The next successful save overwrites the damaged text, which stays in the side copy. If the copy or the marker cannot be written (for example the storage is full) the call rejects with `write-failed`; the main key is untouched and still reads as damaged. The copy needs free space.
+- **Set-aside never deletes.** `setAsideDamagedData` writes the copy under a fresh side key, then the `<key>:set-aside` marker with that key's name. It never removes or overwrites the main key, because `localStorage` has no compare-and-delete and another tab may save at any moment. Reading treats a damaged main value byte-identical to the marked copy as an empty collection (the marker is consulted only when parsing fails with corrupt data, and only if it names a `<key>:damaged-` key; valid and newer-version data never read it); any other main value (another tab's save) is parsed normally. The next successful save overwrites the damaged text, which stays in the side copy. If the copy or the marker cannot be written (for example the storage is full) the call rejects with `write-failed`; the main key is untouched and still reads as damaged. Repeating a set-aside for text that is already marked resolves the existing copy and writes nothing. The copy needs free space.
 - **Write failures.** A quota error (`QuotaExceededError` and the Firefox variants) becomes `write-failed` with reason `quota`; any other refusal is `blocked`.
