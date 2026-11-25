@@ -76,7 +76,7 @@ interface WriteOptions {
 
 Every operation is asynchronous, even over synchronous storage, so IndexedDB or an HTTP API can implement the same interface without touching screens. Results are copies: changing a returned trip does not change stored data until it is saved.
 
-Without `options` a write is unguarded. With `expectedUpdatedAt` the adapter compares the stored trip first and refuses the write when it differs. `setAsideDamagedData` resolves the new key, or `null` when the data is readable or comes from a newer version; nothing is touched then.
+Without `options` a write is unguarded. With `expectedUpdatedAt` the adapter compares the stored trip first and refuses the write when it differs. `setAsideDamagedData` resolves the new key, or `null` when nothing is stored, the data is readable or it comes from a newer version; nothing is touched then.
 
 Failures reject with a `RepositoryError` whose `code` (and, for two codes, `reason`) tells the interface what to say:
 
@@ -90,7 +90,7 @@ Failures reject with a `RepositoryError` whose `code` (and, for two codes, `reas
 | `write-failed` | `blocked` | The browser blocked the write. | Persistent message "storage blocked"; same retry. |
 | `conflict` | `stale` | The stored trip has another `updatedAt`: changed elsewhere. | Tells the person it changed elsewhere; the pending change stays on screen. |
 | `conflict` | `gone` | The trip was expected but is missing: deleted elsewhere. | Same, worded for a deleted trip. |
-| `conflict` | `exists` | A trip with this id must not exist yet but does. | Same, worded for an existing trip. |
+| `conflict` | `exists` | A trip with this id must not exist yet but does. | New trip shows the generic save-failure message. Undo treats an identical stored trip as restored; otherwise it shows the restore failure. |
 
 The contract is a shared test suite (`describeTripRepositoryContract`) that every adapter must pass: empty collection, valid read, replace, copies, delete, invalid trip, corrupt data, conflicts (`stale`, `gone`, `exists`) and set-aside.
 
@@ -112,5 +112,5 @@ Damaged data that the person sets aside is copied unchanged to a side key, `<key
 
 - **One synchronous block.** A save or delete reads the document, checks `expectedUpdatedAt`, and writes inside one synchronous step. Nothing can run between the check and the write in the same tab.
 - **Cross-tab limit.** Another tab can still write between two reads, because `localStorage` has no lock. The guard narrows the window to that one block; it does not close it, and there is no live notice when another tab changes data.
-- **Set-aside order.** `setAsideDamagedData` first writes the copy under the side key, then calls `removeItem` on the main key. If the copy fails (for example the storage is full) the main key is left alone and the call rejects with `write-failed`. The copy needs free space.
+- **Set-aside order.** `setAsideDamagedData` first writes the copy under the side key, then calls `removeItem` on the main key. If the copy fails (for example the storage is full) the main key is left alone and the call rejects with `write-failed`. The copy needs free space. If `removeItem` fails after the copy, the call rejects with `write-failed` (`blocked`), the copy stays and the main key is untouched.
 - **Write failures.** A quota error (`QuotaExceededError` and the Firefox variants) becomes `write-failed` with reason `quota`; any other refusal is `blocked`.

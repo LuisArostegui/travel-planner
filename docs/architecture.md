@@ -21,7 +21,7 @@ React Router 8 in declarative mode (`BrowserRouter` and `<Routes>`), all inside 
 | Path | Screen | States now | Built in |
 | --- | --- | --- | --- |
 | `/` | My trips | Loading, empty, list, corrupt data with reset, newer version, storage unavailable, read error | TP-08, TP-11 |
-| `/trips/new` | New trip | Form, field errors, save failure by cause (full, blocked, unreadable), conflict | TP-09, TP-11 |
+| `/trips/new` | New trip | Form, field errors, save failure by cause (full, blocked, unreadable) | TP-09, TP-11 |
 | `/trips/:tripId` | Trip | Loading, found, not found, the same storage states as My trips | TP-12, TP-11 |
 | `/trips/:tripId/edit` | Edit trip | Loading, form, warnings, stay error, save failure by cause, conflict (changed or deleted elsewhere), delete dialog, not found, the same storage states as My trips | TP-10, TP-11 |
 | `*` | Not found | Message and link back | — |
