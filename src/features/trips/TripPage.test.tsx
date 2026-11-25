@@ -181,6 +181,11 @@ describe('Trip itinerary', () => {
     setClock(2026, 2, 14, 10, 0)
     const user = renderAt(`/trips/${lisbon.id}`, await repositoryWith([lisbon]))
     const edit = await screen.findByRole('link', { name: /Editar viaje/ })
+    // The opening scroll runs in an effect: let it happen before clearing, or it can land
+    // after the button's scroll.
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalled()
+    })
     edit.focus()
     scrollIntoView.mockClear()
 
