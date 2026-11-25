@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import {
   localIsoDate,
@@ -6,6 +7,8 @@ import {
   tripDays,
   tripDisplayName,
   todayInTrip,
+  type Id,
+  type IsoDate,
   type Trip,
 } from '../../domain'
 import { BackLink } from '../../shared/BackLink'
@@ -15,6 +18,7 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { TripDaySection } from './TripDaySection'
+import { useTripWrites } from './useTripWrites'
 
 /** A trip can span millions of days; the route draws at most this many (TP-12). */
 export const ROUTE_DAY_LIMIT = 366
@@ -25,11 +29,20 @@ function prefersReducedMotion(): boolean {
     : false
 }
 
+/** The one open panel of the page: a day's quick-add form or an activity's edit form. */
+export type OpenPanel = { kind: 'add'; date: IsoDate } | { kind: 'edit'; id: Id } | null
+
 /**
- * Read-only trip view: destination, dates and one section per day. A trip in progress opens
- * on today (scroll, and focus when the app just navigated here) and offers a "Hoy" button.
+ * Trip view: destination, dates and one section per day, with activities added in place. A
+ * trip in progress opens on today (scroll, and focus when the app just navigated here) and
+ * offers a "Hoy" button. Keyed by the reload counter, so "Recargar el viaje" restarts it.
  */
-export function TripItinerary({ trip }: { trip: Trip }) {
+export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload: () => void }) {
+  const { trip, pending, write } = useTripWrites(loaded)
+  const [panel, setPanel] = useState<OpenPanel>(null)
+  const [status, setStatus] = useState('')
+  // Add buttons unmount while their form is open, so focus returns to the opener by its key.
+  const openerKey = useRef<string | null>(null)
   const name = tripDisplayName(trip)
   useDocumentTitle(name)
   const location = useLocation()
@@ -52,6 +65,31 @@ export function TripItinerary({ trip }: { trip: Trip }) {
       heading.focus({ preventScroll: true })
     }
   }, [location.key, trip.id])
+
+  /** Polite status for a change; cleared first so a repeated message is read again. */
+  function announce(text: string) {
+    flushSync(() => {
+      setStatus('')
+    })
+    setStatus(text)
+  }
+
+  function handleOpen(next: OpenPanel, opener: HTMLElement) {
+    if (pending) return
+    openerKey.current = opener.dataset.opener ?? null
+    setPanel(next)
+  }
+
+  function handleClose() {
+    if (pending) return
+    flushSync(() => {
+      setPanel(null)
+    })
+    const opener = [...document.querySelectorAll<HTMLElement>('[data-opener]')].find(
+      (element) => element.dataset.opener === openerKey.current,
+    )
+    opener?.focus()
+  }
 
   function goToToday() {
     const heading = todayRef.current
@@ -112,6 +150,10 @@ export function TripItinerary({ trip }: { trip: Trip }) {
         </Link>
       </div>
 
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+
       <div className="mt-8 md:order-6 md:basis-full md:mt-12">
         {trip.dates ? (
           <>
@@ -124,6 +166,13 @@ export function TripItinerary({ trip }: { trip: Trip }) {
                   today={today}
                   isToday={day.number === todayDay?.number}
                   headingRef={day.number === todayDay?.number ? todayRef : undefined}
+                  openPanel={panel}
+                  pending={pending}
+                  onOpen={handleOpen}
+                  onClose={handleClose}
+                  write={write}
+                  announce={announce}
+                  onReload={onReload}
                 />
               ))}
             </ol>

@@ -82,7 +82,6 @@ export const strings = {
     dayTitle: (n: number) => `Día ${String(n)}`,
     routeLabel: 'Ruta por días',
     emptyDay: 'Aún no hay actividades este día.',
-    emptyDayHint: 'Aquí aparecerán las actividades que añadas.',
     noRouteTitle: 'Aún no hay ruta',
     noRouteBody: 'La ruta organiza el viaje por días. Necesita fechas de ida y vuelta.',
     addDates: 'Añadir fechas',

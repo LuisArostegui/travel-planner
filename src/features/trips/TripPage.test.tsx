@@ -105,9 +105,11 @@ describe('Trip itinerary', () => {
       within(second as HTMLElement).getByText('Aún no hay actividades este día.'),
     ).toBeVisible()
     expect(
-      within(second as HTMLElement).getByText('Aquí aparecerán las actividades que añadas.'),
+      within(second as HTMLElement).getByRole('button', { name: 'Añadir la primera actividad' }),
     ).toBeVisible()
-    expect(screen.queryByRole('button', { name: /añadir/i })).not.toBeInTheDocument()
+    expect(
+      within(first as HTMLElement).getByRole('button', { name: 'Añadir actividad' }),
+    ).toBeVisible()
   })
 
   it('explains that an undated trip needs dates', async () => {

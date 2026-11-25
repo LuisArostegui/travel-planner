@@ -1,0 +1,182 @@
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
+import { addActivity, type Trip, type TripDay } from '../../domain'
+import { strings } from '../../shared/strings'
+import { ui } from '../../shared/ui'
+import { emptyActivityValues } from './activityForm'
+import { FieldError } from './TripFormFields'
+import { useActivityForm, type ActivityForm } from './useActivityForm'
+import type { ShownFailure, WriteResult } from './useTripWrites'
+import { WriteFailureMessage } from './WriteFailureMessage'
+
+const copy = strings.activity
+
+interface FieldIds {
+  name: string
+  time: string
+  help: string
+}
+
+/** Name and time side by side, their errors and the help line, driven by `useActivityForm`. */
+function QuickAddFields({
+  form,
+  ids,
+  saving,
+}: {
+  form: ActivityForm
+  ids: FieldIds
+  saving: boolean
+}) {
+  const { values, errors, change, blur } = form
+  const { title: titleRef, time: timeRef } = form.refs
+  const nameErrorId = `${ids.name}-error`
+  const timeErrorId = `${ids.time}-error`
+
+  return (
+    <>
+      <div className="mt-2 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <label htmlFor={ids.name} className="text-meta font-bold">
+            {copy.nameLabel}
+          </label>
+          <input
+            ref={titleRef}
+            id={ids.name}
+            type="text"
+            autoComplete="off"
+            placeholder={copy.namePlaceholder}
+            value={values.title}
+            onChange={change('title')}
+            onBlur={blur('title')}
+            readOnly={saving}
+            aria-invalid={errors.title ? true : undefined}
+            aria-describedby={errors.title ? nameErrorId : undefined}
+            className={ui.field}
+          />
+        </div>
+        <div className="w-28 shrink-0">
+          <label htmlFor={ids.time} className="text-meta font-bold">
+            {copy.timeLabel} <span className="font-normal text-pizarra">{copy.optional}</span>
+          </label>
+          <input
+            ref={timeRef}
+            id={ids.time}
+            type="time"
+            value={values.time}
+            onChange={change('time')}
+            onBlur={blur('time')}
+            readOnly={saving}
+            aria-invalid={errors.time ? true : undefined}
+            aria-describedby={errors.time ? `${ids.help} ${timeErrorId}` : ids.help}
+            className={`${ui.field} tabular-nums`}
+          />
+        </div>
+      </div>
+      {errors.title && <FieldError id={nameErrorId}>{copy.errors[errors.title]}</FieldError>}
+      {errors.time && <FieldError id={timeErrorId}>{copy.errors[errors.time]}</FieldError>}
+      <p id={ids.help} className="mt-2 text-meta text-pizarra">
+        {copy.timeHelp}
+      </p>
+    </>
+  )
+}
+
+interface QuickAddFormProps {
+  trip: Trip
+  day: TripDay
+  write: (next: Trip) => Promise<WriteResult>
+  announce: (text: string) => void
+  onClose: () => void
+  onReload: () => void
+}
+
+/**
+ * Quick-add panel of one day: name and optional time, Enter submits. After a save the fields
+ * clear and focus stays on "Nombre" for the next activity; the panel stays open.
+ */
+export function QuickAddForm({ trip, day, write, announce, onClose, onReload }: QuickAddFormProps) {
+  const ids = { title: useId(), name: useId(), time: useId(), help: useId() }
+  const savingRef = useRef(false)
+  const mountedRef = useRef(true)
+  const form = useActivityForm(emptyActivityValues, savingRef)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<ShownFailure>()
+  const titleInput = form.refs.title
+
+  useEffect(() => {
+    mountedRef.current = true
+    titleInput.current?.focus()
+    return () => {
+      mountedRef.current = false
+    }
+  }, [titleInput])
+
+  async function submit() {
+    // Checked before anything else: a second Enter while the first save is pending is ignored.
+    if (savingRef.current) return
+    setFailure(undefined)
+    const validated = form.validateForSubmit()
+    if (!validated.ok) return
+    savingRef.current = true
+    setSaving(true)
+    try {
+      const result = await write(addActivity(trip, day.date, validated.details))
+      if (!mountedRef.current) return
+      if (result.ok) {
+        form.reset()
+        titleInput.current?.focus()
+        announce(copy.added(day.number))
+      } else if (result.failure.kind !== 'busy') {
+        setFailure(result.failure)
+      }
+    } finally {
+      savingRef.current = false
+      if (mountedRef.current) setSaving(false)
+    }
+  }
+
+  function onSubmit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void submit()
+  }
+
+  return (
+    <form
+      noValidate
+      aria-labelledby={ids.title}
+      onSubmit={onSubmit}
+      className="rounded-2xl bg-papel p-3 ring-2 ring-abismo"
+    >
+      <p id={ids.title} className="text-meta font-bold">
+        {copy.addTitle(day.number)}
+      </p>
+
+      <QuickAddFields form={form} ids={ids} saving={saving} />
+
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="submit"
+          aria-disabled={saving || undefined}
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-abismo px-5 font-bold text-papel aria-disabled:cursor-progress"
+        >
+          {saving ? copy.adding : copy.submitAdd}
+        </button>
+        <button
+          type="button"
+          aria-disabled={saving || undefined}
+          onClick={() => {
+            if (!savingRef.current) onClose()
+          }}
+          className={`${ui.secondaryAction} aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+        >
+          {copy.close}
+        </button>
+      </div>
+      {/* The button keeps focus, and a name change on it is not reliably announced. */}
+      <p role="status" className="sr-only">
+        {saving ? copy.adding : ''}
+      </p>
+
+      {failure && <WriteFailureMessage failure={failure} onReload={onReload} />}
+    </form>
+  )
+}

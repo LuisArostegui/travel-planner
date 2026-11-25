@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useParams } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { isTripId } from '../../domain'
@@ -11,7 +12,7 @@ import { storageProblemCopy } from './storageCopy'
 import { StorageProblem } from './StorageProblem'
 import { TripItinerary } from './TripItinerary'
 
-/** Trip detail (`/trips/:tripId`): the read-only itinerary of the trip. */
+/** Trip detail (`/trips/:tripId`): the itinerary of the trip. */
 export function TripPage() {
   const { tripId = '' } = useParams()
   // A malformed id can never match a trip: skip the read and the loading state.
@@ -21,12 +22,21 @@ export function TripPage() {
 
 function LoadedTrip({ tripId }: { tripId: string }) {
   const repository = useTripRepository()
-  const trip = useLoad(`trip:${tripId}`, () => repository.getTrip(tripId))
+  // "Recargar el viaje" bumps the counter: the trip is read again and the itinerary restarts.
+  const [reloads, setReloads] = useState(0)
+  const trip = useLoad(`trip:${tripId}:${String(reloads)}`, () => repository.getTrip(tripId))
 
   if (trip.status === 'loading') return <LoadingMessage>{strings.trip.loading}</LoadingMessage>
   if (trip.status === 'error') return <TripLoadError error={trip.error} />
   if (!trip.data) return <TripNotFound />
-  return <TripItinerary trip={trip.data} />
+  return (
+    <TripItinerary
+      trip={trip.data}
+      onReload={() => {
+        setReloads((n) => n + 1)
+      }}
+    />
+  )
 }
 
 export function TripLoadError({ error }: { error?: unknown }) {
