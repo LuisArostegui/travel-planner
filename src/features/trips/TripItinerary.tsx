@@ -35,7 +35,7 @@ export type OpenPanel = { kind: 'add'; date: IsoDate } | { kind: 'edit'; id: Id 
 /**
  * Trip view: destination, dates and one section per day, with activities added in place. A
  * trip in progress opens on today (scroll, and focus when the app just navigated here) and
- * offers a "Hoy" button. Keyed by the reload counter, so "Recargar el viaje" restarts it.
+ * offers a "Hoy" button. `LoadedTrip` keys it by the reload counter, so "Recargar el viaje" restarts it.
  */
 export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload: () => void }) {
   const { trip, pending, write } = useTripWrites(loaded)

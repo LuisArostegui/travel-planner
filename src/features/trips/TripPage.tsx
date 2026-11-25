@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { isTripId } from '../../domain'
@@ -25,14 +25,25 @@ function LoadedTrip({ tripId }: { tripId: string }) {
   // "Recargar el viaje" bumps the counter: the trip is read again and the itinerary restarts.
   const [reloads, setReloads] = useState(0)
   const trip = useLoad(`trip:${tripId}:${String(reloads)}`, () => repository.getTrip(tripId))
+  const refocus = useRef(false)
+
+  useEffect(() => {
+    // The reload button unmounted with the old itinerary: focus returns to the destination.
+    if (refocus.current && trip.status !== 'loading') {
+      refocus.current = false
+      document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
+    }
+  }, [trip.status])
 
   if (trip.status === 'loading') return <LoadingMessage>{strings.trip.loading}</LoadingMessage>
   if (trip.status === 'error') return <TripLoadError error={trip.error} />
   if (!trip.data) return <TripNotFound />
   return (
     <TripItinerary
+      key={reloads}
       trip={trip.data}
       onReload={() => {
+        refocus.current = true
         setReloads((n) => n + 1)
       }}
     />

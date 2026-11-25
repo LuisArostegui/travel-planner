@@ -117,15 +117,26 @@ describe('Quick-add activity', () => {
   })
 
   it('writes once on a double Enter', async () => {
-    const repository = await repositoryWith([trip])
-    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const real = await repositoryWith([trip])
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const saveTrip = vi.fn(async (...args: Parameters<TripRepository['saveTrip']>) => {
+      await held
+      return real.saveTrip(...args)
+    })
+    const { user } = renderAt(`/trips/${trip.id}`, { ...real, saveTrip })
     const region = await openFirstOfDay2(user)
 
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
     await user.keyboard('{Enter}{Enter}')
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    release()
     await within(region).findByRole('heading', { name: 'Belém' })
 
-    expect(await storedActivities(repository, 'Belém')).toHaveLength(1)
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    expect(await storedActivities(real, 'Belém')).toHaveLength(1)
   })
 
   it('stores two adds in a row without a false conflict', async () => {
@@ -195,7 +206,9 @@ describe('Quick-add activity', () => {
 
     await user.click(screen.getByRole('button', { name: 'Recargar el viaje' }))
 
-    expect(await screen.findByRole('heading', { name: 'Lisboa y Sintra' })).toBeVisible()
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa y Sintra' })
+    expect(heading).toBeVisible()
+    expect(heading).toHaveFocus()
     expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
   })
 
