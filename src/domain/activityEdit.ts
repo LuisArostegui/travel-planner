@@ -16,8 +16,10 @@ function findActivity(trip: Trip, id: Id): Activity {
   return found
 }
 
-function stampNow(deps: CreateDeps): string {
-  return (deps.now ?? (() => new Date()))().toISOString()
+/** Now, but always strictly later than `previous`, so the trip's version moves on every write. */
+function stampNow(deps: CreateDeps, previous: string): string {
+  const now = (deps.now ?? (() => new Date()))().getTime()
+  return new Date(Math.max(now, Date.parse(previous) + 1)).toISOString()
 }
 
 /** Adds an activity on a trip date. Throws when the date is outside the trip. */
@@ -27,7 +29,7 @@ export function addActivity(
   details: Pick<ActivityDetails, 'title' | 'time'>,
   deps: CreateDeps = {},
 ): Trip {
-  const stamp = stampNow(deps)
+  const stamp = stampNow(deps, trip.updatedAt)
   const activity = createActivity(
     { title: details.title, date, ...(details.time ? { time: details.time } : {}) },
     { ...deps, now: () => new Date(stamp) },
@@ -53,7 +55,7 @@ export function updateActivity(
   return tripSchema.parse({
     ...trip,
     activities: trip.activities.map((a) => (a.id === id ? updated : a)),
-    updatedAt: stampNow(deps),
+    updatedAt: stampNow(deps, trip.updatedAt),
   })
 }
 
@@ -62,6 +64,6 @@ export function removeActivity(trip: Trip, id: Id, deps: CreateDeps = {}): Trip 
   return tripSchema.parse({
     ...trip,
     activities: trip.activities.filter((a) => a.id !== id),
-    updatedAt: stampNow(deps),
+    updatedAt: stampNow(deps, trip.updatedAt),
   })
 }

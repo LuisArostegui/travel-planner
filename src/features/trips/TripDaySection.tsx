@@ -96,6 +96,7 @@ export function TripDaySection({
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
+            data-today={isToday || undefined}
             className="font-display text-day focus-visible:shadow-none focus-visible:outline-none md:scroll-mt-6"
           >
             {strings.trip.dayTitle(day.number)}{' '}

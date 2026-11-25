@@ -621,3 +621,50 @@ describe('Final fix wave', () => {
     await screen.findByRole('button', { name: /Castelo/ })
   })
 })
+
+describe('Codex fixes', () => {
+  it('shows the saved code as text and copies it, whatever the input says', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await day(5)
+    await user.click(within(region).getByRole('button', { name: 'Cena de despedida' }))
+    // After `userEvent.setup()`, which installs its own clipboard stub.
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const input = screen.getByLabelText('Código de reserva (opcional)')
+    await user.clear(input)
+    await user.type(input, 'ZX99')
+
+    expect(within(region).getByText('AB12')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Copiar código' }))
+
+    expect(writeText).toHaveBeenCalledWith('AB12')
+  })
+
+  it('announces "Borrando…" inside the dialog while the delete is pending', async () => {
+    const real = await repositoryWith([trip])
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const saveTrip = vi.fn(async (...args: Parameters<TripRepository['saveTrip']>) => {
+      await held
+      return real.saveTrip(...args)
+    })
+    const { user } = renderAt(`/trips/${trip.id}`, { ...real, saveTrip })
+    await expandStop(user, 'Tranvía 28')
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+    const dialog = await screen.findByRole('dialog')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar actividad' }))
+
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .map((el) => el.textContent),
+    ).toContain('Borrando…')
+    release()
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+})

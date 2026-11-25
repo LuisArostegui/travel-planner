@@ -28,10 +28,17 @@ function LoadedTrip({ tripId }: { tripId: string }) {
   const refocus = useRef(false)
 
   useEffect(() => {
-    // The reload button unmounted with the old itinerary: focus returns to the destination.
+    // The reload button unmounted with the old itinerary.
     if (refocus.current && trip.status !== 'loading') {
       refocus.current = false
-      document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
+      // Where the view lands: today's heading (the itinerary scrolls there), else the
+      // destination, else the view's own heading, else the page itself. Never the body.
+      const target =
+        document.querySelector<HTMLElement>('main [data-today]') ??
+        document.querySelector<HTMLElement>('main h1') ??
+        document.querySelector<HTMLElement>('main h2') ??
+        document.querySelector<HTMLElement>('main')
+      target?.focus({ preventScroll: true })
     }
   }, [trip.status])
 

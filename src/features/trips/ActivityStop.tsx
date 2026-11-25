@@ -65,14 +65,14 @@ function EditFields({
   form,
   ids,
   saving,
-  hasSavedCode,
+  savedCode,
   onCopy,
   copyNote,
 }: {
   form: ActivityForm
   ids: FieldIds
   saving: boolean
-  hasSavedCode: boolean
+  savedCode: string | undefined
   onCopy: () => void
   copyNote: string
 }) {
@@ -146,17 +146,20 @@ function EditFields({
         <label htmlFor={ids.code} className="text-meta font-bold">
           {copy.bookingCodeLabel} {optional}
         </label>
-        <div className="flex items-center gap-2">
-          <input
-            id={ids.code}
-            type="text"
-            autoComplete="off"
-            value={values.bookingCode}
-            onChange={change('bookingCode')}
-            readOnly={saving}
-            className={ui.field}
-          />
-          {hasSavedCode && (
+        <input
+          id={ids.code}
+          type="text"
+          autoComplete="off"
+          value={values.bookingCode}
+          onChange={change('bookingCode')}
+          readOnly={saving}
+          className={ui.field}
+        />
+      </div>
+      {savedCode && (
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 font-bold tabular-nums select-all wrap-anywhere">{savedCode}</p>
             <button
               type="button"
               onClick={onCopy}
@@ -164,14 +167,14 @@ function EditFields({
             >
               {copy.copy}
             </button>
+          </div>
+          {copyNote && (
+            <p aria-hidden="true" className="mt-1 text-meta text-pizarra">
+              {copyNote}
+            </p>
           )}
         </div>
-        {copyNote && (
-          <p aria-hidden="true" className="mt-1 text-meta text-pizarra">
-            {copyNote}
-          </p>
-        )}
-      </div>
+      )}
     </>
   )
 }
@@ -278,7 +281,7 @@ function EditForm({
           form={form}
           ids={ids}
           saving={saving}
-          hasSavedCode={Boolean(activity.bookingCode)}
+          savedCode={activity.bookingCode}
           onCopy={() => void copyCode()}
           copyNote={copyNote}
         />

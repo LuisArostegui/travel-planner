@@ -103,6 +103,9 @@ export function DeleteActivityDialog({
         <p id={bodyId} className="mt-4 text-body">
           {copy.deleteBody(day.number)}
         </p>
+        <p role="status" className="sr-only">
+          {busy ? copy.deleting : ''}
+        </p>
         {failure && (
           <WriteFailureMessage failure={failure} onReload={onReload} titles={deleteFailureTitles} />
         )}

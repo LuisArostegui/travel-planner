@@ -86,3 +86,20 @@ describe('removeActivity', () => {
     expect(() => removeActivity(lisbonTrip(), 'missing')).toThrow()
   })
 })
+
+describe('updatedAt', () => {
+  it('is strictly later than the trip even when the clock reads the same instant', () => {
+    const trip = lisbonTrip()
+    const same = { ...testDeps(), now: () => new Date(trip.updatedAt) }
+    const id = byTitle(trip, 'Tranvía 28').id
+
+    const added = addActivity(trip, '2026-03-13', { title: 'X' }, same)
+    const updated = updateActivity(trip, id, { title: 'Tranvía' }, same)
+    const removed = removeActivity(trip, id, same)
+
+    for (const next of [added, updated, removed]) {
+      expect(Date.parse(next.updatedAt)).toBeGreaterThan(Date.parse(trip.updatedAt))
+    }
+    expect(added.updatedAt).toBe(byTitle(added, 'X').createdAt)
+  })
+})
