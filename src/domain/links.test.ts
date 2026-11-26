@@ -11,6 +11,7 @@ describe('parseLinkUrl', () => {
     ['www.example.com', 'https://www.example.com/'],
     ['HTTPS://EXAMPLE.COM/Reserva?id=1#x', 'https://example.com/Reserva?id=1#x'],
     ['https://müller.de', 'https://xn--mller-kva.de/'],
+    ['civitatis.com:8080/x', 'https://civitatis.com:8080/x'],
   ])('accepts %j as %j', (text, url) => {
     expect(parseLinkUrl(text)).toEqual({ ok: true, url })
   })
@@ -26,12 +27,18 @@ describe('parseLinkUrl', () => {
     expect(parseLinkUrl(text)).toEqual({ ok: false, error: 'linkProtocol' })
   })
 
-  it.each(['', '   ', 'reserva', 'https://', 'https://localhost', 'http://a b.com', 'https:///x'])(
-    'rejects the invalid %j',
-    (text) => {
-      expect(parseLinkUrl(text)).toEqual({ ok: false, error: 'linkInvalid' })
-    },
-  )
+  it.each([
+    '',
+    '   ',
+    'reserva',
+    'https://',
+    'https://localhost',
+    'localhost:3000',
+    'http://a b.com',
+    'https:///x',
+  ])('rejects the invalid %j', (text) => {
+    expect(parseLinkUrl(text)).toEqual({ ok: false, error: 'linkInvalid' })
+  })
 
   it('rejects a link over 2000 characters', () => {
     expect(parseLinkUrl(`https://example.com/${'a'.repeat(2000)}`)).toEqual({

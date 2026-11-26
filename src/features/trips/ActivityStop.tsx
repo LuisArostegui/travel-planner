@@ -299,7 +299,12 @@ function EditForm({
     matchesRef.current = matches
   })
   const deleteButton = useRef<HTMLButtonElement>(null)
-  const form = useActivityForm(activityValues(activity, trip.currency), savingRef, trip.currency)
+  const form = useActivityForm(
+    activityValues(activity, trip.currency),
+    savingRef,
+    trip.currency,
+    activity.location,
+  )
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
   const [copyNote, setCopyNote] = useState('')

@@ -136,6 +136,7 @@ describe('parseLocationInput', () => {
   it.each([
     'https://www.openstreetmap.org/#map=15/38.7/-9.1',
     'https://www.google.com/search?q=lisboa',
+    'https://www.google.com/mapsfoo/@38.7,-9.1,15z',
     'https://evil.example/maps/@38.7,-9.1,15z',
     'https://google.com.evil.example/maps/@38.7,-9.1,15z',
     'javascript:alert(1)',

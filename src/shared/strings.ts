@@ -126,6 +126,7 @@ export const strings = {
   },
   budget: {
     tripTitle: 'Coste previsto del viaje',
+    noTotal: 'Aún sin costes en la ruta ni en estancias',
     inActivities: (amount: string) => `${amount} en actividades`,
     inStays: (amount: string) => `${amount} en estancias`,
     inIdeas: (amount: string) => `${amount} en ideas (aparte)`,

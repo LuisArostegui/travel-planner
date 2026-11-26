@@ -81,6 +81,23 @@ describe('Costs and budget (TP-19)', () => {
     expect(await heading(2)).not.toContain('coste')
   })
 
+  it('never shows 0 € as the total when only ideas have costs', async () => {
+    const ideasOnly = tripSchema.parse({
+      ...withCosts(trip, { Sintra: 900 }),
+      activities: withCosts(trip, { Sintra: 900 }).activities.map((a) => {
+        if (a.date === null) return a
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { cost, ...rest } = a
+        return rest
+      }),
+    })
+    renderAt(`/trips/${ideasOnly.id}`, await repositoryWith([ideasOnly]))
+    await dayRegion(1)
+    expect(tripSummary()).toBe(
+      'Coste previsto del viajeAún sin costes en la ruta ni en estancias9 € en ideas (aparte)',
+    )
+  })
+
   it('saves a cost, updates the totals and keeps them after a reload', async () => {
     const repository = await repositoryWith([trip])
     const { user, unmount } = renderAt(`/trips/${trip.id}`, repository)

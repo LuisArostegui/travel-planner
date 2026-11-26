@@ -3,7 +3,9 @@ import type { Link } from './schema'
 export type LinkUrlError = 'linkInvalid' | 'linkProtocol'
 
 const MAX_LINK_LENGTH = 2000
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i
+/** A scheme the person wrote: `x://…`, or one that needs no slashes; "host:8080" is not one. */
+const SCHEME =
+  /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:javascript|data|vbscript|mailto|tel|sms|file|blob|about):)/i
 
 /**
  * Reads a typed link (TP-22): only `http` and `https` (D-21), so a stored `javascript:` URL can

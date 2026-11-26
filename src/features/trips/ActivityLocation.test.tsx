@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tripSchema } from '../../domain'
 import { lisbonTrip } from '../../test/fixtures'
 import { expandStop, renderAt, repositoryWith, statusTexts } from '../../test/tripScreen'
 
@@ -157,6 +158,28 @@ describe('Activity location (TP-20)', () => {
     expect(field().getAttribute('aria-describedby')?.split(' ')).toContain(error?.id)
     const stored = await repository.getTrip(trip.id)
     expect(stored?.activities.find((a) => a.title === 'Tranvía 28')).not.toHaveProperty('location')
+  })
+
+  it('keeps a stored address next to coordinates when another field is saved', async () => {
+    const location = {
+      address: 'Torre de Belém',
+      coordinates: { latitude: 38.6916, longitude: -9.216 },
+    }
+    const imported = tripSchema.parse({
+      ...trip,
+      activities: trip.activities.map((a) => (a.title === 'Oceanário' ? { ...a, location } : a)),
+    })
+    const repository = await repositoryWith([imported])
+    const { user } = renderAt(`/trips/${imported.id}`, repository)
+    await expandStop(user, 'Oceanário')
+    expect(field()).toHaveValue('38.6916, -9.216')
+    await user.type(screen.getByRole('textbox', { name: 'Coste en € (opcional)' }), '19')
+    await user.click(save())
+    await waitFor(() => {
+      expect(statusTexts()).toContain('Cambios guardados')
+    })
+    const stored = await repository.getTrip(imported.id)
+    expect(stored?.activities.find((a) => a.title === 'Oceanário')?.location).toEqual(location)
   })
 
   it('removes the location when the field is cleared', async () => {

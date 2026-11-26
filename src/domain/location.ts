@@ -96,7 +96,8 @@ function readLink(text: string): LocationInputResult {
     return { ok: false, error: 'mapsShortLink' }
   }
   const isGoogle = GOOGLE_HOST.test(host)
-  if (!isGoogle || (!host.startsWith('maps.') && !url.pathname.startsWith('/maps'))) {
+  const mapsPath = url.pathname === '/maps' || url.pathname.startsWith('/maps/')
+  if (!isGoogle || (!host.startsWith('maps.') && !mapsPath)) {
     return { ok: false, error: 'notMapsLink' }
   }
   return readGoogleMapsUrl(url)

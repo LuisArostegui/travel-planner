@@ -140,6 +140,35 @@ describe('validateActivityForm', () => {
   })
 })
 
+describe('keeping a saved location', () => {
+  const saved = {
+    address: 'Torre de Belém',
+    coordinates: { latitude: 38.6916, longitude: -9.216 },
+  }
+
+  it('keeps every field of the saved location when its text is untouched', () => {
+    const values = { ...base, location: '38.6916, -9.216' }
+    expect(validateActivityForm(values, 'EUR', saved)).toEqual({
+      ok: true,
+      details: { title: 'Belém', location: saved, links: [] },
+    })
+  })
+
+  it('keeps a saved link the parser would now reject, while untouched', () => {
+    const short = { mapsUrl: 'https://maps.app.goo.gl/x' }
+    expect(
+      validateActivityForm({ ...base, location: 'https://maps.app.goo.gl/x' }, 'EUR', short),
+    ).toEqual({ ok: true, details: { title: 'Belém', location: short, links: [] } })
+  })
+
+  it('reads the field again once it changes', () => {
+    expect(validateActivityForm({ ...base, location: 'Lisboa' }, 'EUR', saved)).toEqual({
+      ok: true,
+      details: { title: 'Belém', location: { address: 'Lisboa' }, links: [] },
+    })
+  })
+})
+
 describe('validateLinks', () => {
   const row = (id: string, url: string, label = '') => ({ id, url, label })
 

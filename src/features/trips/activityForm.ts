@@ -11,7 +11,9 @@ import {
   parseLocationInput,
   type Link,
   type LinkUrlError,
+  type Location,
   type LocationInputError,
+  type LocationInputResult,
 } from '../../domain'
 import { costInputValue, parseCostInput, type CostInputError } from './costInput'
 
@@ -121,14 +123,23 @@ const activityFormSchema = z.object({
   bookingCode: z.string().trim(),
 })
 
-/** Validates the form; `currency` (the trip's) sets how many decimals a cost may have. */
+/**
+ * Validates the form; `currency` (the trip's) sets how many decimals a cost may have. While the
+ * location field still shows `savedLocation` as it was loaded, the saved location is kept whole:
+ * the field shows one form of it, and reading that text back could drop an address stored next
+ * to coordinates, or reject a link saved before the current rules.
+ */
 export function validateActivityForm(
   values: ActivityFormValues,
   currency = 'EUR',
+  savedLocation?: Location,
 ): { ok: true; details: ActivityDetails } | { ok: false; errors: ActivityFormErrors } {
   const parsed = activityFormSchema.safeParse(values)
   const cost = parseCostInput(values.cost, currencyFractionDigits(currency))
-  const location = parseLocationInput(values.location)
+  const location: LocationInputResult =
+    savedLocation && values.location === locationInputValue(savedLocation)
+      ? { ok: true, location: savedLocation }
+      : parseLocationInput(values.location)
   const links = validateLinks(values.links)
   const linksOk = Object.keys(links.errors).length === 0
   if (!parsed.success || !cost.ok || !location.ok || !linksOk) {

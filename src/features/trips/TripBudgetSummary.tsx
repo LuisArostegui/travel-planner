@@ -24,7 +24,11 @@ export function TripBudgetSummary({ budget, currency }: { budget: TripBudget; cu
   return (
     <div className="mt-6">
       <p className="text-meta text-pizarra">{copy.tripTitle}</p>
-      <p className="font-display text-card tabular-nums">{money(total ?? 0)}</p>
+      {total === null ? (
+        <p className="font-bold">{copy.noTotal}</p>
+      ) : (
+        <p className="font-display text-card tabular-nums">{money(total)}</p>
+      )}
       {parts.length > 0 && (
         <p className="mt-1 text-meta text-pizarra tabular-nums">{parts.join(' · ')}</p>
       )}
