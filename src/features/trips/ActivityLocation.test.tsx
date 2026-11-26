@@ -182,6 +182,25 @@ describe('Activity location (TP-20)', () => {
     expect(stored?.activities.find((a) => a.title === 'Oceanário')?.location).toEqual(location)
   })
 
+  it('offers the actions for a stored bare Google Maps link that holds coordinates', async () => {
+    const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=38.7139%2C-9.1334'
+    const bare = tripSchema.parse({
+      ...trip,
+      activities: trip.activities.map((a) =>
+        a.title === 'Oceanário' ? { ...a, location: { mapsUrl } } : a,
+      ),
+    })
+    const { user } = renderAt(`/trips/${bare.id}`, await repositoryWith([bare]))
+    await expandStop(user, 'Oceanário')
+    expect(screen.getByRole('button', { name: 'Copiar coordenadas' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Abrir en…' }))
+    expect(mapLinks().map((l) => l.href)).toEqual([
+      'https://www.google.com/maps/search/?api=1&query=38.7139%2C-9.1334',
+      'https://maps.apple.com/place?coordinate=38.7139%2C-9.1334',
+      'https://waze.com/ul?ll=38.7139%2C-9.1334&navigate=yes',
+    ])
+  })
+
   it('removes the location when the field is cleared', async () => {
     const repository = await repositoryWith([trip])
     const { user } = renderAt(`/trips/${trip.id}`, repository)

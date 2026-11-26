@@ -245,6 +245,8 @@ export const strings = {
     keepData: (count: number) =>
       count === 1 ? 'Conserva todos sus datos.' : 'Conservan todos sus datos.',
     currencyNotConverted: 'Los importes guardados no se convierten: solo cambia la moneda.',
+    costsOverflow:
+      'Con esta moneda, algún importe sería demasiado grande para guardarlo. Elige otra moneda o revisa los importes.',
     costsRounded:
       'La nueva moneda no tiene decimales, así que los importes con céntimos se redondean.',
     stayLabel: (name: string, range: string) => `«${name}» (${range})`,

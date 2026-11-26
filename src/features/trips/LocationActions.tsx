@@ -1,5 +1,11 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { formatCoordinates, mapsLinks, type Location, type MapsLinks } from '../../domain'
+import {
+  formatCoordinates,
+  mapsLinks,
+  readableLocation,
+  type Location,
+  type MapsLinks,
+} from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 
@@ -27,8 +33,10 @@ export function LocationActions({
   const toggle = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [copyNote, setCopyNote] = useState('')
-  const links = mapsLinks(location)
-  const { coordinates, address } = location
+  // A stored location with only a maps link is read with the field's parser (schema v1).
+  const readable = readableLocation(location)
+  const links = mapsLinks(readable)
+  const { coordinates, address } = readable
   if (!links) return null
 
   const coordinatesText = coordinates ? formatCoordinates(coordinates) : undefined

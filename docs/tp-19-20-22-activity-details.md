@@ -15,6 +15,7 @@ Status: implemented on `feat/tp-19-20-22-activity-details` (2026-11-26), one com
 - **Budget rules (D-25)** in `src/domain/budget.ts`, pure and tested: day = activities placed on that day; trip = placed activities + stays (a stay counts whole); ideas = activities with `date: null`, apart and never in a total. A sum is `null` when no item has a cost, so "no cost" never reads as `0 €`. Placing and returning an idea are covered by moving `date` in the tests; the actions arrive with TP-21, and the stay and idea interfaces with TP-23 and TP-21.
 - **"Por coste"** joins "Ordenar" (D-72): highest cost first, a cost of 0 before no cost, then the default order (time, creation instant, id), so the order is total. `sort=cost` lives in the URL like the other sorts.
 - `updateActivity` now owns `cost`: an absent cost removes it, like time, category and booking code.
+- **Untouched stored cost:** while the cost field shows the stored amount, saving keeps it even above the input limit (schema v1 has none); the limit applies once the field changes.
 - **Changing the trip currency** (Edit trip, TP-10) keeps the amount people see, as its warning promises ("no se convierten: solo cambia la moneda"): `planTripEdit` rescales stored minor units when the decimals differ, so 45 € (4500) becomes 45 ¥ (45) and back. When the new currency has fewer decimals and a cost had cents, it is rounded and Edit trip adds "La nueva moneda no tiene decimales, así que los importes con céntimos se redondean." (found in the Codex review: without it, 45 € displayed as 4500 ¥).
 
 ### Decisions to confirm with the owner
@@ -30,7 +31,7 @@ Status: implemented on `feat/tp-19-20-22-activity-details` (2026-11-26), one com
 - **One field** in the edit form, after "Categoría": "Ubicación (opcional)", placeholder "Dirección, coordenadas o enlace", help "Una dirección, unas coordenadas como 38.7139, -9.1334 o un enlace de Google Maps." (the canvas has a single field too).
 - **Parser** (`parseLocationInput` in `src/domain/location.ts`, pure, unit-tested with valid and invalid cases), first match wins:
   1. Empty: no location (the field is removed).
-  2. A link (`scheme://`, or `javascript:`, `data:`, `vbscript:`): only `http(s)` Google Maps links on `google.<tld>` (`/maps…` or `maps.google.<tld>`) are read. Coordinates come from the place pin `!3d…!4d…`, then the `query`, `q`, `ll`, `center` or `destination` parameter, then the map centre `@lat,lng`; a `/maps/place/<name>` segment or a text query becomes the address. The link is kept as `mapsUrl`. Short links (`maps.app.goo.gl`, `goo.gl/maps`) are rejected because reading them needs the network; other sites are rejected.
+  2. A link (`scheme://`, or `javascript:`, `data:`, `vbscript:`): only `http(s)` Google Maps links on `google.<tld>` (`/maps…` or `maps.google.<tld>`) are read. Coordinates come from the place pin `!3d…!4d…`, then a place or search named in the path (`/maps/place/<name>`, `/maps/search/<query>`; coordinates written there count as coordinates), then the `query`, `q`, `ll`, `center` or `destination` parameter. The map centre `@lat,lng` is only the viewport, so it is used only when the link names nothing else: `/maps/search/Castelo+de+S.+Jorge/@38.72,-9.14,13z` opens "Castelo de S. Jorge", not the centre. A named place or a text query becomes the address. The link is kept as `mapsUrl`. Short links (`maps.app.goo.gl`, `goo.gl/maps`) are rejected because reading them needs the network; other sites are rejected.
   3. A pair of numbers (`38.7139, -9.1334`, also `;` or spaces between them): coordinates, latitude −90…90 and longitude −180…180.
   4. Text made only of digits, signs and separators that is not a valid pair (for example `38,7139, -9,1334`): rejected as unreadable coordinates.
   5. Anything else, up to 500 characters: a free address. Nothing is geocoded (D-16).
@@ -45,6 +46,7 @@ Status: implemented on `feat/tp-19-20-22-activity-details` (2026-11-26), one com
 | Waze | `https://waze.com/ul?ll=LAT%2CLNG&navigate=yes` | `https://waze.com/ul?q=<address>` | [Waze deep links](https://developers.google.com/waze/deeplinks) |
 
 - **Search** (D-71) now also looks in the address.
+- **Bare maps link (schema v1):** a stored location with only `mapsUrl` is read with the same parser (`readableLocation`) before showing the actions, so a link holding coordinates offers "Abrir en…" and "Copiar coordenadas".
 - **Untouched saved location:** the field shows one form of a saved location (its link, else coordinates, else address). While that text is unchanged, saving keeps the stored location whole, so an address stored next to coordinates (for example from an import) or a link saved under older rules survives editing another field.
 
 ### Decisions to confirm with the owner
@@ -73,6 +75,7 @@ Status: implemented on `feat/tp-19-20-22-activity-details` (2026-11-26), one com
 ## Reviews
 
 - `tp-reviewer` (independent): no blocking findings; fixed an address dropped from imported `{ address, coordinates }` locations, "0 €" shown as the total when only ideas have costs, bare domains with a port and a loose `/maps` path check. Kept: a Google link whose pin is out of range is rejected even if its map centre is valid (the pin wins, as specified).
+- PR #17 review (five findings, each with a regression test written first): `/maps/search/<query>` links opened the map centre; two stored links sharing one id (allowed by schema v1) moved or vanished together, so each editor row now gets its own id on load (the new id is stored on save); a stored location with only `mapsUrl` showed no actions; an untouched stored cost above the input limit blocked unrelated saves; a currency change whose rescaled costs are not safe integers threw during render, and now shows "Con esta moneda, algún importe sería demasiado grande para guardarlo. …" on "Moneda" and blocks that save without touching the data.
 - Codex (`review --base main`): fixed the currency rescale above, `12 50` read as 1250, links the storage schema refuses (bare IPs) and long saved links blocking unrelated edits.
 
 ## Verification

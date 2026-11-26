@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import { formatShortDate } from '../../shared/format'
 import { AlertIcon } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
@@ -55,11 +55,16 @@ export function TripFormFields({
   locked,
   currencies,
   datesNotice,
+  currencyError,
+  currencyRef,
 }: {
   form: TripForm
   locked: boolean
   currencies: readonly string[]
   datesNotice?: DatesNotice
+  /** An error about the chosen currency, shown under "Moneda" and linked to it. */
+  currencyError?: string | undefined
+  currencyRef?: Ref<HTMLSelectElement> | undefined
 }) {
   const ids = {
     destination: useId(),
@@ -69,6 +74,7 @@ export function TripFormFields({
     start: useId(),
     end: useId(),
     currency: useId(),
+    currencyError: useId(),
     destinationError: useId(),
     startError: useId(),
     endError: useId(),
@@ -181,10 +187,13 @@ export function TripFormFields({
           {copy.currencyLabel}
         </label>
         <select
+          ref={currencyRef}
           id={ids.currency}
           value={values.currency}
           onChange={change('currency')}
           aria-disabled={locked || undefined}
+          aria-invalid={currencyError ? true : undefined}
+          aria-describedby={currencyError ? ids.currencyError : undefined}
           className={controlClass}
         >
           {currencies.map((code) => (
@@ -193,6 +202,7 @@ export function TripFormFields({
             </option>
           ))}
         </select>
+        {currencyError && <FieldError id={ids.currencyError}>{currencyError}</FieldError>}
       </div>
     </>
   )

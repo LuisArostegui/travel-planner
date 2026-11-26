@@ -261,6 +261,40 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     expect(next.activities.find((a) => a.title === 'Cena de despedida')?.cost).toBe(4500)
   })
 
+  it('a currency whose rescaled costs overflow shows an error on Moneda and saves nothing', async () => {
+    const lisbon = lisbonTrip()
+    const trip = tripSchema.parse({
+      ...lisbon,
+      currency: 'JPY',
+      activities: lisbon.activities.map((a) =>
+        a.title === 'Tranvía 28' ? { ...a, cost: 100_000_000_000_000 } : a,
+      ),
+    })
+    const { user, real, saveTrip } = await openEdit(trip)
+
+    await user.selectOptions(currency(), 'Euro (€)')
+    const message =
+      'Con esta moneda, algún importe sería demasiado grande para guardarlo. Elige otra moneda o revisa los importes.'
+    expect(currency()).toHaveAttribute('aria-invalid', 'true')
+    expect(currency()).toHaveAccessibleDescription(message)
+
+    await user.click(save())
+    expect(currency()).toHaveFocus()
+    expect(saveTrip).not.toHaveBeenCalled()
+    expect((await stored(real, trip.id)).currency).toBe('JPY')
+
+    // The form still works: back to yen, the error leaves and a save goes through.
+    await user.selectOptions(currency(), 'Yen japonés (¥)')
+    expect(currency()).not.toHaveAttribute('aria-invalid')
+    await user.clear(screen.getByLabelText('Destino'))
+    await user.type(screen.getByLabelText('Destino'), 'Oporto')
+    await user.click(save())
+    await screen.findByRole('heading', { level: 1, name: 'Oporto' })
+    expect(
+      (await stored(real, trip.id)).activities.find((a) => a.title === 'Tranvía 28')?.cost,
+    ).toBe(100_000_000_000_000)
+  })
+
   it('changing to a currency without decimals keeps the amounts and warns about rounding', async () => {
     const lisbon = lisbonTrip()
     const trip = tripSchema.parse({

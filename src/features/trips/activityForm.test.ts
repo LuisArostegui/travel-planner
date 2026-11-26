@@ -177,6 +177,19 @@ describe('keeping a saved location', () => {
     })
   })
 
+  it('keeps an untouched saved cost above the input limit, and applies it once changed', () => {
+    const cost = 1_000_000_000_000
+    const untouched = { ...base, cost: '10000000000' }
+    expect(validateActivityForm(untouched, 'EUR', { cost })).toEqual({
+      ok: true,
+      details: { title: 'Belém', cost, links: [] },
+    })
+    expect(validateActivityForm({ ...base, cost: '10000000001' }, 'EUR', { cost })).toEqual({
+      ok: false,
+      errors: { cost: 'costTooHigh' },
+    })
+  })
+
   it('reads the field again once it changes', () => {
     expect(
       validateActivityForm({ ...base, location: 'Lisboa' }, 'EUR', { location: saved }),
@@ -227,6 +240,23 @@ describe('validateLinks', () => {
 })
 
 describe('activityValues', () => {
+  it('gives a repeated stored link id a new one, so every row has its own identity', () => {
+    const shared = '00000000-0000-4000-8000-0000000000ff'
+    const activity = {
+      id: 'a1',
+      title: 'Torre',
+      date: null,
+      links: [
+        { id: shared, url: 'https://a.example/' },
+        { id: shared, url: 'https://b.example/' },
+      ],
+    } as unknown as Activity
+    const rows = activityValues(activity, 'EUR').links
+    expect(rows[0]?.id).toBe(shared)
+    expect(rows[1]?.id).not.toBe(shared)
+    expect(rows.map((r) => r.url)).toEqual(['https://a.example/', 'https://b.example/'])
+  })
+
   it('maps stored links to editor rows', () => {
     const activity = {
       id: 'a1',

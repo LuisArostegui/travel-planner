@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tripSchema } from '../../domain'
 import { lisbonTrip } from '../../test/fixtures'
 import { expandStop, renderAt, repositoryWith, statusTexts } from '../../test/tripScreen'
 
@@ -143,6 +144,82 @@ describe('Activity links (TP-22)', () => {
       expect(statusTexts()).toContain('Cambios guardados')
     })
     expect((await stored(repository, 'Cena de despedida'))?.links).toEqual([])
+  })
+
+  describe('two stored links sharing one id (allowed by schema v1)', () => {
+    const sharedId = '00000000-0000-4000-8000-0000000000ff'
+    const cena = trip.activities.find((a) => a.title === 'Cena de despedida')
+    const twins = tripSchema.parse({
+      ...trip,
+      activities: trip.activities.map((a) =>
+        a === cena
+          ? {
+              ...a,
+              links: [
+                { id: sharedId, url: 'https://a.example/uno', label: 'Uno' },
+                { id: sharedId, url: 'https://b.example/dos', label: 'Dos' },
+              ],
+            }
+          : a,
+      ),
+    })
+
+    async function openTwins() {
+      const repository = await repositoryWith([twins])
+      const view = renderAt(`/trips/${twins.id}`, repository)
+      await expandStop(view.user, 'Cena de despedida')
+      return { repository, ...view }
+    }
+
+    async function storedTwins(repository: Awaited<ReturnType<typeof repositoryWith>>) {
+      const t = await repository.getTrip(twins.id)
+      return t?.activities.find((a) => a.title === 'Cena de despedida')?.links ?? []
+    }
+
+    async function saveAndWait(user: Awaited<ReturnType<typeof openTwins>>['user']) {
+      await user.click(save())
+      await waitFor(() => {
+        expect(statusTexts()).toContain('Cambios guardados')
+      })
+    }
+
+    it('moves only the chosen row and keeps both after a reload', async () => {
+      const { repository, user, unmount } = await openTwins()
+      screen.getByRole('button', { name: 'Bajar enlace 1' }).focus()
+      await user.keyboard('{Enter}')
+      expect(urlField(1)).toHaveValue('https://b.example/dos')
+      expect(urlField(2)).toHaveValue('https://a.example/uno')
+      await saveAndWait(user)
+
+      const links = await storedTwins(repository)
+      expect(links.map((l) => l.url)).toEqual(['https://b.example/dos', 'https://a.example/uno'])
+      expect(new Set(links.map((l) => l.id)).size).toBe(2)
+
+      unmount()
+      const reloaded = renderAt(`/trips/${twins.id}`, repository)
+      await expandStop(reloaded.user, 'Cena de despedida')
+      expect(savedLinks().map((l) => l.href)).toEqual([
+        'https://b.example/dos',
+        'https://a.example/uno',
+      ])
+    })
+
+    it('edits only the chosen row', async () => {
+      const { repository, user } = await openTwins()
+      await user.clear(labelField(2))
+      await user.type(labelField(2), 'Menú')
+      expect(labelField(1)).toHaveValue('Uno')
+      await saveAndWait(user)
+      expect((await storedTwins(repository)).map((l) => l.label)).toEqual(['Uno', 'Menú'])
+    })
+
+    it('removes only the chosen row', async () => {
+      const { repository, user } = await openTwins()
+      await user.click(screen.getByRole('button', { name: 'Quitar enlace 1' }))
+      expect(urlField(1)).toHaveValue('https://b.example/dos')
+      await saveAndWait(user)
+      expect((await storedTwins(repository)).map((l) => l.url)).toEqual(['https://b.example/dos'])
+    })
   })
 
   it.each([

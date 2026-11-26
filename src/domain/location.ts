@@ -46,7 +46,12 @@ function safeDecode(text: string): string {
   }
 }
 
-/** Coordinates and a place name from a Google Maps link, in order of precision. */
+/**
+ * Coordinates and a place name from a Google Maps link, in order of precision: the place pin
+ * (`!3d…!4d…`), then the place or search named in the path (`/maps/place/<name>`,
+ * `/maps/search/<query>`), then a coordinate query parameter. The map centre (`@lat,lng`) is
+ * only the viewport, so it is used only when the link names nothing else.
+ */
 function readGoogleMapsUrl(url: URL): LocationInputResult {
   const decoded = safeDecode(url.pathname + url.hash)
   const pin = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(decoded)
@@ -55,19 +60,18 @@ function readGoogleMapsUrl(url: URL): LocationInputResult {
   const queried = ['query', 'q', 'll', 'center', 'destination']
     .map((key) => params.get(key))
     .find((value) => value !== null && value.trim() !== '')
+  const pathName = /\/maps\/(?:place|search)\/([^/@]+)/.exec(url.pathname)?.[1]
+  const named = pathName ? safeDecode(pathName.replaceAll('+', ' ')).trim() : undefined
+  const namedPair = readPair(named)
 
   let coordinates: CoordinatesResult | undefined
   if (pin?.[1] && pin[2]) coordinates = toCoordinates(pin[1], pin[2])
+  else if (namedPair) coordinates = namedPair
   else if (readPair(queried)) coordinates = readPair(queried)
-  else if (centre?.[1] && centre[2]) coordinates = toCoordinates(centre[1], centre[2])
+  else if (!named && centre?.[1] && centre[2]) coordinates = toCoordinates(centre[1], centre[2])
   if (coordinates && !coordinates.ok) return { ok: false, error: 'coordinatesOutOfRange' }
 
-  const placeName = /\/maps\/place\/([^/@]+)/.exec(url.pathname)?.[1]
-  const name = placeName
-    ? safeDecode(placeName.replaceAll('+', ' ')).trim()
-    : coordinates
-      ? undefined
-      : queried?.trim()
+  const name = named && !namedPair ? named : coordinates ? undefined : queried?.trim()
   const address = name && name.length <= MAX_ADDRESS_LENGTH ? name : undefined
 
   if (!coordinates && !address) return { ok: false, error: 'mapsLinkUnreadable' }
@@ -123,6 +127,19 @@ export function parseLocationInput(raw: string): LocationInputResult {
   if (NUMBERS_ONLY.test(text)) return { ok: false, error: 'coordinatesUnreadable' }
   if (text.length > MAX_ADDRESS_LENGTH) return { ok: false, error: 'tooLong' }
   return { ok: true, location: { address: text } }
+}
+
+/**
+ * A saved location as the actions need it. A schema v1 location may hold only `mapsUrl`; when
+ * address and coordinates are both missing, the link is read with the same parser as the field,
+ * so the coordinates or place it names can be opened and copied. Anything else is returned as is.
+ */
+export function readableLocation(location: Location): Location {
+  if (location.address !== undefined || location.coordinates !== undefined || !location.mapsUrl) {
+    return location
+  }
+  const parsed = parseLocationInput(location.mapsUrl)
+  return parsed.ok && parsed.location ? { ...parsed.location, mapsUrl: location.mapsUrl } : location
 }
 
 /** "38.7139, -9.1334": what "Copiar coordenadas" copies and the field shows. */

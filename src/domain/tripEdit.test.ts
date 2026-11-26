@@ -157,6 +157,26 @@ describe('planTripEdit', () => {
     expect(euro.trip?.activities[3]?.cost).toBe(4500)
   })
 
+  it('blocks a currency change whose rescaled costs would not be safe integers', () => {
+    const lisbon = lisbonTrip({ stays: true })
+    const yenTrip = {
+      ...lisbon,
+      currency: 'JPY',
+      activities: lisbon.activities.map((a, i) =>
+        i === 0 ? { ...a, cost: 100_000_000_000_000 } : a,
+      ),
+    }
+    const before = structuredClone(yenTrip)
+    let plan: ReturnType<typeof planTripEdit> | undefined
+    expect(() => {
+      plan = planTripEdit(yenTrip, input({ currency: 'EUR' }), { now })
+    }).not.toThrow()
+    expect(plan?.trip).toBeNull()
+    expect(plan?.costsOverflow).toBe(true)
+    expect(yenTrip).toEqual(before)
+    expect(planTripEdit(yenTrip, input({ currency: 'JPY' }), { now }).costsOverflow).toBe(false)
+  })
+
   it('rounds cents away, and says so, when the new currency has no decimals', () => {
     const lisbon = lisbonTrip({ stays: true })
     const withCents = {

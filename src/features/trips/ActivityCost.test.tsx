@@ -144,6 +144,22 @@ describe('Costs and budget (TP-19)', () => {
     expect(screen.queryByText('Coste previsto del viaje')).toBeNull()
   })
 
+  it('saves a renamed activity whose stored cost is above the input limit', async () => {
+    const huge = withCosts(trip, { 'Tranvía 28': 1_000_000_000_000 })
+    const repository = await repositoryWith([huge])
+    const { user } = renderAt(`/trips/${huge.id}`, repository)
+    await expandStop(user, /Tranvía 28/)
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Tranvía 28 E')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => {
+      expect(statusTexts()).toContain('Cambios guardados')
+    })
+    const stored = await repository.getTrip(huge.id)
+    expect(stored?.activities.find((a) => a.title === 'Tranvía 28 E')?.cost).toBe(1_000_000_000_000)
+  })
+
   it.each([
     ['-5', 'El coste no puede ser negativo.'],
     ['doce', 'Escribe solo el importe, por ejemplo 12,50.'],

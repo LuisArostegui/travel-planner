@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { formatCoordinates, locationInputValue, mapsLinks, parseLocationInput } from './location'
+import {
+  formatCoordinates,
+  locationInputValue,
+  mapsLinks,
+  parseLocationInput,
+  readableLocation,
+} from './location'
 import { locationSchema } from './schema'
 
 describe('parseLocationInput', () => {
@@ -66,6 +72,36 @@ describe('parseLocationInput', () => {
       })
     })
 
+    it('opens the searched place of a /maps/search/ path, not the map centre', () => {
+      const url = 'https://www.google.com/maps/search/Castelo+de+S.+Jorge/@38.7223,-9.1393,13z'
+      const result = parseLocationInput(url)
+      expect(result).toEqual({
+        ok: true,
+        location: { address: 'Castelo de S. Jorge', mapsUrl: url },
+      })
+      if (result.ok && result.location) {
+        expect(mapsLinks(result.location)?.waze).toBe(
+          'https://waze.com/ul?q=Castelo%20de%20S.%20Jorge',
+        )
+      }
+    })
+
+    it('opens a named place without a pin by its name, not the map centre', () => {
+      const url = 'https://www.google.com/maps/place/Torre+de+Bel%C3%A9m/@38.69,-9.21,15z'
+      expect(parseLocationInput(url)).toEqual({
+        ok: true,
+        location: { address: 'Torre de Belém', mapsUrl: url },
+      })
+    })
+
+    it('reads coordinates written as the searched place', () => {
+      const url = 'https://www.google.com/maps/search/38.7139,+-9.1334/@38.72,-9.14,13z'
+      expect(parseLocationInput(url)).toEqual({
+        ok: true,
+        location: { coordinates: { latitude: 38.7139, longitude: -9.1334 }, mapsUrl: url },
+      })
+    })
+
     it('reads the map centre when there is no pin', () => {
       const url = 'https://www.google.com/maps/@38.7223,-9.1393,15z'
       expect(parseLocationInput(url)).toEqual({
@@ -117,7 +153,8 @@ describe('parseLocationInput', () => {
     })
 
     it('survives a malformed escape in the link', () => {
-      const url = 'https://www.google.com/maps/place/Bel%E0%A4%A/@38.6916,-9.2160,17z'
+      const url =
+        'https://www.google.com/maps/place/Bel%E0%A4%A/@38.7,-9.2,17z/data=!3d38.6916!4d-9.216'
       const result = parseLocationInput(url)
       expect(result.ok && result.location?.coordinates).toEqual({
         latitude: 38.6916,
@@ -155,6 +192,26 @@ describe('parseLocationInput', () => {
       const result = parseLocationInput(text)
       expect(result.ok && locationSchema.safeParse(result.location).success).toBe(true)
     }
+  })
+})
+
+describe('readableLocation', () => {
+  it('reads a bare maps link with the parser when address and coordinates are missing', () => {
+    const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=38.7139%2C-9.1334'
+    expect(readableLocation({ mapsUrl })).toEqual({
+      coordinates: { latitude: 38.7139, longitude: -9.1334 },
+      mapsUrl,
+    })
+  })
+
+  it('leaves a location with an address or coordinates as it is', () => {
+    const location = { address: 'Rua da Rosa 1', mapsUrl: 'https://www.google.com/maps/@1,2,3z' }
+    expect(readableLocation(location)).toBe(location)
+  })
+
+  it('leaves an unreadable bare link as it is', () => {
+    const location = { mapsUrl: 'https://maps.app.goo.gl/x' }
+    expect(readableLocation(location)).toBe(location)
   })
 })
 

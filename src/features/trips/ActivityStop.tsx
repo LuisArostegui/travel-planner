@@ -300,6 +300,7 @@ function EditForm({
   })
   const deleteButton = useRef<HTMLButtonElement>(null)
   const form = useActivityForm(activityValues(activity, trip.currency), savingRef, trip.currency, {
+    ...(activity.cost === undefined ? {} : { cost: activity.cost }),
     ...(activity.location ? { location: activity.location } : {}),
     links: activity.links,
   })

@@ -5,6 +5,7 @@ import {
   type Activity,
   type ActivityCategory,
   type ActivityDetails,
+  createId,
   currencyFractionDigits,
   locationInputValue,
   parseLinkUrl,
@@ -40,6 +41,7 @@ export type LinkFormError = LinkUrlError | 'linkRequired'
 
 /** What is stored for the activity being edited, kept when its fields are untouched. */
 export interface SavedDetails {
+  cost?: number
   location?: Location
   links?: readonly Link[]
 }
@@ -73,8 +75,22 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
     category: activity.category ?? '',
     location: locationInputValue(activity.location),
     bookingCode: activity.bookingCode ?? '',
-    links: activity.links.map((link) => ({ id: link.id, url: link.url, label: link.label ?? '' })),
+    links: linkRows(activity.links),
   }
+}
+
+/**
+ * Editor rows for stored links. Schema v1 does not forbid two links with the same id, so a
+ * repeated id gets a fresh one: every row must have its own identity, or moving, editing or
+ * removing one row would touch its twin. The new id is stored on the next save.
+ */
+function linkRows(links: readonly Link[]): LinkDraft[] {
+  const seen = new Set<string>()
+  return links.map((link) => {
+    const id = seen.has(link.id) ? createId() : link.id
+    seen.add(id)
+    return { id, url: link.url, label: link.label ?? '' }
+  })
 }
 
 /**
@@ -87,11 +103,11 @@ export function validateLinks(
 ): { links: Link[]; errors: Record<string, LinkFormError> } {
   const links: Link[] = []
   const errors: Record<string, LinkFormError> = {}
-  const savedUrls = new Map(saved.map((link) => [link.id, link.url]))
+  const savedUrls = new Set(saved.map((link) => link.url))
   for (const draft of drafts) {
     const label = draft.label.trim()
     // An untouched saved address is kept as stored, even if a newer rule would refuse it.
-    if (draft.url !== '' && savedUrls.get(draft.id) === draft.url) {
+    if (draft.url !== '' && savedUrls.has(draft.url)) {
       links.push({ id: draft.id, url: draft.url, ...(label ? { label } : {}) })
       continue
     }
@@ -139,8 +155,8 @@ const activityFormSchema = z.object({
  * Validates the form; `currency` (the trip's) sets how many decimals a cost may have. `saved`
  * is the activity as stored: while the location field still shows the saved location, it is
  * kept whole (the field shows one form of it, and reading that text back could drop an address
- * stored next to coordinates or refuse a link saved under older rules); untouched saved link
- * addresses are kept the same way.
+ * stored next to coordinates or refuse a link saved under older rules); an untouched saved cost
+ * and untouched saved link addresses are kept the same way.
  */
 export function validateActivityForm(
   values: ActivityFormValues,
@@ -149,7 +165,12 @@ export function validateActivityForm(
 ): { ok: true; details: ActivityDetails } | { ok: false; errors: ActivityFormErrors } {
   const savedLocation = saved.location
   const parsed = activityFormSchema.safeParse(values)
-  const cost = parseCostInput(values.cost, currencyFractionDigits(currency))
+  const digits = currencyFractionDigits(currency)
+  // An untouched saved cost is kept as stored, even above the input limit (schema v1 has none).
+  const cost: ReturnType<typeof parseCostInput> =
+    saved.cost !== undefined && values.cost === costInputValue(saved.cost, digits)
+      ? { ok: true, cost: saved.cost }
+      : parseCostInput(values.cost, digits)
   const location: LocationInputResult =
     savedLocation && values.location === locationInputValue(savedLocation)
       ? { ok: true, location: savedLocation }
