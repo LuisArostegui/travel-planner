@@ -6,6 +6,9 @@ import {
   type ActivityCategory,
   type ActivityDetails,
   currencyFractionDigits,
+  locationInputValue,
+  parseLocationInput,
+  type LocationInputError,
 } from '../../domain'
 import { costInputValue, parseCostInput, type CostInputError } from './costInput'
 
@@ -15,14 +18,17 @@ export interface ActivityFormValues {
   /** As typed; read with `parseCostInput` in the trip currency. Empty means no cost. */
   cost: string
   category: '' | ActivityCategory
+  /** Address, coordinates or a Google Maps link, read with `parseLocationInput`. */
+  location: string
   bookingCode: string
 }
 
-export type ActivityField = 'title' | 'time' | 'cost'
+export type ActivityField = 'title' | 'time' | 'cost' | 'location'
 export interface ActivityFormErrors {
   title?: 'titleRequired'
   time?: 'timeInvalid'
   cost?: CostInputError
+  location?: LocationInputError
 }
 export type ActivityFormErrorCode = NonNullable<ActivityFormErrors[ActivityField]>
 
@@ -31,6 +37,7 @@ export const emptyActivityValues: ActivityFormValues = {
   time: '',
   cost: '',
   category: '',
+  location: '',
   bookingCode: '',
 }
 
@@ -40,6 +47,7 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
     time: activity.time ?? '',
     cost: costInputValue(activity.cost, currencyFractionDigits(currency)),
     category: activity.category ?? '',
+    location: locationInputValue(activity.location),
     bookingCode: activity.bookingCode ?? '',
   }
 }
@@ -65,6 +73,7 @@ const activityFormSchema = z.object({
       error: 'timeInvalid',
     }),
   cost: z.string(),
+  location: z.string(),
   category: z.union([z.literal(''), z.enum(ACTIVITY_CATEGORIES)]),
   bookingCode: z.string().trim(),
 })
@@ -76,7 +85,8 @@ export function validateActivityForm(
 ): { ok: true; details: ActivityDetails } | { ok: false; errors: ActivityFormErrors } {
   const parsed = activityFormSchema.safeParse(values)
   const cost = parseCostInput(values.cost, currencyFractionDigits(currency))
-  if (!parsed.success || !cost.ok) {
+  const location = parseLocationInput(values.location)
+  if (!parsed.success || !cost.ok || !location.ok) {
     const errors: ActivityFormErrors = {}
     for (const issue of parsed.success ? [] : parsed.error.issues) {
       const field = issue.path[0]
@@ -84,6 +94,7 @@ export function validateActivityForm(
       if (field === 'time' && issue.message === 'timeInvalid') errors.time ??= 'timeInvalid'
     }
     if (!cost.ok) errors.cost = cost.error
+    if (!location.ok) errors.location = location.error
     return { ok: false, errors }
   }
 
@@ -95,6 +106,7 @@ export function validateActivityForm(
       ...(time ? { time } : {}),
       ...(cost.cost !== undefined ? { cost: cost.cost } : {}),
       ...(category ? { category } : {}),
+      ...(location.location ? { location: location.location } : {}),
       ...(bookingCode ? { bookingCode } : {}),
     },
   }

@@ -91,6 +91,16 @@ export const strings = {
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  location: {
+    openIn: 'Abrir en…',
+    apps: { google: 'Google Maps', apple: 'Apple Maps', waze: 'Waze' },
+    /** Visually hidden after each external link. */
+    newTab: '(se abre en otra pestaña)',
+    copyCoordinates: 'Copiar coordenadas',
+    copied: 'Coordenadas copiadas',
+    copyFailed: (coordinates: string) =>
+      `No se ha podido copiar. Las coordenadas son ${coordinates}.`,
+  },
   budget: {
     tripTitle: 'Coste previsto del viaje',
     inActivities: (amount: string) => `${amount} en actividades`,
@@ -141,6 +151,10 @@ export const strings = {
     costHelp: 'Vacío si no tiene coste; 0 si es gratis.',
     categoryLabel: 'Categoría',
     noCategory: 'Sin categoría',
+    locationLabel: 'Ubicación',
+    locationPlaceholder: 'Dirección, coordenadas o enlace',
+    locationHelp:
+      'Una dirección, unas coordenadas como 38.7139, -9.1334 o un enlace de Google Maps.',
     bookingCodeLabel: 'Código de reserva',
     save: 'Guardar cambios',
     saving: 'Guardando…',
@@ -162,6 +176,16 @@ export const strings = {
       costNegative: 'El coste no puede ser negativo.',
       costDecimals: 'Este importe tiene más decimales de los que admite la moneda del viaje.',
       costTooHigh: 'Este importe es demasiado alto. Revísalo.',
+      coordinatesOutOfRange:
+        'Estas coordenadas no existen: la latitud va de -90 a 90 y la longitud de -180 a 180.',
+      coordinatesUnreadable:
+        'No entendemos estas coordenadas. Escríbelas con punto decimal, por ejemplo 38.7139, -9.1334.',
+      notMapsLink: 'Solo se admiten enlaces de Google Maps. Pega una dirección o unas coordenadas.',
+      mapsShortLink:
+        'No podemos leer un enlace corto de Google Maps. Ábrelo y copia el enlace completo, la dirección o las coordenadas.',
+      mapsLinkUnreadable:
+        'Este enlace de Google Maps no tiene coordenadas ni dirección. Pega una dirección o unas coordenadas.',
+      tooLong: 'Esta dirección es demasiado larga. Acórtala a 500 caracteres.',
     },
     staleTitle: 'Este viaje ha cambiado en otra pestaña',
     staleBody:

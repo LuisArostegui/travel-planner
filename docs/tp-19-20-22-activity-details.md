@@ -21,3 +21,32 @@ Status: implemented on `feat/tp-19-20-22-activity-details` (2026-11-26), one com
 - "Por coste" sorts highest first (useful to spot the big items); the canvas only names the option.
 - Label "Coste en €" instead of the canvas "Coste (€)", so "(opcional)" reads naturally after it.
 - The trip total uses `font-display text-card`, the closest approved token to the canvas's 52 px.
+
+## TP-20 Location
+
+### Scope
+
+- **One field** in the edit form, after "Categoría": "Ubicación (opcional)", placeholder "Dirección, coordenadas o enlace", help "Una dirección, unas coordenadas como 38.7139, -9.1334 o un enlace de Google Maps." (the canvas has a single field too).
+- **Parser** (`parseLocationInput` in `src/domain/location.ts`, pure, unit-tested with valid and invalid cases), first match wins:
+  1. Empty: no location (the field is removed).
+  2. A link (`scheme://`, or `javascript:`, `data:`, `vbscript:`): only `http(s)` Google Maps links on `google.<tld>` (`/maps…` or `maps.google.<tld>`) are read. Coordinates come from the place pin `!3d…!4d…`, then the `query`, `q`, `ll`, `center` or `destination` parameter, then the map centre `@lat,lng`; a `/maps/place/<name>` segment or a text query becomes the address. The link is kept as `mapsUrl`. Short links (`maps.app.goo.gl`, `goo.gl/maps`) are rejected because reading them needs the network; other sites are rejected.
+  3. A pair of numbers (`38.7139, -9.1334`, also `;` or spaces between them): coordinates, latitude −90…90 and longitude −180…180.
+  4. Text made only of digits, signs and separators that is not a valid pair (for example `38,7139, -9,1334`): rejected as unreadable coordinates.
+  5. Anything else, up to 500 characters: a free address. Nothing is geocoded (D-16).
+- **Errors** on the field, as for cost (D-45): "Estas coordenadas no existen: …", "No entendemos estas coordenadas. …", "Solo se admiten enlaces de Google Maps. …", "No podemos leer un enlace corto de Google Maps. …", "Este enlace de Google Maps no tiene coordenadas ni dirección. …", "Esta dirección es demasiado larga. …".
+- **Saved location actions** (`LocationActions`, reusable for stays in TP-23) inside the expanded stop, under the field: the address and/or coordinates, then "Abrir en…" and, only with coordinates, "Copiar coordenadas". "Abrir en…" is a disclosure button (`aria-expanded`, `aria-controls`) that shows three links, Google Maps, Apple Maps and Waze, each with `target="_blank"`, `rel="noopener noreferrer"` and the hidden text "(se abre en otra pestaña)". Escape closes the list and returns focus to the button without closing the edit form. "Copiar coordenadas" uses the clipboard API and announces "Coordenadas copiadas" in the page status; on failure it shows the coordinates (as "Copiar código", D-69).
+- **URL formats**, checked against the official docs on 2026-11-26 and built with `encodeURIComponent` (`mapsLinks`); coordinates win over an address:
+
+| App | Coordinates | Address | Source |
+| --- | --- | --- | --- |
+| Google Maps | `https://www.google.com/maps/search/?api=1&query=LAT%2CLNG` | `…&query=<address>` | [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) (search action; `api=1` required) |
+| Apple Maps | `https://maps.apple.com/place?coordinate=LAT%2CLNG` | `https://maps.apple.com/place?address=<address>` | [Unified Maps URLs](https://developer.apple.com/documentation/mapkit/unified-map-urls) |
+| Waze | `https://waze.com/ul?ll=LAT%2CLNG&navigate=yes` | `https://waze.com/ul?q=<address>` | [Waze deep links](https://developers.google.com/waze/deeplinks) |
+
+- **Search** (D-71) now also looks in the address.
+
+### Decisions to confirm with the owner
+
+- "Abrir en…" is a disclosure inside the expanded stop, not a popup menu, and is not on the collapsed card (the card is one large button). The canvas shows the three apps as pills, as here.
+- A Google Maps link whose pin and centre differ keeps the pin; the address from `/maps/place/` is stored too.
+- Manual check on an iOS and an Android phone that each link opens the right app is still pending (needs real devices).

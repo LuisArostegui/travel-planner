@@ -1,6 +1,12 @@
 import type { IsoDate, LocalTime } from './dates'
 import type { Id } from './ids'
-import { tripSchema, type Activity, type ActivityCategory, type Trip } from './schema'
+import {
+  tripSchema,
+  type Activity,
+  type ActivityCategory,
+  type Location,
+  type Trip,
+} from './schema'
 import { createActivity, type CreateDeps } from './trip'
 
 export interface ActivityDetails {
@@ -9,6 +15,7 @@ export interface ActivityDetails {
   /** Minor units of the trip currency; absent means no cost, which is not 0. */
   cost?: number
   category?: ActivityCategory
+  location?: Location
   bookingCode?: string
 }
 
@@ -52,7 +59,7 @@ export function updateActivity(
 ): Trip {
   const current = findActivity(trip, id)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { time, cost, category, bookingCode, ...kept } = current
+  const { time, cost, category, location, bookingCode, ...kept } = current
   const updated = { ...kept, ...details }
   return tripSchema.parse({
     ...trip,

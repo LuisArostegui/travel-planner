@@ -43,7 +43,7 @@ describe('updateActivity', () => {
     expect('category' in result).toBe(false)
     expect('bookingCode' in result).toBe(false)
     expect('cost' in result).toBe(false)
-    expect(result.location).toEqual(before.location)
+    expect('location' in result).toBe(false)
     expect(result.links).toEqual(before.links)
     expect(result.note).toBe(before.note)
     expect(result.date).toBe(before.date)
@@ -72,6 +72,16 @@ describe('updateActivity', () => {
     expect(byTitle(paid, 'Tranvía 28').cost).toBe(300)
     const free = updateActivity(paid, tram.id, { title: 'Tranvía 28', cost: 0 }, testDeps(STAMP))
     expect(byTitle(free, 'Tranvía 28').cost).toBe(0)
+  })
+
+  it('sets a location and rejects coordinates out of range', () => {
+    const trip = lisbonTrip()
+    const tram = byTitle(trip, 'Tranvía 28')
+    const location = { coordinates: { latitude: 38.71, longitude: -9.13 } }
+    const next = updateActivity(trip, tram.id, { title: 'Tranvía 28', location }, testDeps(STAMP))
+    expect(byTitle(next, 'Tranvía 28').location).toEqual(location)
+    const far = { coordinates: { latitude: 91, longitude: 0 } }
+    expect(() => updateActivity(trip, tram.id, { title: 'T', location: far })).toThrow()
   })
 
   it('rejects a negative or fractional cost', () => {

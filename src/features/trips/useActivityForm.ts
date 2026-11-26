@@ -7,7 +7,7 @@ import {
   type ActivityFormValues,
 } from './activityForm'
 
-const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost']
+const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'location']
 
 export interface ActivityForm {
   values: ActivityFormValues
@@ -40,15 +40,22 @@ export function useActivityForm(
   const title = useRef<HTMLInputElement>(null)
   const time = useRef<HTMLInputElement>(null)
   const cost = useRef<HTMLInputElement>(null)
-  const refs = { title, time, cost }
+  const location = useRef<HTMLInputElement>(null)
+  const refs = { title, time, cost, location }
 
   const validation = validateActivityForm(values, currency)
   const errors: ActivityFormErrors = {}
   if (!validation.ok) {
-    const { title: titleError, time: timeError, cost: costError } = validation.errors
+    const {
+      title: titleError,
+      time: timeError,
+      cost: costError,
+      location: locationError,
+    } = validation.errors
     if (titleError && shown.has('title')) errors.title = titleError
     if (timeError && shown.has('time')) errors.time = timeError
     if (costError && shown.has('cost')) errors.cost = costError
+    if (locationError && shown.has('location')) errors.location = locationError
   }
 
   const change =

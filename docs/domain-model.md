@@ -27,7 +27,7 @@ Shared value types:
 | Type | Shape | Rule |
 | --- | --- | --- |
 | Category | `'transport' \| 'food' \| 'visit'` | Optional. There is no accommodation category: stays replace it (D-49). |
-| Cost | Non-negative integer | Minor units (cents for EUR) of the trip currency, so totals never suffer floating-point rounding. Budget rules (D-25) are computed later, in TP-19. |
+| Cost | Non-negative integer | Minor units (cents for EUR) of the trip currency, so totals never suffer floating-point rounding. Budget rules (D-25) live in `src/domain/budget.ts` (TP-19). |
 | Link | `{ id, url, label? }` | `http` or `https` only, so a stored `javascript:` URL can never become a link (D-21). |
 | Location | `{ address?, coordinates?, mapsUrl? }` | At least one field. Coordinates are latitude −90…90 and longitude −180…180. No geocoding (D-16). |
 | Dismissed night | Trip date | A night whose "Where are you sleeping tonight?" hint was dismissed (D-33). |
@@ -52,7 +52,9 @@ The result is parsed with `tripSchema` as the final guard.
 
 For TP-13 the activity use cases live in `src/domain/activityEdit.ts`: `addActivity` (quick-add on a trip date), `updateActivity` (title, time, category and booking code; every other field kept, cleared optional fields removed) and `removeActivity`. Each sets `updatedAt` to the time of the change and parses the result with `tripSchema`. Screens write the result with `expectedUpdatedAt` set to the version they loaded.
 
-For TP-14, finding activities lives in `src/domain/activityFind.ts`: `matchesFind` (every search term in the title or the booking code, ignoring case and accents, AND any selected category), `compareActivities(sort)` (`'time'` is the default order; `'category'` groups transport, food, visit, then uncategorised, with the default order inside each group) and `findActivitiesOnDay`, which returns a new filtered and sorted array. Nothing is stored: the find state lives in the URL.
+For TP-14, finding activities lives in `src/domain/activityFind.ts`: `matchesFind` (every search term in the title, the booking code or the location address (TP-20), ignoring case and accents, AND any selected category), `compareActivities(sort)` (`'time'` is the default order; `'category'` groups transport, food, visit, then uncategorised, with the default order inside each group; `'cost'` (TP-19) puts the highest cost first and no cost last, with the default order breaking ties) and `findActivitiesOnDay`, which returns a new filtered and sorted array. Nothing is stored: the find state lives in the URL.
+
+For TP-19, `src/domain/budget.ts` holds the budget rules (D-25): `dayCost` (activities placed on the day), `tripBudget` (`activities`, `stays`, `total` = placed activities + stays counted whole, `ideas` apart) and `sumCosts`; each sum is `null` when no item has a cost. `updateActivity` also sets or removes `cost` and `location`. For TP-20, `src/domain/location.ts` reads the location field (`parseLocationInput`: coordinates, a Google Maps link or a free address) and builds the "Abrir en…" web links (`mapsLinks`).
 
 ## Order within a day
 

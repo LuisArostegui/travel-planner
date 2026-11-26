@@ -4,6 +4,7 @@ import {
   removeActivity,
   updateActivity,
   type Activity,
+  type Location,
   type Trip,
   type TripDay,
 } from '../../domain'
@@ -12,6 +13,7 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { activityValues } from './activityForm'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
+import { LocationActions } from './LocationActions'
 import { FieldError } from './TripFormFields'
 import { useActivityForm, type ActivityForm } from './useActivityForm'
 import type { ShownFailure, WriteResult } from './useTripWrites'
@@ -62,6 +64,8 @@ interface FieldIds {
   timeHelp: string
   cost: string
   costHelp: string
+  location: string
+  locationHelp: string
   savedCode: string
   category: string
   code: string
@@ -73,23 +77,28 @@ function EditFields({
   ids,
   currency,
   saving,
+  savedLocation,
   savedCode,
   onCopy,
   copyNote,
+  announce,
 }: {
   form: ActivityForm
   ids: FieldIds
   currency: string
   saving: boolean
+  savedLocation: Location | undefined
   savedCode: string | undefined
   onCopy: () => void
   copyNote: string
+  announce: (text: string) => void
 }) {
   const { values, errors, change, blur } = form
-  const { title: titleRef, time: timeRef, cost: costRef } = form.refs
+  const { title: titleRef, time: timeRef, cost: costRef, location: locationRef } = form.refs
   const nameErrorId = `${ids.name}-error`
   const timeErrorId = `${ids.time}-error`
   const costErrorId = `${ids.cost}-error`
+  const locationErrorId = `${ids.location}-error`
   const optional = <span className="font-normal text-pizarra">{copy.optional}</span>
 
   return (
@@ -180,6 +189,34 @@ function EditFields({
         </select>
       </div>
       <div>
+        <label htmlFor={ids.location} className="text-meta font-bold">
+          {copy.locationLabel} {optional}
+        </label>
+        <input
+          ref={locationRef}
+          id={ids.location}
+          type="text"
+          autoComplete="off"
+          placeholder={copy.locationPlaceholder}
+          value={values.location}
+          onChange={change('location')}
+          onBlur={blur('location')}
+          readOnly={saving}
+          aria-invalid={errors.location ? true : undefined}
+          aria-describedby={
+            errors.location ? `${ids.locationHelp} ${locationErrorId}` : ids.locationHelp
+          }
+          className={ui.field}
+        />
+        <p id={ids.locationHelp} className="mt-1 text-meta text-pizarra">
+          {copy.locationHelp}
+        </p>
+        {errors.location && (
+          <FieldError id={locationErrorId}>{copy.errors[errors.location]}</FieldError>
+        )}
+      </div>
+      {savedLocation && <LocationActions location={savedLocation} announce={announce} />}
+      <div>
         <label htmlFor={ids.code} className="text-meta font-bold">
           {copy.bookingCodeLabel} {optional}
         </label>
@@ -242,6 +279,8 @@ function EditForm({
     timeHelp: useId(),
     cost: useId(),
     costHelp: useId(),
+    location: useId(),
+    locationHelp: useId(),
     savedCode: useId(),
     category: useId(),
     code: useId(),
@@ -350,9 +389,11 @@ function EditForm({
           ids={ids}
           currency={trip.currency}
           saving={saving}
+          savedLocation={activity.location}
           savedCode={activity.bookingCode}
           onCopy={() => void copyCode()}
           copyNote={copyNote}
+          announce={announce}
         />
         <div className="flex flex-wrap items-center gap-2">
           <button

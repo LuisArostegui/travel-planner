@@ -60,6 +60,12 @@ describe('matchesFind', () => {
     expect(matchesFind(a, find({ query: 'torre oceano' }))).toBe(false)
   })
 
+  it('matches by address, ignoring accents', () => {
+    const a = activity({ title: 'Cena', location: { address: 'Rua da Rosa 1, Lisboa' } })
+    expect(matchesFind(a, find({ query: 'rosa lisboa' }))).toBe(true)
+    expect(matchesFind(a, find({ query: 'porto' }))).toBe(false)
+  })
+
   it('does not let a term span the title and the booking code', () => {
     const a = activity({ title: 'Cena', bookingCode: 'AB12' })
     expect(matchesFind(a, find({ query: 'cenaab12' }))).toBe(false)

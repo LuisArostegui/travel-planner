@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { Activity } from '../../domain'
 import { activityValues, emptyActivityValues, validateActivityForm } from './activityForm'
 
-const base = { title: 'Belém', time: '', cost: '', category: '', bookingCode: '' } as const
+const base = {
+  title: 'Belém',
+  time: '',
+  cost: '',
+  category: '',
+  location: '',
+  bookingCode: '',
+} as const
 
 describe('validateActivityForm', () => {
   it('requires a name, ignoring whitespace', () => {
@@ -42,6 +49,7 @@ describe('validateActivityForm', () => {
       time: '',
       cost: ' ',
       category: '',
+      location: '  ',
       bookingCode: '  ',
     })
     expect(result).toEqual({ ok: true, details: { title: 'Belém' } })
@@ -54,6 +62,7 @@ describe('validateActivityForm', () => {
       time: '09:30',
       cost: '12,50',
       category: 'food',
+      location: '38.7139, -9.1334',
       bookingCode: ' AB12 ',
     })
     expect(result).toEqual({
@@ -63,6 +72,7 @@ describe('validateActivityForm', () => {
         time: '09:30',
         cost: 1250,
         category: 'food',
+        location: { coordinates: { latitude: 38.7139, longitude: -9.1334 } },
         bookingCode: 'AB12',
       },
     })
@@ -94,10 +104,28 @@ describe('validateActivityForm', () => {
     })
   })
 
-  it('reports every field error at once', () => {
-    expect(validateActivityForm({ ...base, title: '', time: '99', cost: '-1' })).toEqual({
+  it.each([
+    ['91, 0', 'coordinatesOutOfRange'],
+    ['38,7139, -9,1334', 'coordinatesUnreadable'],
+    ['https://example.com/x', 'notMapsLink'],
+  ] as const)('rejects the location %j with %s on the location field', (location, error) => {
+    expect(validateActivityForm({ ...base, location })).toEqual({
       ok: false,
-      errors: { title: 'titleRequired', time: 'timeInvalid', cost: 'costNegative' },
+      errors: { location: error },
+    })
+  })
+
+  it('reports every field error at once', () => {
+    expect(
+      validateActivityForm({ ...base, title: '', time: '99', cost: '-1', location: '99, 0' }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        title: 'titleRequired',
+        time: 'timeInvalid',
+        cost: 'costNegative',
+        location: 'coordinatesOutOfRange',
+      },
     })
   })
 })
@@ -115,6 +143,7 @@ describe('activityValues', () => {
       time: '',
       cost: '',
       category: '',
+      location: '',
       bookingCode: '',
     })
     expect(emptyActivityValues).toEqual({
@@ -122,6 +151,7 @@ describe('activityValues', () => {
       time: '',
       cost: '',
       category: '',
+      location: '',
       bookingCode: '',
     })
   })
