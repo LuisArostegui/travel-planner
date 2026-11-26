@@ -112,3 +112,24 @@
     font-stretch: 88%;
   }
 }
+
+@layer components {
+  /* An idea that was just placed attaches to the line (TP-21): a yellow halo that fades out.
+     Under reduced motion nothing animates; focus on the stop still marks it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .stop-attached {
+      animation: stop-attach 900ms ease-out;
+    }
+  }
+
+  @keyframes stop-attach {
+    from {
+      box-shadow: 0 0 0 6px var(--color-senal);
+      transform: translateX(-12px);
+    }
+    to {
+      box-shadow: 0 0 0 0 transparent;
+      transform: none;
+    }
+  }
+}

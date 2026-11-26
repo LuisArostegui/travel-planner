@@ -91,6 +91,48 @@ export const strings = {
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  /** Mobile tab bar of the trip page (desktop shows every section at once). */
+  tripTabs: {
+    label: 'Secciones del viaje',
+    route: 'Ruta',
+    ideas: 'Ideas',
+    info: 'Info',
+  },
+  ideas: {
+    title: 'Ideas',
+    empty: 'Apunta aquí lo que te gustaría hacer aunque aún no sepas cuándo.',
+    add: 'Nueva idea',
+    addTitle: 'Nueva idea',
+    added: 'Idea añadida',
+    subtotal: (amount: string) => `${amount} en ideas`,
+    subtotalNote: 'No suma al coste de los días ni al total del viaje.',
+    noMatches: 'Ninguna idea coincide',
+    place: 'Colocar en un día…',
+    placeTitle: (title: string) => `Colocar «${title}»`,
+    dayLegend: 'Día',
+    activityCount: (count: number) =>
+      count === 0
+        ? 'sin actividades'
+        : count === 1
+          ? '1 actividad'
+          : `${String(count)} actividades`,
+    timeHelp: 'Formato hh:mm, por ejemplo 16:00. Sin hora va al final del día.',
+    dayRequired: 'Elige un día.',
+    placeSubmit: 'Colocar',
+    placing: 'Colocando…',
+    placed: (n: number) => `Colocada en el día ${String(n)}`,
+    needDates: 'Para colocar ideas en días, el viaje necesita fechas.',
+    returnToIdeas: 'Devolver a ideas',
+    returned: 'Devuelta a Ideas con todos sus datos',
+    deleteBody: 'Se borrará de Ideas. No se puede deshacer.',
+    cancel: 'Cancelar',
+  },
+  notice: {
+    undo: 'Deshacer',
+    undone: 'Cambio deshecho',
+    showOnRoute: 'Ver en la ruta',
+    close: 'Cerrar aviso',
+  },
   /** Visually hidden after every link that opens in a new tab. */
   newTab: '(se abre en otra pestaña)',
   links: {

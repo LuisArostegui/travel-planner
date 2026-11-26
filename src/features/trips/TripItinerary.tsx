@@ -3,7 +3,12 @@ import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import {
   findActivitiesOnDay,
+  findIdeas,
   isFindActive,
+  placeActivity,
+  restoreActivity,
+  returnToIdeas,
+  type Activity,
   localIsoDate,
   tripDayCount,
   tripDays,
@@ -14,6 +19,7 @@ import {
   type IsoDate,
   type Trip,
 } from '../../domain'
+import { useFixedBarClearance } from '../../shared/useFixedBarClearance'
 import { BackLink } from '../../shared/BackLink'
 import { formatTripDates } from '../../shared/format'
 import { TripBudgetSummary } from './TripBudgetSummary'
@@ -22,9 +28,12 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { ActivityFindBar } from './ActivityFindBar'
+import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { TripDaySection } from './TripDaySection'
+import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
+import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
-import { useTripWrites } from './useTripWrites'
+import { useTripWrites, type WriteResult } from './useTripWrites'
 
 /** A trip can span millions of days; the route draws at most this many (TP-12). */
 export const ROUTE_DAY_LIMIT = 366
@@ -35,8 +44,28 @@ function prefersReducedMotion(): boolean {
     : false
 }
 
-/** The one open panel of the page: a day's quick-add form or an activity's edit form. */
-export type OpenPanel = { kind: 'add'; date: IsoDate } | { kind: 'edit'; id: Id } | null
+/**
+ * The one open panel of the page: a day's quick-add form (or Ideas' when `date` is `null`) or an
+ * activity's edit form.
+ */
+export type OpenPanel = { kind: 'add'; date: IsoDate | null } | { kind: 'edit'; id: Id } | null
+
+/** Mobile tabs (D-46); desktop shows every section at once. */
+export type TripTab = 'route' | 'ideas' | 'info'
+const TABS: readonly TripTab[] = ['route', 'ideas']
+
+/** Focuses the card of an activity by its toggle button; true when it is on the page. */
+function focusActivity(id: Id, options: { scroll?: boolean } = {}): boolean {
+  const button = [...document.querySelectorAll<HTMLElement>('[data-opener]')].find(
+    (element) => element.dataset.opener === `activity-${id}`,
+  )
+  if (!button) return false
+  if (options.scroll) {
+    button.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }
+  button.focus({ preventScroll: options.scroll === true })
+  return true
+}
 
 /**
  * Trip view: destination, dates and one section per day, with activities added in place. A
@@ -55,6 +84,12 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   const todayRef = useRef<HTMLHeadingElement>(null)
   const findControls = useActivityFind()
   const { find } = findControls
+  // An undated trip has no route: it opens on Ideas (D-29).
+  const [tab, setTab] = useState<TripTab>(loaded.dates ? 'route' : 'ideas')
+  const [placing, setPlacing] = useState<{ idea: Activity; opener: HTMLElement } | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [highlightedId, setHighlightedId] = useState<Id>()
+  const { attachBar, style: barClearance } = useFixedBarClearance()
 
   const today = localIsoDate(new Date())
   const days = tripDays(trip, ROUTE_DAY_LIMIT)
@@ -65,11 +100,14 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     (sum, day) => sum + trip.activities.filter((a) => a.date === day.date).length,
     0,
   )
+  const ideaCount = trip.activities.filter((a) => a.date === null).length
   const matching = isFindActive(find)
-    ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0)
-    : datedActivities
+    ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0) +
+      findIdeas(trip, find).length
+    : datedActivities + ideaCount
 
-  const showBar = Boolean(trip.dates) && (datedActivities > 0 || isFindActive(find))
+  // Search and filters cover the route and Ideas (TP-21).
+  const showBar = datedActivities + ideaCount > 0 || isFindActive(find)
   // The toolbar leaves with the find on a trip without activities (text deleted, last category
   // off, clear): focus would fall to the body, so it moves to the first day.
   const barWasShown = useRef(showBar)
@@ -77,7 +115,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     const was = barWasShown.current
     barWasShown.current = showBar
     if (was && !showBar && (!document.activeElement || document.activeElement === document.body)) {
-      document.getElementById('day-1')?.focus()
+      ;(document.getElementById('day-1') ?? document.getElementById(IDEAS_HEADING_ID))?.focus()
     }
   }, [showBar])
 
@@ -131,15 +169,88 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       opener.focus()
       return
     }
-    // The card is gone (a search hid it while its panel was open): land on its day.
+    // The card is gone (a search hid it while its panel was open): land on its day or Ideas.
     if (closing?.kind === 'edit') {
       const date = trip.activities.find((a) => a.id === closing.id)?.date
+      if (date === null) {
+        document.getElementById(IDEAS_HEADING_ID)?.focus()
+        return
+      }
       const day = days.find((d) => d.date === date)
       if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
     }
   }
 
+  /**
+   * "Colocar" in the dialog: the idea joins the day; focus moves on to the next idea so sorting
+   * can continue (else the previous one, else "Nueva idea"). On phones the page stays on Ideas,
+   * with "Deshacer" and "Ver en la ruta" (D-31).
+   */
+  async function placeIdea(idea: Activity, date: IsoDate, time: string | undefined) {
+    const visible = findIdeas(trip, find)
+    const index = visible.findIndex((a) => a.id === idea.id)
+    const next = visible[index + 1] ?? visible[index - 1]
+    const result = await write(placeActivity(trip, idea.id, date, time))
+    if (result.ok) {
+      flushSync(() => {
+        setPlacing(null)
+        setPanel(null)
+        setHighlightedId(idea.id)
+      })
+      if (!next || !focusActivity(next.id)) {
+        document.querySelector<HTMLElement>('[data-opener="add-idea"]')?.focus()
+      }
+      const day = days.find((d) => d.date === date)
+      setNotice({
+        text: strings.ideas.placed(day?.number ?? 0),
+        restore: idea,
+        showOnRoute: idea.id,
+      })
+    }
+    return result
+  }
+
+  /** "Devolver a ideas": every field is kept; focus lands on the day the activity left. */
+  async function returnActivity(activity: Activity): Promise<WriteResult> {
+    const result = await write(returnToIdeas(trip, activity.id))
+    if (result.ok) {
+      flushSync(() => {
+        setPanel(null)
+      })
+      const day = days.find((d) => d.date === activity.date)
+      if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
+      setNotice({ text: strings.ideas.returned, restore: activity })
+    }
+    return result
+  }
+
+  async function undo(restore: Activity) {
+    const result = await write(restoreActivity(trip, restore))
+    if (!result.ok) return
+    flushSync(() => {
+      setHighlightedId(restore.date === null ? undefined : restore.id)
+      setNotice({ text: strings.notice.undone })
+    })
+    focusActivity(restore.id)
+  }
+
+  function showOnRoute(id: Id) {
+    flushSync(() => {
+      setTab('route')
+      setHighlightedId(undefined)
+    })
+    // A fresh highlight, so the animation runs again.
+    flushSync(() => {
+      setHighlightedId(id)
+      setNotice(null)
+    })
+    focusActivity(id, { scroll: true })
+  }
+
   function goToToday() {
+    flushSync(() => {
+      setTab('route')
+    })
     const heading = todayRef.current
     if (!heading) return
     heading.scrollIntoView({
@@ -150,7 +261,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   }
 
   return (
-    <div className="md:flex md:flex-wrap md:items-center md:gap-x-6">
+    <div className="md:flex md:flex-wrap md:items-center md:gap-x-6" style={barClearance}>
       <div className="sticky top-0 z-10 -mt-6 flex items-center justify-between gap-2 bg-niebla pt-2 pb-2 md:static md:mt-0 md:contents">
         <div className="md:order-1 md:basis-full">
           <BackLink />
@@ -204,11 +315,11 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       </p>
 
       {showBar && (
-        <div className="md:order-6 md:basis-full">
+        <div className={`md:order-6 md:basis-full ${tab === 'info' ? 'max-md:hidden' : ''}`}>
           <ActivityFindBar
             controls={findControls}
             shown={matching}
-            total={datedActivities}
+            total={datedActivities + ideaCount}
             onCleared={() => {
               announce(strings.find.cleared)
             }}
@@ -216,53 +327,125 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         </div>
       )}
 
-      <div className="mt-8 md:order-7 md:basis-full md:mt-12">
-        {trip.dates ? (
-          <>
-            <ol role="list" aria-label={strings.trip.routeLabel}>
-              {days.map((day) => (
-                <TripDaySection
-                  key={day.date}
-                  trip={trip}
-                  day={day}
-                  find={find}
-                  today={today}
-                  isToday={day.number === todayDay?.number}
-                  headingRef={day.number === todayDay?.number ? todayRef : undefined}
-                  openPanel={panel}
-                  pending={pending}
-                  onOpen={handleOpen}
-                  onClose={handleClose}
-                  write={write}
-                  announce={announce}
-                  onReload={onReload}
-                />
-              ))}
-            </ol>
-            {total > ROUTE_DAY_LIMIT && (
-              <div className="mt-6 flex flex-col items-start gap-2">
-                <p className="text-pizarra">{strings.trip.routeLimited(total, ROUTE_DAY_LIMIT)}</p>
-                <Link
-                  to={`/trips/${trip.id}/edit`}
-                  className={`${ui.secondaryAction} border-2 border-grava`}
+      <div className="mt-8 md:order-7 md:mt-12 md:flex md:basis-full md:items-start md:gap-12">
+        <div className={`min-w-0 md:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}>
+          {trip.dates ? (
+            <>
+              <ol role="list" aria-label={strings.trip.routeLabel}>
+                {days.map((day) => (
+                  <TripDaySection
+                    key={day.date}
+                    trip={trip}
+                    day={day}
+                    find={find}
+                    today={today}
+                    isToday={day.number === todayDay?.number}
+                    headingRef={day.number === todayDay?.number ? todayRef : undefined}
+                    openPanel={panel}
+                    pending={pending}
+                    onOpen={handleOpen}
+                    onClose={handleClose}
+                    write={write}
+                    announce={announce}
+                    onReload={onReload}
+                    onReturn={returnActivity}
+                    highlightedId={highlightedId}
+                  />
+                ))}
+              </ol>
+              {total > ROUTE_DAY_LIMIT && (
+                <div className="mt-6 flex flex-col items-start gap-2">
+                  <p className="text-pizarra">
+                    {strings.trip.routeLimited(total, ROUTE_DAY_LIMIT)}
+                  </p>
+                  <Link
+                    to={`/trips/${trip.id}/edit`}
+                    className={`${ui.secondaryAction} border-2 border-grava`}
+                  >
+                    {strings.trip.edit}
+                  </Link>
+                </div>
+              )}
+            </>
+          ) : (
+            <section className="flex flex-col items-start gap-2 rounded-2xl border-2 border-dashed border-grava p-6">
+              <h2 className="font-display text-section">{strings.trip.noRouteTitle}</h2>
+              <p className="text-pizarra">{strings.trip.noRouteBody}</p>
+              <Link
+                to={`/trips/${trip.id}/edit`}
+                className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
+              >
+                {strings.trip.addDates}
+              </Link>
+            </section>
+          )}
+        </div>
+        <div className={`md:w-80 md:shrink-0 ${tab === 'ideas' ? '' : 'max-md:hidden'}`}>
+          <TripIdeas
+            trip={trip}
+            find={find}
+            openPanel={panel}
+            pending={pending}
+            onOpen={handleOpen}
+            onClose={handleClose}
+            onPlace={(idea, opener) => {
+              if (!pending) setPlacing({ idea, opener })
+            }}
+            write={write}
+            announce={announce}
+            onReload={onReload}
+          />
+        </div>
+      </div>
+
+      {placing && (
+        <PlaceIdeaDialog
+          trip={trip}
+          idea={placing.idea}
+          days={days}
+          pending={pending}
+          onPlace={(date, time) => placeIdea(placing.idea, date, time)}
+          onReload={onReload}
+          onClosed={() => {
+            const { opener } = placing
+            setPlacing(null)
+            if (opener.isConnected) opener.focus()
+          }}
+        />
+      )}
+
+      <div ref={attachBar} className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
+        <TripNotice
+          notice={notice}
+          pending={pending}
+          onUndo={(restore) => void undo(restore)}
+          onShowOnRoute={showOnRoute}
+          onClose={() => {
+            setNotice(null)
+          }}
+        />
+        <nav
+          aria-label={strings.tripTabs.label}
+          className="border-t border-grava bg-papel md:hidden"
+        >
+          <ul role="list" className="grid grid-flow-col auto-cols-fr">
+            {TABS.map((key) => (
+              <li key={key}>
+                <button
+                  type="button"
+                  aria-current={tab === key ? 'page' : undefined}
+                  onClick={() => {
+                    setTab(key)
+                    window.scrollTo(0, 0)
+                  }}
+                  className="min-h-14 w-full border-t-4 border-transparent font-bold aria-[current=page]:border-abismo aria-[current=page]:bg-senal-clara"
                 >
-                  {strings.trip.edit}
-                </Link>
-              </div>
-            )}
-          </>
-        ) : (
-          <section className="flex flex-col items-start gap-2 rounded-2xl border-2 border-dashed border-grava p-6">
-            <h2 className="font-display text-section">{strings.trip.noRouteTitle}</h2>
-            <p className="text-pizarra">{strings.trip.noRouteBody}</p>
-            <Link
-              to={`/trips/${trip.id}/edit`}
-              className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
-            >
-              {strings.trip.addDates}
-            </Link>
-          </section>
-        )}
+                  {strings.tripTabs[key]}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
     </div>
   )

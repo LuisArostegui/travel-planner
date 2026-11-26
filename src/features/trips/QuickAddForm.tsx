@@ -85,7 +85,8 @@ function QuickAddFields({
 
 interface QuickAddFormProps {
   trip: Trip
-  day: TripDay
+  /** The day to add to, or `null` for a new idea (TP-21). */
+  day: TripDay | null
   matches: (activity: Activity) => boolean
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
@@ -94,7 +95,7 @@ interface QuickAddFormProps {
 }
 
 /**
- * Quick-add panel of one day: name and optional time, Enter submits. After a save the fields
+ * Quick-add panel of one day (or of Ideas when `day` is `null`): name and optional time, Enter submits. After a save the fields
  * clear and focus stays on "Nombre" for the next activity; the panel stays open.
  */
 export function QuickAddForm({
@@ -135,7 +136,7 @@ export function QuickAddForm({
     savingRef.current = true
     setSaving(true)
     try {
-      const next = addActivity(trip, day.date, validated.details)
+      const next = addActivity(trip, day ? day.date : null, validated.details)
       const known = new Set(trip.activities.map((a) => a.id))
       const added = next.activities.find((a) => !known.has(a.id))
       const result = await write(next)
@@ -143,7 +144,7 @@ export function QuickAddForm({
       if (result.ok) {
         form.reset()
         titleInput.current?.focus()
-        const text = copy.added(day.number)
+        const text = day ? copy.added(day.number) : strings.ideas.added
         announce(added && !matchesRef.current(added) ? strings.find.withHidden(text) : text)
       } else if (result.failure.kind !== 'busy') {
         setFailure(result.failure)
@@ -173,7 +174,7 @@ export function QuickAddForm({
       className="rounded-2xl bg-papel p-3 ring-2 ring-abismo"
     >
       <p id={ids.title} className="text-meta font-bold">
-        {copy.addTitle(day.number)}
+        {day ? copy.addTitle(day.number) : strings.ideas.addTitle}
       </p>
 
       <QuickAddFields form={form} ids={ids} saving={saving} />

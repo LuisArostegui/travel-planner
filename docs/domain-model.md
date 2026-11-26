@@ -56,6 +56,8 @@ For TP-14, finding activities lives in `src/domain/activityFind.ts`: `matchesFin
 
 For TP-19, `src/domain/budget.ts` holds the budget rules (D-25): `dayCost` (activities placed on the day), `tripBudget` (`activities`, `stays`, `total` = placed activities + stays counted whole, `ideas` apart) and `sumCosts`; each sum is `null` when no item has a cost. `updateActivity` also sets or removes `cost` and `location`. For TP-20, `src/domain/location.ts` reads the location field (`parseLocationInput`: coordinates, a Google Maps link or a free address) and builds the "Abrir en…" web links (`mapsLinks`). For TP-22, `src/domain/links.ts` reads a typed link (`parseLinkUrl`: `http(s)` only, `https://` added to a bare domain, a dotted host) and gives the text a link shows (`linkText`: its label or its domain); `updateActivity` replaces `links` when the details carry them. Search also matches the location address (TP-20) and each link's label and domain (TP-22).
 
+For TP-21, ideas use the same activity use cases: `addActivity` with `date: null`, `placeActivity` (a trip date and the chosen time; every other field kept), `returnToIdeas` (only `date` cleared) and `restoreActivity` (undo). `findIdeas` in `activityFind.ts` applies the find state to ideas (newest first by default).
+
 ## Order within a day
 
 **Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). When two creation instants are equal, the activity `id` decides, so the order is total and never depends on array order (TP-14). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.

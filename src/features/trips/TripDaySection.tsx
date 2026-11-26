@@ -36,6 +36,10 @@ interface TripDaySectionProps {
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onReload: () => void
+  /** "Devolver a ideas" on one of the day's activities (TP-21). */
+  onReturn: (activity: Activity) => Promise<WriteResult>
+  /** The stop that was just placed or shown with "Ver en la ruta". */
+  highlightedId?: string | undefined
 }
 
 const addButton =
@@ -72,6 +76,8 @@ export function TripDaySection({
   write,
   announce,
   onReload,
+  onReturn,
+  highlightedId,
 }: TripDaySectionProps) {
   const allActivities = activitiesOnDay(trip, day.date)
   const matching = new Set(findActivitiesOnDay(trip, day.date, find).map((a) => a.id))
@@ -206,6 +212,8 @@ export function TripDaySection({
                 announce={announce}
                 onReload={onReload}
                 focusDayHeading={() => document.getElementById(headingId)?.focus()}
+                onReturn={() => onReturn(activity)}
+                highlighted={activity.id === highlightedId}
               />
             ))
           )}

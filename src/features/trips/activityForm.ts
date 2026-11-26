@@ -137,6 +137,12 @@ function normalizeTime(value: string): string {
   return trimmed
 }
 
+/** A typed time: `''` for none, `HH:mm` when valid (also from "930" or "9:30"), else `null`. */
+export function readTimeInput(value: string): string | null {
+  const time = normalizeTime(value)
+  return time === '' || (/^\d\d:\d\d$/.test(time) && isLocalTime(time)) ? time : null
+}
+
 const activityFormSchema = z.object({
   title: z.string().trim().min(1, { error: 'titleRequired' }),
   time: z

@@ -109,7 +109,7 @@ describe('Search', () => {
 
     expect(screen.getByRole('heading', { name: 'Tranvía 28' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Oceanário' })).toBeNull()
-    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(resultsLine()).toHaveTextContent('1 de 5 actividades coincide')
     expect(within(day(2)).getByText('Sin coincidencias')).toBeVisible()
     expect(within(day(2)).getByRole('button', { name: 'Añadir actividad' })).toBeVisible()
     expect(within(day(2)).queryByText('Aún no hay actividades este día.')).toBeNull()
@@ -119,7 +119,7 @@ describe('Search', () => {
     const { user } = await open()
     await user.type(searchBox(), 'AB12')
     expect(screen.getByRole('heading', { name: 'Cena de despedida' })).toBeVisible()
-    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(resultsLine()).toHaveTextContent('1 de 5 actividades coincide')
   })
 
   it('says when nothing matches', async () => {
@@ -160,7 +160,7 @@ describe('Category filters', () => {
     expect(food).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { name: 'Cena de despedida' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Tranvía 28' })).toBeNull()
-    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(resultsLine()).toHaveTextContent('1 de 5 actividades coincide')
 
     await user.click(food)
     expect(food).toHaveAttribute('aria-pressed', 'false')
@@ -265,7 +265,7 @@ describe('URL state', () => {
     expect(searchBox()).toHaveValue('cena')
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('combobox', { name: 'Ordenar' })).toHaveValue('category')
-    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(resultsLine()).toHaveTextContent('1 de 5 actividades coincide')
   })
 
   it('restores the cost sort, highest cost first', async () => {
@@ -307,7 +307,7 @@ describe('Find state left in history or URL', () => {
 })
 
 describe('Presence', () => {
-  it('is absent on an undated trip', async () => {
+  it('is present on an undated trip with ideas, which it searches (TP-21)', async () => {
     const undated = tripSchema.parse({
       ...trip,
       dates: null,
@@ -316,7 +316,7 @@ describe('Presence', () => {
     })
     renderAt(`/trips/${undated.id}`, await repositoryWith(undated))
     await screen.findByRole('heading', { name: 'Lisboa' })
-    expect(screen.queryByRole('search')).toBeNull()
+    expect(screen.getByRole('search')).toBeInTheDocument()
   })
 
   it('is absent on a trip without activities', async () => {
@@ -412,7 +412,7 @@ describe('Final fix wave', () => {
     await user.type(searchBox(), 'tranvia')
 
     expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Borrador')
-    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(resultsLine()).toHaveTextContent('1 de 5 actividades coincide')
   })
 
   it('Hoy still scrolls to and focuses today with a find active', async () => {
@@ -486,7 +486,7 @@ describe('Codex fix round', () => {
     const { user } = await openSpied('')
     await user.type(searchBox(), 'c')
     await user.click(screen.getByRole('button', { name: 'Comida' }))
-    expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
+    expect(resultsLine()).toHaveTextContent('1 de 5 actividades coincide')
     expect(urlSearch.current).toContain('category=food')
     await waitFor(() => {
       expect(urlSearch.current).toContain('q=c')

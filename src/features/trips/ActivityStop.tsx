@@ -33,7 +33,8 @@ const categoryDot = {
 export interface ActivityStopProps {
   trip: Trip
   activity: Activity
-  day: TripDay
+  /** The day the activity is on, or `null` for an idea (TP-21). */
+  day: TripDay | null
   /** Whether an activity passes the active search and filters (always true without any). */
   matches: (activity: Activity) => boolean
   expanded: boolean
@@ -44,7 +45,14 @@ export interface ActivityStopProps {
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onReload: () => void
+  /** Where focus lands when the activity leaves its list: its day heading, or the Ideas heading. */
   focusDayHeading: () => void
+  /** Ideas: opens "Colocar en un día…" (TP-21). */
+  onPlace?: (opener: HTMLButtonElement) => void
+  /** Placed activities: "Devolver a ideas" (TP-21); the page writes, moves focus and announces. */
+  onReturn?: () => Promise<WriteResult>
+  /** Just placed: a short highlight on the card (no motion under reduced motion). */
+  highlighted?: boolean
 }
 
 function Chevron({ expanded }: { expanded: boolean }) {
@@ -279,7 +287,9 @@ function EditForm({
   announce,
   onReload,
   focusDayHeading,
-}: Omit<ActivityStopProps, 'expanded' | 'onToggle'> & { panelId: string }) {
+  onPlace,
+  onReturn,
+}: Omit<ActivityStopProps, 'expanded' | 'onToggle' | 'highlighted'> & { panelId: string }) {
   const ids = {
     name: useId(),
     time: useId(),
@@ -363,6 +373,15 @@ function EditForm({
     if (mountedRef.current) setCopyNote(text)
   }
 
+  async function moveToIdeas() {
+    if (savingRef.current || pending || !onReturn) return
+    setFailure(undefined)
+    const result = await onReturn()
+    if (!result.ok && result.failure.kind !== 'busy' && mountedRef.current) {
+      setFailure(result.failure)
+    }
+  }
+
   async function confirmDelete(): Promise<WriteResult> {
     const result = await write(removeActivity(trip, activity.id))
     if (result.ok) {
@@ -425,6 +444,28 @@ function EditForm({
           >
             {copy.cancel}
           </button>
+          {onPlace && (
+            <button
+              type="button"
+              aria-disabled={saving || pending || undefined}
+              onClick={(event) => {
+                if (!savingRef.current && !pending) onPlace(event.currentTarget)
+              }}
+              className={`${ui.secondaryAction} border-2 border-abismo aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+            >
+              {strings.ideas.place}
+            </button>
+          )}
+          {onReturn && (
+            <button
+              type="button"
+              aria-disabled={saving || pending || undefined}
+              onClick={() => void moveToIdeas()}
+              className={`${ui.secondaryAction} border-2 border-grava aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
+            >
+              {strings.ideas.returnToIdeas}
+            </button>
+          )}
           <button
             ref={deleteButton}
             type="button"
@@ -464,7 +505,7 @@ function EditForm({
  * the title's button, stretched over the whole header, expands the edit form in place.
  */
 export function ActivityStop(props: ActivityStopProps) {
-  const { trip, activity, expanded, pending, onToggle, onClose } = props
+  const { trip, activity, day, expanded, pending, onToggle, onClose, highlighted } = props
   const panelId = useId()
   const titleId = useId()
   const timeId = useId()
@@ -472,11 +513,24 @@ export function ActivityStop(props: ActivityStopProps) {
   const costId = useId()
   const category = activity.category
   const hasCost = activity.cost !== undefined
-  const describedBy = [timeId, category && categoryId, hasCost && costId].filter(Boolean).join(' ')
+  // An idea without a time shows none: "Sin hora" is about the order within a day.
+  const showTime = activity.time !== undefined || day !== null
+  const describedBy = [showTime && timeId, category && categoryId, hasCost && costId]
+    .filter(Boolean)
+    .join(' ')
 
   return (
-    <article className={`rounded-2xl bg-papel ${expanded ? 'ring-2 ring-abismo' : ''}`}>
+    <article
+      className={`rounded-2xl bg-papel ${expanded ? 'ring-2 ring-abismo' : ''} ${highlighted ? 'stop-attached' : ''}`}
+    >
       <div className="relative flex items-center gap-3 rounded-2xl px-4 py-3">
+        {day === null && (
+          // A loose stop: a dashed circle, not attached to the line (design foundations).
+          <span
+            aria-hidden="true"
+            className="size-4 shrink-0 rounded-full border-2 border-dashed border-grava"
+          />
+        )}
         {activity.time ? (
           <time
             id={timeId}
@@ -486,9 +540,11 @@ export function ActivityStop(props: ActivityStopProps) {
             {activity.time}
           </time>
         ) : (
-          <p id={timeId} className="w-16 shrink-0 text-meta font-bold text-pizarra">
-            {strings.trip.untimed}
-          </p>
+          showTime && (
+            <p id={timeId} className="w-16 shrink-0 text-meta font-bold text-pizarra">
+              {strings.trip.untimed}
+            </p>
+          )
         )}
         <div className="min-w-0 flex-1">
           <h3 className="text-stop wrap-anywhere">
