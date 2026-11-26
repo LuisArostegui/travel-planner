@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Activity } from '../../domain'
 import { activityValues, emptyActivityValues, validateActivityForm } from './activityForm'
 
-const base = { title: 'Belém', time: '', category: '', bookingCode: '' } as const
+const base = { title: 'Belém', time: '', cost: '', category: '', bookingCode: '' } as const
 
 describe('validateActivityForm', () => {
   it('requires a name, ignoring whitespace', () => {
@@ -40,6 +40,7 @@ describe('validateActivityForm', () => {
     const result = validateActivityForm({
       title: ' Belém ',
       time: '',
+      cost: ' ',
       category: '',
       bookingCode: '  ',
     })
@@ -51,12 +52,52 @@ describe('validateActivityForm', () => {
     const result = validateActivityForm({
       title: 'Almuerzo',
       time: '09:30',
+      cost: '12,50',
       category: 'food',
       bookingCode: ' AB12 ',
     })
     expect(result).toEqual({
       ok: true,
-      details: { title: 'Almuerzo', time: '09:30', category: 'food', bookingCode: 'AB12' },
+      details: {
+        title: 'Almuerzo',
+        time: '09:30',
+        cost: 1250,
+        category: 'food',
+        bookingCode: 'AB12',
+      },
+    })
+  })
+
+  it('keeps a cost of 0, which is not the same as no cost', () => {
+    expect(validateActivityForm({ ...base, cost: '0' })).toEqual({
+      ok: true,
+      details: { title: 'Belém', cost: 0 },
+    })
+  })
+
+  it.each([
+    ['-3', 'costNegative'],
+    ['doce', 'costInvalid'],
+    ['1,234', 'costDecimals'],
+  ] as const)('rejects the cost %j with %s on the cost field', (cost, error) => {
+    expect(validateActivityForm({ ...base, cost })).toEqual({ ok: false, errors: { cost: error } })
+  })
+
+  it('reads the cost in the minor unit of the trip currency', () => {
+    expect(validateActivityForm({ ...base, cost: '1500' }, 'JPY')).toEqual({
+      ok: true,
+      details: { title: 'Belém', cost: 1500 },
+    })
+    expect(validateActivityForm({ ...base, cost: '15,5' }, 'JPY')).toEqual({
+      ok: false,
+      errors: { cost: 'costDecimals' },
+    })
+  })
+
+  it('reports every field error at once', () => {
+    expect(validateActivityForm({ ...base, title: '', time: '99', cost: '-1' })).toEqual({
+      ok: false,
+      errors: { title: 'titleRequired', time: 'timeInvalid', cost: 'costNegative' },
     })
   })
 })
@@ -69,12 +110,25 @@ describe('activityValues', () => {
       date: '2026-05-01',
       sourceIdeaId: null,
     } as unknown as Activity
-    expect(activityValues(activity)).toEqual({
+    expect(activityValues(activity, 'EUR')).toEqual({
       title: 'Torre',
       time: '',
+      cost: '',
       category: '',
       bookingCode: '',
     })
-    expect(emptyActivityValues).toEqual({ title: '', time: '', category: '', bookingCode: '' })
+    expect(emptyActivityValues).toEqual({
+      title: '',
+      time: '',
+      cost: '',
+      category: '',
+      bookingCode: '',
+    })
+  })
+
+  it('writes the cost back in the trip currency', () => {
+    const activity = { id: 'a1', title: 'Torre', date: null, cost: 1250 } as unknown as Activity
+    expect(activityValues(activity, 'EUR').cost).toBe('12,50')
+    expect(activityValues(activity, 'JPY').cost).toBe('1250')
   })
 })

@@ -7,6 +7,7 @@ import {
   type Trip,
   type TripDay,
 } from '../../domain'
+import { currencySymbol, formatMoney } from '../../shared/format'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { activityValues } from './activityForm'
@@ -59,6 +60,8 @@ interface FieldIds {
   name: string
   time: string
   timeHelp: string
+  cost: string
+  costHelp: string
   savedCode: string
   category: string
   code: string
@@ -68,6 +71,7 @@ interface FieldIds {
 function EditFields({
   form,
   ids,
+  currency,
   saving,
   savedCode,
   onCopy,
@@ -75,15 +79,17 @@ function EditFields({
 }: {
   form: ActivityForm
   ids: FieldIds
+  currency: string
   saving: boolean
   savedCode: string | undefined
   onCopy: () => void
   copyNote: string
 }) {
   const { values, errors, change, blur } = form
-  const { title: titleRef, time: timeRef } = form.refs
+  const { title: titleRef, time: timeRef, cost: costRef } = form.refs
   const nameErrorId = `${ids.name}-error`
   const timeErrorId = `${ids.time}-error`
+  const costErrorId = `${ids.cost}-error`
   const optional = <span className="font-normal text-pizarra">{copy.optional}</span>
 
   return (
@@ -129,29 +135,50 @@ function EditFields({
           />
         </div>
         <div className="min-w-0">
-          <label htmlFor={ids.category} className="text-meta font-bold">
-            {copy.categoryLabel} {optional}
+          <label htmlFor={ids.cost} className="text-meta font-bold">
+            {copy.costLabel(currencySymbol(currency))} {optional}
           </label>
-          <select
-            id={ids.category}
-            value={values.category}
-            onChange={change('category')}
-            disabled={saving}
-            className={ui.field}
-          >
-            <option value="">{copy.noCategory}</option>
-            {ACTIVITY_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {strings.categories[category]}
-              </option>
-            ))}
-          </select>
+          <input
+            ref={costRef}
+            id={ids.cost}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={values.cost}
+            onChange={change('cost')}
+            onBlur={blur('cost')}
+            readOnly={saving}
+            aria-invalid={errors.cost ? true : undefined}
+            aria-describedby={errors.cost ? `${ids.costHelp} ${costErrorId}` : ids.costHelp}
+            className={`${ui.field} tabular-nums`}
+          />
         </div>
       </div>
       {errors.time && <FieldError id={timeErrorId}>{copy.errors[errors.time]}</FieldError>}
-      <p id={ids.timeHelp} className="-mt-1 text-meta text-pizarra">
-        {copy.timeFormat}
-      </p>
+      {errors.cost && <FieldError id={costErrorId}>{copy.errors[errors.cost]}</FieldError>}
+      <div className="-mt-1 grid grid-cols-2 gap-3 text-meta text-pizarra">
+        <p id={ids.timeHelp}>{copy.timeFormat}</p>
+        <p id={ids.costHelp}>{copy.costHelp}</p>
+      </div>
+      <div>
+        <label htmlFor={ids.category} className="text-meta font-bold">
+          {copy.categoryLabel} {optional}
+        </label>
+        <select
+          id={ids.category}
+          value={values.category}
+          onChange={change('category')}
+          disabled={saving}
+          className={ui.field}
+        >
+          <option value="">{copy.noCategory}</option>
+          {ACTIVITY_CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {strings.categories[category]}
+            </option>
+          ))}
+        </select>
+      </div>
       <div>
         <label htmlFor={ids.code} className="text-meta font-bold">
           {copy.bookingCodeLabel} {optional}
@@ -213,6 +240,8 @@ function EditForm({
     name: useId(),
     time: useId(),
     timeHelp: useId(),
+    cost: useId(),
+    costHelp: useId(),
     savedCode: useId(),
     category: useId(),
     code: useId(),
@@ -224,7 +253,7 @@ function EditForm({
     matchesRef.current = matches
   })
   const deleteButton = useRef<HTMLButtonElement>(null)
-  const form = useActivityForm(activityValues(activity), savingRef)
+  const form = useActivityForm(activityValues(activity, trip.currency), savingRef, trip.currency)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
   const [copyNote, setCopyNote] = useState('')
@@ -319,6 +348,7 @@ function EditForm({
         <EditFields
           form={form}
           ids={ids}
+          currency={trip.currency}
           saving={saving}
           savedCode={activity.bookingCode}
           onCopy={() => void copyCode()}
@@ -381,12 +411,15 @@ function EditForm({
  * the title's button, stretched over the whole header, expands the edit form in place.
  */
 export function ActivityStop(props: ActivityStopProps) {
-  const { activity, expanded, pending, onToggle, onClose } = props
+  const { trip, activity, expanded, pending, onToggle, onClose } = props
   const panelId = useId()
   const titleId = useId()
   const timeId = useId()
   const categoryId = useId()
+  const costId = useId()
   const category = activity.category
+  const hasCost = activity.cost !== undefined
+  const describedBy = [timeId, category && categoryId, hasCost && costId].filter(Boolean).join(' ')
 
   return (
     <article className={`rounded-2xl bg-papel ${expanded ? 'ring-2 ring-abismo' : ''}`}>
@@ -412,7 +445,7 @@ export function ActivityStop(props: ActivityStopProps) {
               data-opener={`activity-${activity.id}`}
               aria-expanded={expanded}
               aria-controls={expanded ? panelId : undefined}
-              aria-describedby={category ? `${timeId} ${categoryId}` : timeId}
+              aria-describedby={describedBy}
               aria-disabled={pending || undefined}
               onClick={(event) => {
                 if (!pending) onToggle(event.currentTarget)
@@ -435,6 +468,12 @@ export function ActivityStop(props: ActivityStopProps) {
             </p>
           )}
         </div>
+        {activity.cost !== undefined && (
+          <p id={costId} className="shrink-0 font-bold tabular-nums">
+            <span className="sr-only">{strings.budget.activityCost}</span>{' '}
+            {formatMoney(activity.cost, trip.currency)}
+          </p>
+        )}
         <Chevron expanded={expanded} />
       </div>
       {expanded && <EditForm {...props} panelId={panelId} />}

@@ -91,6 +91,16 @@ export const strings = {
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  budget: {
+    tripTitle: 'Coste previsto del viaje',
+    inActivities: (amount: string) => `${amount} en actividades`,
+    inStays: (amount: string) => `${amount} en estancias`,
+    inIdeas: (amount: string) => `${amount} en ideas (aparte)`,
+    /** Visually hidden before the day's total in its heading. */
+    dayCost: 'coste del día',
+    /** Visually hidden before an activity's cost in its card. */
+    activityCost: 'coste',
+  },
   categories: {
     transport: 'Transporte',
     food: 'Comida',
@@ -102,7 +112,7 @@ export const strings = {
     searchPlaceholder: 'Ej.: tranvía, AB12',
     categoriesLegend: 'Categorías',
     sortLabel: 'Ordenar',
-    sorts: { time: 'Por hora', category: 'Por categoría' },
+    sorts: { time: 'Por hora', category: 'Por categoría', cost: 'Por coste' },
     results: (shown: number, total: number) =>
       `${String(shown)} de ${String(total)} ${shown === 1 ? 'actividades coincide' : 'actividades coinciden'}`,
     noResults: 'Ninguna actividad coincide',
@@ -127,6 +137,8 @@ export const strings = {
     adding: 'Añadiendo…',
     close: 'Cerrar',
     added: (n: number) => `Actividad añadida al día ${String(n)}`,
+    costLabel: (symbol: string) => `Coste en ${symbol}`,
+    costHelp: 'Vacío si no tiene coste; 0 si es gratis.',
     categoryLabel: 'Categoría',
     noCategory: 'Sin categoría',
     bookingCodeLabel: 'Código de reserva',
@@ -146,6 +158,10 @@ export const strings = {
     errors: {
       titleRequired: 'Escribe un nombre para la actividad.',
       timeInvalid: 'Esta hora no es válida. Corrígela o bórrala.',
+      costInvalid: 'Escribe solo el importe, por ejemplo 12,50.',
+      costNegative: 'El coste no puede ser negativo.',
+      costDecimals: 'Este importe tiene más decimales de los que admite la moneda del viaje.',
+      costTooHigh: 'Este importe es demasiado alto. Revísalo.',
     },
     staleTitle: 'Este viaje ha cambiado en otra pestaña',
     staleBody:

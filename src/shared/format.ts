@@ -1,4 +1,4 @@
-import type { IsoDate, TripDates } from '../domain'
+import { currencyFractionDigits, type IsoDate, type TripDates } from '../domain'
 import { strings } from './strings'
 
 const dateRange = new Intl.DateTimeFormat(strings.locale, {
@@ -94,4 +94,37 @@ export function formatDeleteSummary(
   }
   if (total === 0) return strings.deleteTrip.empty
   return strings.deleteTrip.summary(formatList(parts), total)
+}
+
+const moneyFormats = new Map<string, Intl.NumberFormat>()
+
+/**
+ * "12,50 €" or "45 €": minor units (cents for EUR) of `currency`, with the narrow symbol
+ * (£, ¥, $) the trip form shows; whole amounts drop ",00" as in the approved design.
+ */
+export function formatMoney(minor: number, currency: string): string {
+  let format = moneyFormats.get(currency)
+  if (!format) {
+    format = new Intl.NumberFormat(strings.locale, {
+      style: 'currency',
+      currency,
+      currencyDisplay: 'narrowSymbol',
+      trailingZeroDisplay: 'stripIfInteger',
+    })
+    moneyFormats.set(currency, format)
+  }
+  return format.format(minor / 10 ** currencyFractionDigits(currency))
+}
+
+/** "€", "¥": the narrow symbol of `currency`, for the cost field label. */
+export function currencySymbol(currency: string): string {
+  return (
+    new Intl.NumberFormat(strings.locale, {
+      style: 'currency',
+      currency,
+      currencyDisplay: 'narrowSymbol',
+    })
+      .formatToParts(0)
+      .find((part) => part.type === 'currency')?.value ?? currency
+  )
 }

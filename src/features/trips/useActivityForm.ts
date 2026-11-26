@@ -7,7 +7,7 @@ import {
   type ActivityFormValues,
 } from './activityForm'
 
-const ALL_FIELDS: readonly ActivityField[] = ['title', 'time']
+const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost']
 
 export interface ActivityForm {
   values: ActivityFormValues
@@ -27,25 +27,28 @@ export interface ActivityForm {
 /**
  * State, validation and blur/submit rules shared by the quick-add and edit activity forms.
  * Errors are derived from the current values and shown per field once the person has left it
- * or tried to submit. While `lockedRef.current` is true, edits are ignored.
+ * or tried to submit. While `lockedRef.current` is true, edits are ignored. `currency` is the
+ * trip's, which sets the decimals a cost may have.
  */
 export function useActivityForm(
   initial: ActivityFormValues,
   lockedRef: RefObject<boolean>,
+  currency: string,
 ): ActivityForm {
   const [values, setValues] = useState<ActivityFormValues>(initial)
   const [shown, setShown] = useState<ReadonlySet<ActivityField>>(new Set())
   const title = useRef<HTMLInputElement>(null)
   const time = useRef<HTMLInputElement>(null)
-  const refs = { title, time }
+  const cost = useRef<HTMLInputElement>(null)
+  const refs = { title, time, cost }
 
-  const validation = validateActivityForm(values)
+  const validation = validateActivityForm(values, currency)
   const errors: ActivityFormErrors = {}
   if (!validation.ok) {
-    for (const field of ALL_FIELDS) {
-      const code = validation.errors[field]
-      if (code && shown.has(field)) errors[field] = code
-    }
+    const { title: titleError, time: timeError, cost: costError } = validation.errors
+    if (titleError && shown.has('title')) errors.title = titleError
+    if (timeError && shown.has('time')) errors.time = timeError
+    if (costError && shown.has('cost')) errors.cost = costError
   }
 
   const change =
@@ -62,7 +65,7 @@ export function useActivityForm(
   }
 
   function validateForSubmit() {
-    const result = validateActivityForm(values)
+    const result = validateActivityForm(values, currency)
     if (!result.ok) {
       const first = ALL_FIELDS.find((field) => result.errors[field])
       // Commit the errors first, so the field already has aria-invalid when it gets focus.

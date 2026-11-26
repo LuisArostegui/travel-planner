@@ -5,30 +5,40 @@ import {
   type Activity,
   type ActivityCategory,
   type ActivityDetails,
+  currencyFractionDigits,
 } from '../../domain'
+import { costInputValue, parseCostInput, type CostInputError } from './costInput'
 
 export interface ActivityFormValues {
   title: string
   time: string // '' or HH:mm, as <input type="time"> gives it
+  /** As typed; read with `parseCostInput` in the trip currency. Empty means no cost. */
+  cost: string
   category: '' | ActivityCategory
   bookingCode: string
 }
 
-export type ActivityField = 'title' | 'time'
-export type ActivityFormErrorCode = 'titleRequired' | 'timeInvalid'
-export type ActivityFormErrors = Partial<Record<ActivityField, ActivityFormErrorCode>>
+export type ActivityField = 'title' | 'time' | 'cost'
+export interface ActivityFormErrors {
+  title?: 'titleRequired'
+  time?: 'timeInvalid'
+  cost?: CostInputError
+}
+export type ActivityFormErrorCode = NonNullable<ActivityFormErrors[ActivityField]>
 
 export const emptyActivityValues: ActivityFormValues = {
   title: '',
   time: '',
+  cost: '',
   category: '',
   bookingCode: '',
 }
 
-export function activityValues(activity: Activity): ActivityFormValues {
+export function activityValues(activity: Activity, currency: string): ActivityFormValues {
   return {
     title: activity.title,
     time: activity.time ?? '',
+    cost: costInputValue(activity.cost, currencyFractionDigits(currency)),
     category: activity.category ?? '',
     bookingCode: activity.bookingCode ?? '',
   }
@@ -54,21 +64,26 @@ const activityFormSchema = z.object({
     .refine((value) => value === '' || (/^\d\d:\d\d$/.test(value) && isLocalTime(value)), {
       error: 'timeInvalid',
     }),
+  cost: z.string(),
   category: z.union([z.literal(''), z.enum(ACTIVITY_CATEGORIES)]),
   bookingCode: z.string().trim(),
 })
 
+/** Validates the form; `currency` (the trip's) sets how many decimals a cost may have. */
 export function validateActivityForm(
   values: ActivityFormValues,
+  currency = 'EUR',
 ): { ok: true; details: ActivityDetails } | { ok: false; errors: ActivityFormErrors } {
   const parsed = activityFormSchema.safeParse(values)
-  if (!parsed.success) {
+  const cost = parseCostInput(values.cost, currencyFractionDigits(currency))
+  if (!parsed.success || !cost.ok) {
     const errors: ActivityFormErrors = {}
-    for (const issue of parsed.error.issues) {
+    for (const issue of parsed.success ? [] : parsed.error.issues) {
       const field = issue.path[0]
       if (field === 'title' && issue.message === 'titleRequired') errors.title ??= 'titleRequired'
       if (field === 'time' && issue.message === 'timeInvalid') errors.time ??= 'timeInvalid'
     }
+    if (!cost.ok) errors.cost = cost.error
     return { ok: false, errors }
   }
 
@@ -78,6 +93,7 @@ export function validateActivityForm(
     details: {
       title,
       ...(time ? { time } : {}),
+      ...(cost.cost !== undefined ? { cost: cost.cost } : {}),
       ...(category ? { category } : {}),
       ...(bookingCode ? { bookingCode } : {}),
     },

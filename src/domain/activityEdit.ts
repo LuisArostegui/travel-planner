@@ -6,6 +6,8 @@ import { createActivity, type CreateDeps } from './trip'
 export interface ActivityDetails {
   title: string
   time?: LocalTime
+  /** Minor units of the trip currency; absent means no cost, which is not 0. */
+  cost?: number
   category?: ActivityCategory
   bookingCode?: string
 }
@@ -50,7 +52,7 @@ export function updateActivity(
 ): Trip {
   const current = findActivity(trip, id)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { time, category, bookingCode, ...kept } = current
+  const { time, cost, category, bookingCode, ...kept } = current
   const updated = { ...kept, ...details }
   return tripSchema.parse({
     ...trip,

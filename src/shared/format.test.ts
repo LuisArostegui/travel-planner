@@ -4,6 +4,8 @@ import {
   formatDayLabel,
   formatDeleteSummary,
   formatList,
+  currencySymbol,
+  formatMoney,
   formatRangeEnds,
   formatShortRange,
 } from './format'
@@ -105,5 +107,31 @@ describe('formatDeleteSummary', () => {
 
   it('says when the trip has nothing inside', () => {
     expect(formatDeleteSummary(none)).toBe(strings.deleteTrip.empty)
+  })
+})
+
+describe('formatMoney', () => {
+  // Intl separates the amount and the symbol with a no-break space.
+  const plain = (text: string) => text.replace(/\s/g, ' ')
+
+  it('formats minor units in the trip currency, the Spanish way', () => {
+    expect(plain(formatMoney(4500, 'EUR'))).toBe('45 €')
+    expect(plain(formatMoney(1250, 'EUR'))).toBe('12,50 €')
+    expect(plain(formatMoney(0, 'EUR'))).toBe('0 €')
+    expect(plain(formatMoney(12345678, 'EUR'))).toBe('123.456,78 €')
+  })
+
+  it('uses the minor unit of each currency', () => {
+    expect(plain(formatMoney(1500, 'JPY'))).toBe('1500 ¥')
+    expect(plain(formatMoney(999, 'USD'))).toBe('9,99 $')
+    expect(plain(formatMoney(999, 'GBP'))).toBe('9,99 £')
+  })
+})
+
+describe('currencySymbol', () => {
+  it('gives the narrow symbol', () => {
+    expect(currencySymbol('EUR')).toBe('€')
+    expect(currencySymbol('JPY')).toBe('¥')
+    expect(currencySymbol('GBP')).toBe('£')
   })
 })

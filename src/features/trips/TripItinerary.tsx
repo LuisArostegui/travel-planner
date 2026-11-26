@@ -9,12 +9,14 @@ import {
   tripDays,
   tripDisplayName,
   todayInTrip,
+  tripBudget,
   type Id,
   type IsoDate,
   type Trip,
 } from '../../domain'
 import { BackLink } from '../../shared/BackLink'
 import { formatTripDates } from '../../shared/format'
+import { TripBudgetSummary } from './TripBudgetSummary'
 import { PageTitle } from '../../shared/PageTitle'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
@@ -188,6 +190,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         )}
       </p>
       <div className="md:order-5 md:basis-full">
+        <TripBudgetSummary budget={tripBudget(trip)} currency={trip.currency} />
         <Link
           to={`/trips/${trip.id}/edit`}
           className={`${ui.secondaryAction} mt-4 border-2 border-grava`}

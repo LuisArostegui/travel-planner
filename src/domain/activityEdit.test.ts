@@ -42,7 +42,7 @@ describe('updateActivity', () => {
     expect(result.time).toBe('20:30')
     expect('category' in result).toBe(false)
     expect('bookingCode' in result).toBe(false)
-    expect(result.cost).toBe(4500)
+    expect('cost' in result).toBe(false)
     expect(result.location).toEqual(before.location)
     expect(result.links).toEqual(before.links)
     expect(result.note).toBe(before.note)
@@ -63,6 +63,22 @@ describe('updateActivity', () => {
     const result = byTitle(next, 'Tranvía 28')
     expect(result.category).toBe('transport')
     expect(result.bookingCode).toBe('TR-9')
+  })
+
+  it('sets a cost, keeping 0 as a cost', () => {
+    const trip = lisbonTrip()
+    const tram = byTitle(trip, 'Tranvía 28')
+    const paid = updateActivity(trip, tram.id, { title: 'Tranvía 28', cost: 300 }, testDeps(STAMP))
+    expect(byTitle(paid, 'Tranvía 28').cost).toBe(300)
+    const free = updateActivity(paid, tram.id, { title: 'Tranvía 28', cost: 0 }, testDeps(STAMP))
+    expect(byTitle(free, 'Tranvía 28').cost).toBe(0)
+  })
+
+  it('rejects a negative or fractional cost', () => {
+    const trip = lisbonTrip()
+    const tram = byTitle(trip, 'Tranvía 28')
+    expect(() => updateActivity(trip, tram.id, { title: 'T', cost: -1 })).toThrow()
+    expect(() => updateActivity(trip, tram.id, { title: 'T', cost: 1.5 })).toThrow()
   })
 
   it('throws for an unknown id', () => {

@@ -2,7 +2,7 @@ import type { IsoDate } from './dates'
 import { ACTIVITY_CATEGORIES, type Activity, type ActivityCategory, type Trip } from './schema'
 import { compareByDefaultOrder } from './trip'
 
-export const ACTIVITY_SORTS = ['time', 'category'] as const
+export const ACTIVITY_SORTS = ['time', 'category', 'cost'] as const
 export type ActivitySort = (typeof ACTIVITY_SORTS)[number]
 
 export interface ActivityFind {
@@ -47,9 +47,18 @@ function categoryRank(activity: Activity): number {
     : ACTIVITY_CATEGORIES.indexOf(activity.category)
 }
 
-/** A total order for the sort: `'category'` groups first, then the default order inside a group. */
+/** Highest cost first; a cost of 0 still comes before an activity without a cost. */
+function compareCost(a: Activity, b: Activity): number {
+  return (b.cost ?? -1) - (a.cost ?? -1)
+}
+
+/**
+ * A total order for the sort: `'category'` groups and `'cost'` (highest first, no cost last)
+ * decide first, then the default order breaks ties.
+ */
 export function compareActivities(sort: ActivitySort): (a: Activity, b: Activity) => number {
   if (sort === 'time') return compareByDefaultOrder
+  if (sort === 'cost') return (a, b) => compareCost(a, b) || compareByDefaultOrder(a, b)
   return (a, b) => categoryRank(a) - categoryRank(b) || compareByDefaultOrder(a, b)
 }
 

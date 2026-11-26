@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   ACTIVITY_CATEGORIES,
+  ACTIVITY_SORTS,
   EMPTY_FIND,
   type ActivityCategory,
   type ActivityFind,
@@ -21,7 +22,7 @@ function readFind(params: URLSearchParams): ActivityFind {
   return {
     query: params.get('q') ?? EMPTY_FIND.query,
     categories: ACTIVITY_CATEGORIES.filter((category) => chosen.includes(category)),
-    sort: params.get('sort') === 'category' ? 'category' : 'time',
+    sort: ACTIVITY_SORTS.find((sort) => sort === params.get('sort')) ?? 'time',
   }
 }
 
@@ -41,7 +42,7 @@ const QUERY_DEBOUNCE_MS = 300
 /**
  * Search, category filters and sort order of the itinerary. The state is local and updates
  * synchronously (so typing and toggles never use stale values) and is mirrored to the URL
- * (`q`, repeated `category`, `sort=category`) so it survives reload and Back: categories, sort
+ * (`q`, repeated `category`, `sort=category` or `sort=cost`) so it survives reload and Back: categories, sort
  * and clear at once, the query after a short pause. Defaults are omitted and unknown values
  * ignored. Writes replace the entry and are tagged `state.find`, so the itinerary does not
  * treat them as a navigation to the trip. A change of the URL made elsewhere is read back in.

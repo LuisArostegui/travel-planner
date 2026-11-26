@@ -113,7 +113,7 @@ export function QuickAddForm({
   useEffect(() => {
     matchesRef.current = matches
   })
-  const form = useActivityForm(emptyActivityValues, savingRef)
+  const form = useActivityForm(emptyActivityValues, savingRef, trip.currency)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
   const titleInput = form.refs.title

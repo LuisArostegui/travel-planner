@@ -102,6 +102,24 @@ describe('compareActivities', () => {
       'none',
     ])
   })
+
+  it('sorts by cost, highest first, free (0) before no cost, then default order', () => {
+    const none = activity({ title: 'none' })
+    const free = activity({ title: 'free', cost: 0 })
+    const cheap = activity({ title: 'cheap', cost: 300 })
+    const dear = activity({ title: 'dear', cost: 4500 })
+    const lateCheap = activity({ title: 'late cheap', cost: 300, time: '20:00' })
+    const earlyCheap = activity({ title: 'early cheap', cost: 300, time: '08:00' })
+    const sorted = [none, free, cheap, lateCheap, dear, earlyCheap].sort(compareActivities('cost'))
+    expect(sorted.map((a) => a.title)).toEqual([
+      'dear',
+      'early cheap',
+      'late cheap',
+      'cheap',
+      'free',
+      'none',
+    ])
+  })
 })
 
 describe('findActivitiesOnDay', () => {
