@@ -268,8 +268,14 @@ describe('URL state', () => {
     expect(resultsLine()).toHaveTextContent('1 de 4 actividades coincide')
   })
 
+  it('restores the cost sort, highest cost first', async () => {
+    await open('?sort=cost')
+    expect(screen.getByRole('combobox', { name: 'Ordenar' })).toHaveValue('cost')
+    expect(screen.getByRole('option', { name: 'Por coste' })).toBeInTheDocument()
+  })
+
   it('ignores malformed params', async () => {
-    await open('?category=lodging&sort=cost')
+    await open('?category=lodging&sort=price')
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('combobox', { name: 'Ordenar' })).toHaveValue('time')
     expect(resultsLine()).toBeUndefined()

@@ -91,6 +91,50 @@ export const strings = {
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  /** Visually hidden after every link that opens in a new tab. */
+  newTab: '(se abre en otra pestaña)',
+  links: {
+    legend: 'Enlaces',
+    help: 'Reservas, entradas o free tours. Sin etiqueta se muestra el dominio, por ejemplo civitatis.com.',
+    urlLabel: (n: number) => `Dirección del enlace ${String(n)}`,
+    urlPlaceholder: 'https://…',
+    labelLabel: (n: number) => `Etiqueta del enlace ${String(n)}`,
+    labelPlaceholder: 'Ej.: Entradas',
+    add: 'Añadir enlace',
+    moveUp: 'Subir',
+    moveDown: 'Bajar',
+    remove: 'Quitar',
+    /** Visually hidden after "Subir", "Bajar" and "Quitar" so each button has its own name. */
+    which: (n: number) => `enlace ${String(n)}`,
+    moved: (position: number, total: number) =>
+      `Enlace movido a la posición ${String(position)} de ${String(total)}`,
+    removed: 'Enlace quitado. Guarda los cambios para confirmarlo.',
+    savedTitle: 'Enlaces guardados',
+    errors: {
+      linkRequired: 'Escribe la dirección del enlace o quítalo.',
+      linkInvalid: 'Esta dirección no es válida. Escríbela como https://ejemplo.com.',
+      linkProtocol: 'Solo se admiten enlaces que empiecen por http o https.',
+    },
+  },
+  location: {
+    openIn: 'Abrir en…',
+    apps: { google: 'Google Maps', apple: 'Apple Maps', waze: 'Waze' },
+    copyCoordinates: 'Copiar coordenadas',
+    copied: 'Coordenadas copiadas',
+    copyFailed: (coordinates: string) =>
+      `No se ha podido copiar. Las coordenadas son ${coordinates}.`,
+  },
+  budget: {
+    tripTitle: 'Coste previsto del viaje',
+    noTotal: 'Aún sin costes en la ruta ni en estancias',
+    inActivities: (amount: string) => `${amount} en actividades`,
+    inStays: (amount: string) => `${amount} en estancias`,
+    inIdeas: (amount: string) => `${amount} en ideas (aparte)`,
+    /** Visually hidden before the day's total in its heading. */
+    dayCost: 'coste del día',
+    /** Visually hidden before an activity's cost in its card. */
+    activityCost: 'coste',
+  },
   categories: {
     transport: 'Transporte',
     food: 'Comida',
@@ -102,7 +146,7 @@ export const strings = {
     searchPlaceholder: 'Ej.: tranvía, AB12',
     categoriesLegend: 'Categorías',
     sortLabel: 'Ordenar',
-    sorts: { time: 'Por hora', category: 'Por categoría' },
+    sorts: { time: 'Por hora', category: 'Por categoría', cost: 'Por coste' },
     results: (shown: number, total: number) =>
       `${String(shown)} de ${String(total)} ${shown === 1 ? 'actividades coincide' : 'actividades coinciden'}`,
     noResults: 'Ninguna actividad coincide',
@@ -127,8 +171,14 @@ export const strings = {
     adding: 'Añadiendo…',
     close: 'Cerrar',
     added: (n: number) => `Actividad añadida al día ${String(n)}`,
+    costLabel: (symbol: string) => `Coste en ${symbol}`,
+    costHelp: 'Vacío si no tiene coste; 0 si es gratis.',
     categoryLabel: 'Categoría',
     noCategory: 'Sin categoría',
+    locationLabel: 'Ubicación',
+    locationPlaceholder: 'Dirección, coordenadas o enlace',
+    locationHelp:
+      'Una dirección, unas coordenadas como 38.7139, -9.1334 o un enlace de Google Maps.',
     bookingCodeLabel: 'Código de reserva',
     save: 'Guardar cambios',
     saving: 'Guardando…',
@@ -146,6 +196,20 @@ export const strings = {
     errors: {
       titleRequired: 'Escribe un nombre para la actividad.',
       timeInvalid: 'Esta hora no es válida. Corrígela o bórrala.',
+      costInvalid: 'Escribe solo el importe, por ejemplo 12,50.',
+      costNegative: 'El coste no puede ser negativo.',
+      costDecimals: 'Este importe tiene más decimales de los que admite la moneda del viaje.',
+      costTooHigh: 'Este importe es demasiado alto. Revísalo.',
+      coordinatesOutOfRange:
+        'Estas coordenadas no existen: la latitud va de -90 a 90 y la longitud de -180 a 180.',
+      coordinatesUnreadable:
+        'No entendemos estas coordenadas. Escríbelas con punto decimal, por ejemplo 38.7139, -9.1334.',
+      notMapsLink: 'Solo se admiten enlaces de Google Maps. Pega una dirección o unas coordenadas.',
+      mapsShortLink:
+        'No podemos leer un enlace corto de Google Maps. Ábrelo y copia el enlace completo, la dirección o las coordenadas.',
+      mapsLinkUnreadable:
+        'Este enlace de Google Maps no tiene coordenadas ni dirección. Pega una dirección o unas coordenadas.',
+      tooLong: 'Esta dirección es demasiado larga. Acórtala a 500 caracteres.',
     },
     staleTitle: 'Este viaje ha cambiado en otra pestaña',
     staleBody:
@@ -181,6 +245,10 @@ export const strings = {
     keepData: (count: number) =>
       count === 1 ? 'Conserva todos sus datos.' : 'Conservan todos sus datos.',
     currencyNotConverted: 'Los importes guardados no se convierten: solo cambia la moneda.',
+    costsOverflow:
+      'Con esta moneda, algún importe sería demasiado grande para guardarlo. Elige otra moneda o revisa los importes.',
+    costsRounded:
+      'La nueva moneda no tiene decimales, así que los importes con céntimos se redondean.',
     stayLabel: (name: string, range: string) => `«${name}» (${range})`,
     staysOutside: (list: string, count: number, from: string, to: string) =>
       `${list} ${count === 1 ? 'queda' : 'quedan'} fuera de las nuevas fechas. Elige unas fechas que incluyan del ${from} al ${to}.`,

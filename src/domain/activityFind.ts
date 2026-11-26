@@ -1,8 +1,9 @@
 import type { IsoDate } from './dates'
 import { ACTIVITY_CATEGORIES, type Activity, type ActivityCategory, type Trip } from './schema'
+import { linkDomain } from './links'
 import { compareByDefaultOrder } from './trip'
 
-export const ACTIVITY_SORTS = ['time', 'category'] as const
+export const ACTIVITY_SORTS = ['time', 'category', 'cost'] as const
 export type ActivitySort = (typeof ACTIVITY_SORTS)[number]
 
 export interface ActivityFind {
@@ -28,7 +29,10 @@ export function isFindActive(find: ActivityFind): boolean {
   return normalizeSearchText(find.query) !== '' || find.categories.length > 0
 }
 
-/** Search (every term in the title or the booking code) AND categories (any selected). */
+/**
+ * Search (every term in the title, booking code, address, or a link's label or domain) AND
+ * categories (any selected).
+ */
 export function matchesFind(activity: Activity, find: ActivityFind): boolean {
   if (find.categories.length > 0) {
     if (activity.category === undefined || !find.categories.includes(activity.category)) {
@@ -37,7 +41,12 @@ export function matchesFind(activity: Activity, find: ActivityFind): boolean {
   }
   const query = normalizeSearchText(find.query)
   if (query === '') return true
-  const fields = [activity.title, activity.bookingCode ?? ''].map(normalizeSearchText)
+  const fields = [
+    activity.title,
+    activity.bookingCode ?? '',
+    activity.location?.address ?? '',
+    ...activity.links.flatMap((link) => [link.label ?? '', linkDomain(link.url)]),
+  ].map(normalizeSearchText)
   return query.split(' ').every((term) => fields.some((field) => field.includes(term)))
 }
 
@@ -47,9 +56,18 @@ function categoryRank(activity: Activity): number {
     : ACTIVITY_CATEGORIES.indexOf(activity.category)
 }
 
-/** A total order for the sort: `'category'` groups first, then the default order inside a group. */
+/** Highest cost first; a cost of 0 still comes before an activity without a cost. */
+function compareCost(a: Activity, b: Activity): number {
+  return (b.cost ?? -1) - (a.cost ?? -1)
+}
+
+/**
+ * A total order for the sort: `'category'` groups and `'cost'` (highest first, no cost last)
+ * decide first, then the default order breaks ties.
+ */
 export function compareActivities(sort: ActivitySort): (a: Activity, b: Activity) => number {
   if (sort === 'time') return compareByDefaultOrder
+  if (sort === 'cost') return (a, b) => compareCost(a, b) || compareByDefaultOrder(a, b)
   return (a, b) => categoryRank(a) - categoryRank(b) || compareByDefaultOrder(a, b)
 }
 

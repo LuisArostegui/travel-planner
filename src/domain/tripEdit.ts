@@ -1,3 +1,4 @@
+import { currencyFractionDigits } from './budget'
 import { tripSchema, type Activity, type Stay, type Trip, type TripDates } from './schema'
 import { compareByDefaultOrder } from './trip'
 
@@ -17,6 +18,16 @@ export interface TripEditPlan {
   /** Stays outside the new range (or every stay when the dates are removed). */
   blockingStays: Stay[]
   currencyChanged: boolean
+  /**
+   * The new currency has fewer decimals and some cost had a fraction that was rounded away
+   * (12,50 € becomes 13 ¥). Amounts are never converted: the number people see stays.
+   */
+  costsRounded: boolean
+  /**
+   * Some cost would no longer be a safe integer in the new currency's minor units (for example
+   * a huge yen amount moved to euros). The change is blocked: `trip` is `null`.
+   */
+  costsOverflow: boolean
   /** True when the input changes nothing (destination, name, dates and currency all equal). */
   unchanged: boolean
 }
@@ -69,13 +80,33 @@ export function planTripEdit(
     sameDates(dates, trip.dates) &&
     input.currency === trip.currency
 
+  // Costs are minor units, so a currency with other decimals rescales them to keep the amount
+  // people see ("no se convierten: solo cambia la moneda"): 45 € (4500) is 45 ¥ (45).
+  const shift = currencyFractionDigits(input.currency) - currencyFractionDigits(trip.currency)
+  // Set by `rescale` below; an object, so the checks after the maps see the updates.
+  const scaled = { rounded: false, overflow: false }
+  const rescale = <T extends { cost?: number }>(item: T): T => {
+    if (shift === 0 || item.cost === undefined) return item
+    const cost = Math.round(item.cost * 10 ** shift)
+    if (!Number.isSafeInteger(cost)) {
+      scaled.overflow = true
+      return item
+    }
+    if (cost * 10 ** -shift !== item.cost) scaled.rounded = true
+    return { ...item, cost }
+  }
+  const activities = trip.activities.map(rescale)
+  const stays = trip.stays.map(rescale)
+
   const base = {
     movedToIdeas,
     blockingStays,
     currencyChanged: input.currency !== trip.currency,
+    costsRounded: scaled.rounded,
+    costsOverflow: scaled.overflow,
     unchanged,
   }
-  if (blockingStays.length > 0) return { trip: null, ...base }
+  if (blockingStays.length > 0 || scaled.overflow) return { trip: null, ...base }
 
   const moved = new Set(movedToIdeas)
   const next = tripSchema.parse({
@@ -84,11 +115,14 @@ export function planTripEdit(
     ...(name === undefined ? {} : { name }),
     dates,
     currency: input.currency,
-    activities: trip.activities.map((a) => (moved.has(a) ? { ...a, date: null } : a)),
+    activities: trip.activities.map((a, i) => {
+      const rescaled = activities[i] ?? a
+      return moved.has(a) ? { ...rescaled, date: null } : rescaled
+    }),
     dismissedNights: trip.dismissedNights.filter(
       (night) => dates !== null && night >= dates.start && night < dates.end,
     ),
-    stays: trip.stays,
+    stays,
     notes: trip.notes,
     contacts: trip.contacts,
     createdAt: trip.createdAt,

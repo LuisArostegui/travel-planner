@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 import {
   activitiesOnDay,
+  dayCost,
   findActivitiesOnDay,
   isFindActive,
   matchesFind,
@@ -10,7 +11,7 @@ import {
   type Trip,
   type TripDay,
 } from '../../domain'
-import { formatDayLabel } from '../../shared/format'
+import { formatDayLabel, formatMoney } from '../../shared/format'
 import { strings } from '../../shared/strings'
 import { ActivityStop } from './ActivityStop'
 import { QuickAddForm } from './QuickAddForm'
@@ -84,6 +85,8 @@ export function TripDaySection({
   const filtering = isFindActive(find)
   const matches = (activity: Activity) => matchesFind(activity, find)
   const isPast = day.date < today
+  // Every activity of the day counts, whatever the search or filters show (D-25).
+  const cost = dayCost(trip, day.date)
   const headingId = `day-${String(day.number)}`
 
   // Today's station is larger at every width and stays centred on the line (mobile 12 px, desktop 20 px).
@@ -130,6 +133,15 @@ export function TripDaySection({
                 {' '}
                 <span className="inline-block rounded-full bg-abismo px-3 py-px align-middle font-sans text-meta font-bold text-papel">
                   {strings.trip.today}
+                </span>
+              </>
+            )}
+            {cost !== null && (
+              <>
+                {' '}
+                <span className="font-sans text-body font-bold tabular-nums md:block">
+                  <span className="sr-only">{strings.budget.dayCost}</span>{' '}
+                  {formatMoney(cost, trip.currency)}
                 </span>
               </>
             )}

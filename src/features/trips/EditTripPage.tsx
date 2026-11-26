@@ -95,6 +95,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
   }, [])
 
   const detail = `/trips/${trip.id}`
+  const currencyRef = useRef<HTMLSelectElement>(null)
   const { validation, values, errors, shown } = form
 
   // Warnings are planned on every render, once the dates are valid.
@@ -132,6 +133,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
       warnings.push({ key: 'keep-data', text: copy.keepData(moved.length) })
     }
     if (plan.currencyChanged) warnings.push({ key: 'currency', text: copy.currencyNotConverted })
+    if (plan.costsRounded) warnings.push({ key: 'rounded', text: copy.costsRounded })
   }
 
   let stayError: string | null = null
@@ -160,7 +162,9 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
     if (savingRef.current) return
     const next = planTripEdit(trip, validated.input)
     if (next.trip === null) {
-      form.showAndFocus(['start', 'end'], 'start')
+      // The currency error is already on screen (planned on every render); stays need the dates.
+      if (next.costsOverflow) currencyRef.current?.focus()
+      else form.showAndFocus(['start', 'end'], 'start')
       return
     }
     if (next.unchanged) {
@@ -260,6 +264,8 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
           form={form}
           locked={saving}
           currencies={currencyOptions(trip.currency)}
+          currencyError={plan?.costsOverflow ? copy.costsOverflow : undefined}
+          currencyRef={currencyRef}
           {...(datesNotice ? { datesNotice } : {})}
         />
 

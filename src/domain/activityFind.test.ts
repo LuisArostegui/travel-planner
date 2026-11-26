@@ -60,6 +60,29 @@ describe('matchesFind', () => {
     expect(matchesFind(a, find({ query: 'torre oceano' }))).toBe(false)
   })
 
+  it('matches by address, ignoring accents', () => {
+    const a = activity({ title: 'Cena', location: { address: 'Rua da Rosa 1, Lisboa' } })
+    expect(matchesFind(a, find({ query: 'rosa lisboa' }))).toBe(true)
+    expect(matchesFind(a, find({ query: 'porto' }))).toBe(false)
+  })
+
+  it("matches a link's label or domain", () => {
+    const a = activity({
+      title: 'Free tour',
+      links: [
+        { id: '00000000-0000-4000-8000-0000000000aa', url: 'https://www.civitatis.com/es/x' },
+        {
+          id: '00000000-0000-4000-8000-0000000000ab',
+          url: 'https://b.example/',
+          label: 'Entradas',
+        },
+      ],
+    })
+    expect(matchesFind(a, find({ query: 'civitatis' }))).toBe(true)
+    expect(matchesFind(a, find({ query: 'entradas' }))).toBe(true)
+    expect(matchesFind(a, find({ query: 'es/x' }))).toBe(false)
+  })
+
   it('does not let a term span the title and the booking code', () => {
     const a = activity({ title: 'Cena', bookingCode: 'AB12' })
     expect(matchesFind(a, find({ query: 'cenaab12' }))).toBe(false)
@@ -99,6 +122,24 @@ describe('compareActivities', () => {
       'food',
       'early visit',
       'visit',
+      'none',
+    ])
+  })
+
+  it('sorts by cost, highest first, free (0) before no cost, then default order', () => {
+    const none = activity({ title: 'none' })
+    const free = activity({ title: 'free', cost: 0 })
+    const cheap = activity({ title: 'cheap', cost: 300 })
+    const dear = activity({ title: 'dear', cost: 4500 })
+    const lateCheap = activity({ title: 'late cheap', cost: 300, time: '20:00' })
+    const earlyCheap = activity({ title: 'early cheap', cost: 300, time: '08:00' })
+    const sorted = [none, free, cheap, lateCheap, dear, earlyCheap].sort(compareActivities('cost'))
+    expect(sorted.map((a) => a.title)).toEqual([
+      'dear',
+      'early cheap',
+      'late cheap',
+      'cheap',
+      'free',
       'none',
     ])
   })
