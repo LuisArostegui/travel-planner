@@ -7,7 +7,10 @@ import {
   type ActivityDetails,
   currencyFractionDigits,
   locationInputValue,
+  parseLinkUrl,
   parseLocationInput,
+  type Link,
+  type LinkUrlError,
   type LocationInputError,
 } from '../../domain'
 import { costInputValue, parseCostInput, type CostInputError } from './costInput'
@@ -21,7 +24,17 @@ export interface ActivityFormValues {
   /** Address, coordinates or a Google Maps link, read with `parseLocationInput`. */
   location: string
   bookingCode: string
+  /** Rows of the link editor, in order; `id` is the stored link's, or a new one. */
+  links: readonly LinkDraft[]
 }
+
+export interface LinkDraft {
+  id: string
+  url: string
+  label: string
+}
+
+export type LinkFormError = LinkUrlError | 'linkRequired'
 
 export type ActivityField = 'title' | 'time' | 'cost' | 'location'
 export interface ActivityFormErrors {
@@ -29,6 +42,8 @@ export interface ActivityFormErrors {
   time?: 'timeInvalid'
   cost?: CostInputError
   location?: LocationInputError
+  /** By link id; only rows with a problem appear. */
+  links?: Readonly<Record<string, LinkFormError>>
 }
 export type ActivityFormErrorCode = NonNullable<ActivityFormErrors[ActivityField]>
 
@@ -39,6 +54,7 @@ export const emptyActivityValues: ActivityFormValues = {
   category: '',
   location: '',
   bookingCode: '',
+  links: [],
 }
 
 export function activityValues(activity: Activity, currency: string): ActivityFormValues {
@@ -49,7 +65,34 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
     category: activity.category ?? '',
     location: locationInputValue(activity.location),
     bookingCode: activity.bookingCode ?? '',
+    links: activity.links.map((link) => ({ id: link.id, url: link.url, label: link.label ?? '' })),
   }
+}
+
+/**
+ * Link rows: a row left completely empty is dropped; a label without an address is an error;
+ * the address must be http(s) (TP-22). Labels are trimmed and an empty label is absent.
+ */
+export function validateLinks(drafts: readonly LinkDraft[]): {
+  links: Link[]
+  errors: Record<string, LinkFormError>
+} {
+  const links: Link[] = []
+  const errors: Record<string, LinkFormError> = {}
+  for (const draft of drafts) {
+    const label = draft.label.trim()
+    if (draft.url.trim() === '') {
+      if (label !== '') errors[draft.id] = 'linkRequired'
+      continue
+    }
+    const parsed = parseLinkUrl(draft.url)
+    if (!parsed.ok) {
+      errors[draft.id] = parsed.error
+      continue
+    }
+    links.push({ id: draft.id, url: parsed.url, ...(label ? { label } : {}) })
+  }
+  return { links, errors }
 }
 
 /**
@@ -86,7 +129,9 @@ export function validateActivityForm(
   const parsed = activityFormSchema.safeParse(values)
   const cost = parseCostInput(values.cost, currencyFractionDigits(currency))
   const location = parseLocationInput(values.location)
-  if (!parsed.success || !cost.ok || !location.ok) {
+  const links = validateLinks(values.links)
+  const linksOk = Object.keys(links.errors).length === 0
+  if (!parsed.success || !cost.ok || !location.ok || !linksOk) {
     const errors: ActivityFormErrors = {}
     for (const issue of parsed.success ? [] : parsed.error.issues) {
       const field = issue.path[0]
@@ -95,6 +140,7 @@ export function validateActivityForm(
     }
     if (!cost.ok) errors.cost = cost.error
     if (!location.ok) errors.location = location.error
+    if (!linksOk) errors.links = links.errors
     return { ok: false, errors }
   }
 
@@ -108,6 +154,7 @@ export function validateActivityForm(
       ...(category ? { category } : {}),
       ...(location.location ? { location: location.location } : {}),
       ...(bookingCode ? { bookingCode } : {}),
+      links: links.links,
     },
   }
 }

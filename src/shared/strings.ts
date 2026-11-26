@@ -91,11 +91,34 @@ export const strings = {
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  /** Visually hidden after every link that opens in a new tab. */
+  newTab: '(se abre en otra pestaña)',
+  links: {
+    legend: 'Enlaces',
+    help: 'Reservas, entradas o free tours. Sin etiqueta se muestra el dominio, por ejemplo civitatis.com.',
+    urlLabel: (n: number) => `Dirección del enlace ${String(n)}`,
+    urlPlaceholder: 'https://…',
+    labelLabel: (n: number) => `Etiqueta del enlace ${String(n)}`,
+    labelPlaceholder: 'Ej.: Entradas',
+    add: 'Añadir enlace',
+    moveUp: 'Subir',
+    moveDown: 'Bajar',
+    remove: 'Quitar',
+    /** Visually hidden after "Subir", "Bajar" and "Quitar" so each button has its own name. */
+    which: (n: number) => `enlace ${String(n)}`,
+    moved: (position: number, total: number) =>
+      `Enlace movido a la posición ${String(position)} de ${String(total)}`,
+    removed: 'Enlace quitado. Guarda los cambios para confirmarlo.',
+    savedTitle: 'Enlaces guardados',
+    errors: {
+      linkRequired: 'Escribe la dirección del enlace o quítalo.',
+      linkInvalid: 'Esta dirección no es válida. Escríbela como https://ejemplo.com.',
+      linkProtocol: 'Solo se admiten enlaces que empiecen por http o https.',
+    },
+  },
   location: {
     openIn: 'Abrir en…',
     apps: { google: 'Google Maps', apple: 'Apple Maps', waze: 'Waze' },
-    /** Visually hidden after each external link. */
-    newTab: '(se abre en otra pestaña)',
     copyCoordinates: 'Copiar coordenadas',
     copied: 'Coordenadas copiadas',
     copyFailed: (coordinates: string) =>

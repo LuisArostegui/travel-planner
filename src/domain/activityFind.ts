@@ -1,5 +1,6 @@
 import type { IsoDate } from './dates'
 import { ACTIVITY_CATEGORIES, type Activity, type ActivityCategory, type Trip } from './schema'
+import { linkDomain } from './links'
 import { compareByDefaultOrder } from './trip'
 
 export const ACTIVITY_SORTS = ['time', 'category', 'cost'] as const
@@ -28,7 +29,10 @@ export function isFindActive(find: ActivityFind): boolean {
   return normalizeSearchText(find.query) !== '' || find.categories.length > 0
 }
 
-/** Search (every term in the title, booking code or address) AND categories (any selected). */
+/**
+ * Search (every term in the title, booking code, address, or a link's label or domain) AND
+ * categories (any selected).
+ */
 export function matchesFind(activity: Activity, find: ActivityFind): boolean {
   if (find.categories.length > 0) {
     if (activity.category === undefined || !find.categories.includes(activity.category)) {
@@ -37,9 +41,12 @@ export function matchesFind(activity: Activity, find: ActivityFind): boolean {
   }
   const query = normalizeSearchText(find.query)
   if (query === '') return true
-  const fields = [activity.title, activity.bookingCode ?? '', activity.location?.address ?? ''].map(
-    normalizeSearchText,
-  )
+  const fields = [
+    activity.title,
+    activity.bookingCode ?? '',
+    activity.location?.address ?? '',
+    ...activity.links.flatMap((link) => [link.label ?? '', linkDomain(link.url)]),
+  ].map(normalizeSearchText)
   return query.split(' ').every((term) => fields.some((field) => field.includes(term)))
 }
 

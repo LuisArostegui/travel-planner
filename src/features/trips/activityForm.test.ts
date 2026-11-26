@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from '../../domain'
-import { activityValues, emptyActivityValues, validateActivityForm } from './activityForm'
+import {
+  activityValues,
+  emptyActivityValues,
+  validateActivityForm,
+  validateLinks,
+  type ActivityFormValues,
+} from './activityForm'
 
-const base = {
+const base: ActivityFormValues = {
   title: 'Belém',
   time: '',
   cost: '',
   category: '',
   location: '',
   bookingCode: '',
-} as const
+  links: [],
+}
 
 describe('validateActivityForm', () => {
   it('requires a name, ignoring whitespace', () => {
@@ -31,7 +38,7 @@ describe('validateActivityForm', () => {
     const result = validateActivityForm({ ...base, time })
     expect(result).toEqual({
       ok: true,
-      details: { title: 'Belém', ...(stored ? { time: stored } : {}) },
+      details: { title: 'Belém', ...(stored ? { time: stored } : {}), links: [] },
     })
   })
 
@@ -51,9 +58,10 @@ describe('validateActivityForm', () => {
       category: '',
       location: '  ',
       bookingCode: '  ',
+      links: [{ id: 'l1', url: ' ', label: ' ' }],
     })
-    expect(result).toEqual({ ok: true, details: { title: 'Belém' } })
-    if (result.ok) expect(Object.keys(result.details)).toEqual(['title'])
+    expect(result).toEqual({ ok: true, details: { title: 'Belém', links: [] } })
+    if (result.ok) expect(Object.keys(result.details)).toEqual(['title', 'links'])
   })
 
   it('keeps every filled field', () => {
@@ -64,6 +72,7 @@ describe('validateActivityForm', () => {
       category: 'food',
       location: '38.7139, -9.1334',
       bookingCode: ' AB12 ',
+      links: [{ id: 'l1', url: 'civitatis.com/lisboa', label: ' Free tour ' }],
     })
     expect(result).toEqual({
       ok: true,
@@ -74,6 +83,7 @@ describe('validateActivityForm', () => {
         category: 'food',
         location: { coordinates: { latitude: 38.7139, longitude: -9.1334 } },
         bookingCode: 'AB12',
+        links: [{ id: 'l1', url: 'https://civitatis.com/lisboa', label: 'Free tour' }],
       },
     })
   })
@@ -81,7 +91,7 @@ describe('validateActivityForm', () => {
   it('keeps a cost of 0, which is not the same as no cost', () => {
     expect(validateActivityForm({ ...base, cost: '0' })).toEqual({
       ok: true,
-      details: { title: 'Belém', cost: 0 },
+      details: { title: 'Belém', cost: 0, links: [] },
     })
   })
 
@@ -96,7 +106,7 @@ describe('validateActivityForm', () => {
   it('reads the cost in the minor unit of the trip currency', () => {
     expect(validateActivityForm({ ...base, cost: '1500' }, 'JPY')).toEqual({
       ok: true,
-      details: { title: 'Belém', cost: 1500 },
+      details: { title: 'Belém', cost: 1500, links: [] },
     })
     expect(validateActivityForm({ ...base, cost: '15,5' }, 'JPY')).toEqual({
       ok: false,
@@ -130,13 +140,68 @@ describe('validateActivityForm', () => {
   })
 })
 
+describe('validateLinks', () => {
+  const row = (id: string, url: string, label = '') => ({ id, url, label })
+
+  it('keeps order and ids, normalises the URL and drops empty labels', () => {
+    expect(
+      validateLinks([row('a', 'https://b.example/x', ' Entradas '), row('b', 'civitatis.com')]),
+    ).toEqual({
+      links: [
+        { id: 'a', url: 'https://b.example/x', label: 'Entradas' },
+        { id: 'b', url: 'https://civitatis.com/' },
+      ],
+      errors: {},
+    })
+  })
+
+  it('drops a row left empty and asks for the address of a labelled one', () => {
+    expect(validateLinks([row('a', ' '), row('b', '', 'Reserva')])).toEqual({
+      links: [],
+      errors: { b: 'linkRequired' },
+    })
+  })
+
+  it('reports invalid URLs and other protocols per row', () => {
+    expect(
+      validateLinks([row('a', 'javascript:alert(1)'), row('b', 'reserva'), row('c', 'x.com')]),
+    ).toEqual({
+      links: [{ id: 'c', url: 'https://x.com/' }],
+      errors: { a: 'linkProtocol', b: 'linkInvalid' },
+    })
+  })
+
+  it('blocks the whole form while a link has an error', () => {
+    expect(validateActivityForm({ ...base, links: [row('a', 'ftp://x.com')] })).toEqual({
+      ok: false,
+      errors: { links: { a: 'linkProtocol' } },
+    })
+  })
+})
+
 describe('activityValues', () => {
+  it('maps stored links to editor rows', () => {
+    const activity = {
+      id: 'a1',
+      title: 'Torre',
+      date: null,
+      links: [
+        { id: 'l1', url: 'https://a.example/', label: 'A' },
+        { id: 'l2', url: 'https://b.example/' },
+      ],
+    } as unknown as Activity
+    expect(activityValues(activity, 'EUR').links).toEqual([
+      { id: 'l1', url: 'https://a.example/', label: 'A' },
+      { id: 'l2', url: 'https://b.example/', label: '' },
+    ])
+  })
+
   it('maps absent optional fields to empty strings', () => {
     const activity = {
       id: 'a1',
       title: 'Torre',
       date: '2026-05-01',
-      sourceIdeaId: null,
+      links: [],
     } as unknown as Activity
     expect(activityValues(activity, 'EUR')).toEqual({
       title: 'Torre',
@@ -145,6 +210,7 @@ describe('activityValues', () => {
       category: '',
       location: '',
       bookingCode: '',
+      links: [],
     })
     expect(emptyActivityValues).toEqual({
       title: '',
@@ -153,11 +219,18 @@ describe('activityValues', () => {
       category: '',
       location: '',
       bookingCode: '',
+      links: [],
     })
   })
 
   it('writes the cost back in the trip currency', () => {
-    const activity = { id: 'a1', title: 'Torre', date: null, cost: 1250 } as unknown as Activity
+    const activity = {
+      id: 'a1',
+      title: 'Torre',
+      date: null,
+      cost: 1250,
+      links: [],
+    } as unknown as Activity
     expect(activityValues(activity, 'EUR').cost).toBe('12,50')
     expect(activityValues(activity, 'JPY').cost).toBe('1250')
   })

@@ -66,6 +66,23 @@ describe('matchesFind', () => {
     expect(matchesFind(a, find({ query: 'porto' }))).toBe(false)
   })
 
+  it("matches a link's label or domain", () => {
+    const a = activity({
+      title: 'Free tour',
+      links: [
+        { id: '00000000-0000-4000-8000-0000000000aa', url: 'https://www.civitatis.com/es/x' },
+        {
+          id: '00000000-0000-4000-8000-0000000000ab',
+          url: 'https://b.example/',
+          label: 'Entradas',
+        },
+      ],
+    })
+    expect(matchesFind(a, find({ query: 'civitatis' }))).toBe(true)
+    expect(matchesFind(a, find({ query: 'entradas' }))).toBe(true)
+    expect(matchesFind(a, find({ query: 'es/x' }))).toBe(false)
+  })
+
   it('does not let a term span the title and the booking code', () => {
     const a = activity({ title: 'Cena', bookingCode: 'AB12' })
     expect(matchesFind(a, find({ query: 'cenaab12' }))).toBe(false)

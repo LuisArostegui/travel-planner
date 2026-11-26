@@ -23,6 +23,7 @@ export function LocationActions({
 }) {
   const labelId = useId()
   const listId = useId()
+  const toggleId = useId()
   const toggle = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [copyNote, setCopyNote] = useState('')
@@ -67,6 +68,7 @@ export function LocationActions({
       <div className="flex flex-wrap gap-2">
         <button
           ref={toggle}
+          id={toggleId}
           type="button"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
@@ -90,12 +92,11 @@ export function LocationActions({
         )}
       </div>
       {open && (
-        <ul id={listId} role="list" className="flex flex-wrap gap-2">
+        <ul id={listId} role="list" aria-labelledby={toggleId} className="flex flex-wrap gap-2">
           {APPS.map((app) => (
             <li key={app}>
               <a href={links[app]} target="_blank" rel="noopener noreferrer" className={pill}>
-                {copy.apps[app]}
-                <span className="sr-only"> {copy.newTab}</span>
+                {copy.apps[app]} <span className="sr-only">{strings.newTab}</span>
               </a>
             </li>
           ))}

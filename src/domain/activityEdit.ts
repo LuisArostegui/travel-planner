@@ -4,6 +4,7 @@ import {
   tripSchema,
   type Activity,
   type ActivityCategory,
+  type Link,
   type Location,
   type Trip,
 } from './schema'
@@ -17,6 +18,8 @@ export interface ActivityDetails {
   category?: ActivityCategory
   location?: Location
   bookingCode?: string
+  /** Replaces the list when present; kept as it is when absent (quick-add). */
+  links?: Link[]
 }
 
 function findActivity(trip: Trip, id: Id): Activity {

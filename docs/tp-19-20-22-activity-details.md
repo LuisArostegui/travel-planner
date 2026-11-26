@@ -50,3 +50,25 @@ Status: implemented on `feat/tp-19-20-22-activity-details` (2026-11-26), one com
 - "Abrir en…" is a disclosure inside the expanded stop, not a popup menu, and is not on the collapsed card (the card is one large button). The canvas shows the three apps as pills, as here.
 - A Google Maps link whose pin and centre differ keeps the pin; the address from `/maps/place/` is stored too.
 - Manual check on an iOS and an Android phone that each link opens the right app is still pending (needs real devices).
+
+## TP-22 Links
+
+### Scope
+
+- **Editor** (`LinkListEditor`, reusable for stays in TP-23) at the end of the edit form: a fieldset "Enlaces (opcional)" with the help "Reservas, entradas o free tours. Sin etiqueta se muestra el dominio, por ejemplo civitatis.com." Each row has "Dirección del enlace N" (`type="url"`) and "Etiqueta del enlace N (opcional)", and the buttons "Subir", "Bajar" and "Quitar" (each with a hidden "enlace N" so names are unique). "Añadir enlace" appends a row.
+- **Keyboard and focus:** adding moves focus to the new address; moving keeps focus on the same button of the moved row (at either end the button stays focusable with `aria-disabled` and does nothing) and announces "Enlace movido a la posición N de M"; removing moves focus to the next row's address, else the previous row's, else "Añadir enlace", and announces "Enlace quitado. Guarda los cambios para confirmarlo."
+- **Draft until saved:** like every field, link changes are written by "Guardar cambios", with the same version guard and failure handling as TP-13. Escape or "Cancelar" discards them.
+- **Validation** (`parseLinkUrl` in `src/domain/links.ts`, `validateLinks` in the form): only `http` and `https`, checked with the `URL` API; a bare domain gets `https://`; the host needs a dot; at most 2000 characters. A row left empty is dropped; a label without an address is an error. Errors on the row's address field (D-45): "Escribe la dirección del enlace o quítalo.", "Esta dirección no es válida. Escríbela como https://ejemplo.com.", "Solo se admiten enlaces que empiecen por http o https." On submit, focus goes to the first error, links after the other fields. The stored URL is the normalised `URL.href`; existing link ids are kept and new rows get a UUID.
+- **Saved links** (`LinkList`, reusable for TP-23) under the editor, titled "Enlaces guardados": the label (with the domain after it in secondary text) or the domain without `www.`, each opening in a new tab with `rel="noopener noreferrer"`, an external-link icon and the hidden text "(se abre en otra pestaña)".
+- **Search** (D-71) now also matches a link's label and domain.
+
+### Decisions to confirm with the owner
+
+- Editable rows always show their inputs, and the saved links appear as a separate list to open (the same pattern as the booking code and "Copiar código"). The canvas left links out of the prototype.
+- A bare domain such as `civitatis.com/es` is accepted and stored as `https://civitatis.com/es`.
+
+## Verification
+
+- Unit tests: `budget.test.ts`, `costInput.test.ts`, `location.test.ts`, `links.test.ts`, `activityForm.test.ts`, `activityEdit.test.ts`, `activityFind.test.ts`, `format.test.ts`.
+- Screen tests with the real key-value adapter, including save and reload of each field: `ActivityCost.test.tsx`, `ActivityLocation.test.tsx`, `ActivityLinks.test.tsx`, plus the TP-13 and TP-14 suites.
+- Compatibility: no schema change; trips saved before this branch load unchanged (fixtures already carry `cost`, `location` and `links`). JSON import and export stay in TP-15, which reuses the same envelope and schema.

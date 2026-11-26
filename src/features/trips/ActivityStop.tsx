@@ -4,6 +4,7 @@ import {
   removeActivity,
   updateActivity,
   type Activity,
+  type Link,
   type Location,
   type Trip,
   type TripDay,
@@ -13,6 +14,8 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { activityValues } from './activityForm'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
+import { LinkList } from './LinkList'
+import { LinkListEditor } from './LinkListEditor'
 import { LocationActions } from './LocationActions'
 import { FieldError } from './TripFormFields'
 import { useActivityForm, type ActivityForm } from './useActivityForm'
@@ -78,6 +81,7 @@ function EditFields({
   currency,
   saving,
   savedLocation,
+  savedLinks,
   savedCode,
   onCopy,
   copyNote,
@@ -88,6 +92,7 @@ function EditFields({
   currency: string
   saving: boolean
   savedLocation: Location | undefined
+  savedLinks: readonly Link[]
   savedCode: string | undefined
   onCopy: () => void
   copyNote: string
@@ -255,6 +260,8 @@ function EditFields({
           )}
         </div>
       )}
+      <LinkListEditor links={form.links} readOnly={saving} announce={announce} />
+      <LinkList links={savedLinks} />
     </>
   )
 }
@@ -390,6 +397,7 @@ function EditForm({
           currency={trip.currency}
           saving={saving}
           savedLocation={activity.location}
+          savedLinks={activity.links}
           savedCode={activity.bookingCode}
           onCopy={() => void copyCode()}
           copyNote={copyNote}

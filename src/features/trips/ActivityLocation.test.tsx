@@ -25,7 +25,7 @@ const field = () => screen.getByRole('textbox', { name: 'Ubicación (opcional)' 
 const save = () => screen.getByRole('button', { name: 'Guardar cambios' })
 
 function mapLinks() {
-  const list = screen.getByRole('list', { name: '' })
+  const list = screen.getByRole('list', { name: 'Abrir en…' })
   return within(list)
     .getAllByRole('link')
     .map((link) => ({
