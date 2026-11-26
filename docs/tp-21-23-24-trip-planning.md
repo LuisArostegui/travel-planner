@@ -45,3 +45,31 @@ The stored format does not change: ideas (`date: null`), `stays`, `notes`, `cont
 - Deleting a stay has no confirmation, only "Deshacer" in the notice (journey 3). Deleting an activity keeps the TP-13 confirmation dialog.
 - The band shows "Duermes en …" on every night it covers instead of the name only at its start, so every band segment has visible text matching its accessible name.
 - WhatsApp is offered only for numbers written with the international prefix (`+` or `00`).
+
+## TP-24 Useful information
+
+### Scope
+
+- **Domain** (`src/domain/tripInfo.ts`): `addNote`, `updateNote`, `removeNote`, `restoreNote` and `addContact`, `updateContact` (absent optional fields removed), `removeContact`, `restoreContact`; restoring puts the item back at its old position. `tripSchema` guards every write (trimmed, non-empty text; a valid email). `planTripEdit` already keeps notes and contacts when dates change or are removed; a test now pins it (D-40).
+- **Section** (`TripInfo`): "Información útil" with a disclosure button in its heading (`aria-expanded`, `aria-controls`), open by default; collapsed it shows "N notas · N contactos". Above the find bar and the route on desktop, the "Info" tab on phones (the tab bar now has Ruta, Ideas and Info). It is rendered for every trip, including undated ones, with the hint "Guarda aquí lo que quieras tener siempre a mano: seguro, anfitrión, códigos de acceso." when empty.
+- **Pinned notes:** cards on Señal clara with the "Nota fijada" label and the text (line breaks kept), and "Editar"/"Borrar" buttons named "Editar nota N" and "Borrar nota N". "Añadir nota" and "Editar" open an inline form ("Texto de la nota", "Guardar nota", "Cancelar"); an empty note shows "Escribe el texto de la nota." on the field.
+- **Contacts:** name, note, phone and email, with "Llamar" (`tel:`), "WhatsApp" (`https://wa.me/`, international numbers only), "Copiar teléfono", "Correo" (`mailto:` with the local part encoded) and "Copiar correo" (`PhoneActions`, `EmailActions`, shared with stays). The form has "Nombre", "Teléfono (opcional)" (same rules and help as a stay's phone), "Correo (opcional)" and "Nota (opcional)"; errors on the field on blur and submit, focus on the first one: "Escribe un nombre para el contacto.", "Este teléfono no es válido. …", "Este correo no es válido. Escríbelo como nombre@ejemplo.com."
+- **Privacy:** every note and contact form says "No guardes contraseñas ni datos de tarjeta: se guardan sin cifrar en este navegador."
+- **Keyboard and focus:** one form at a time; it opens with focus on its first field; Escape or "Cancelar" closes it and returns focus to the button that opened it; saving announces "Nota guardada" or "Contacto guardado" and returns focus to that button. Deleting is immediate, focuses "Añadir nota" or "Añadir contacto" and shows "Nota borrada" or "Contacto borrado" with "Deshacer".
+
+### Decisions to confirm with the owner
+
+- The section starts open on every visit; its open state is not stored.
+- Deleting a note or contact has no confirmation, only "Deshacer", like stays.
+- Notes and contacts sit side by side from `md` and stacked on phones; the canvas shows Info only as a tab on mobile and a block on desktop.
+
+## Reviews
+
+- `tp-reviewer` (independent): pending at the time of writing; findings and fixes are recorded below once it runs.
+
+## Verification
+
+- Unit tests: `ideas.test.ts`, `stays.test.ts`, `contact.test.ts`, `tripInfo.test.ts`, `stayForm.test.ts`, plus the updated `activityFind`, `EditTripPage` and `strings` suites.
+- Screen tests with the real key-value adapter, including save and reload: `TripIdeas.test.tsx`, `TripStays.test.tsx`, `TripInfo.test.tsx`.
+- Browser (dev server): keyboard placing of an idea and "Ver en la ruta" at 390 px; ideas column, bands, stacked overlapping bands and check-in/out stops at 1280 px; "Duermes en…" rows and the stay sheet at 390 px; adding a contact by keyboard in the Info tab and finding it after a browser reload; no console errors.
+- Compatibility: no schema change; trips saved before this branch load unchanged.

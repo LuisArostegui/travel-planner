@@ -60,6 +60,8 @@ For TP-21, ideas use the same activity use cases: `addActivity` with `date: null
 
 For TP-23, `src/domain/stays.ts` holds the stay use cases (`addStay`, `updateStay`, `removeStay`, `restoreStay`, `dismissNight`) and the night rules (`staysOnNight`, `stayNightCount`, `stayOverlaps`, `isNightToCover`, `nightsToCoverCount`, `dayStops` for check-in and check-out stops). Night counts use intervals, never lists of dates. `src/domain/contact.ts` reads phones and emails (`parsePhone`, `parseEmail`) and builds `tel:`, `https://wa.me/` and `mailto:` links (`phoneLinks`, `emailHref`).
 
+For TP-24, `src/domain/tripInfo.ts` adds, updates, removes and restores pinned notes and contacts. They never depend on the trip dates (D-40).
+
 ## Order within a day
 
 **Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). When two creation instants are equal, the activity `id` decides, so the order is total and never depends on array order (TP-14). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.

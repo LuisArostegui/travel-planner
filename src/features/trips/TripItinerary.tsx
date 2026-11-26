@@ -38,6 +38,7 @@ import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { StayDialog, type StayDialogMode } from './StayDialog'
 import { TripDaySection } from './TripDaySection'
 import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
+import { TripInfo } from './TripInfo'
 import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
 import { useTripWrites, type WriteResult } from './useTripWrites'
@@ -59,7 +60,7 @@ export type OpenPanel = { kind: 'add'; date: IsoDate | null } | { kind: 'edit'; 
 
 /** Mobile tabs (D-46); desktop shows every section at once. */
 export type TripTab = 'route' | 'ideas' | 'info'
-const TABS: readonly TripTab[] = ['route', 'ideas']
+const TABS: readonly TripTab[] = ['route', 'ideas', 'info']
 
 /** Focuses the card of an activity by its toggle button; true when it is on the page. */
 function focusActivity(id: Id, options: { scroll?: boolean } = {}): boolean {
@@ -400,6 +401,18 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       <p role="status" className="sr-only">
         {status}
       </p>
+
+      {/* Trip info belongs to the trip, not its dates (D-40): always rendered, Info tab on phones. */}
+      <div className={`mt-8 md:order-6 md:basis-full ${tab === 'info' ? '' : 'max-md:hidden'}`}>
+        <TripInfo
+          trip={trip}
+          pending={pending}
+          write={write}
+          announce={announce}
+          onNotice={setNotice}
+          onReload={onReload}
+        />
+      </div>
 
       {showBar && (
         <div className={`md:order-6 md:basis-full ${tab === 'info' ? 'max-md:hidden' : ''}`}>
