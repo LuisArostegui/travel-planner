@@ -39,13 +39,17 @@ The stored format does not change: ideas (`date: null`), `stays`, `notes`, `cont
 - **Budget:** a stay's cost counts whole in the trip total ("N € en estancias") and in no day (D-25, already in `tripBudget`).
 - **Trip date changes** keep the approved rule (`planTripEdit`): stays left partly or fully outside the new dates, or any stay when the dates are removed, block the save and are named; the message now says how to fix it ("Ajústala o bórrala en el viaje, o elige unas fechas que incluyan…", "Bórralas en el viaje o mantén unas fechas que las incluyan."). Undated trips offer no stays: the route panel says "Las estancias necesitan las fechas del viaje." (D-29).
 
+### Decisions confirmed with the owner
+
+- Overlapping stays (D-41, confirmed 2026-11-26): "stack" means parallel lanes beside the route, as overlapping events in a calendar, so both bands stay continuous through shared nights. Strict stacking (one band above the other inside a day) was rejected because the bands would break where they overlap.
+
 ### Decisions to confirm with the owner
 
 - "Añadir estancia" sits next to "Editar viaje" in the trip header (the trip menu of the wireframes does not exist yet).
 - Deleting a stay has no confirmation, only "Deshacer" in the notice (journey 3). Deleting an activity keeps the TP-13 confirmation dialog.
 - The band shows "Duermes en …" on every night it covers instead of the name only at its start, so every band segment has visible text matching its accessible name.
 - WhatsApp is offered only for numbers written with the international prefix (`+` or `00`).
-- D-41 says overlapping bands "stack". In a vertical route, two bands one above the other inside a day cannot both continue into the next day, so overlapping stays sit in parallel lanes (as overlapping events in a calendar) and both stay continuous, as the PR #18 review asked. Confirm this reading of "stack", or choose stacking with breaks.
+
 
 ## TP-24 Useful information
 
