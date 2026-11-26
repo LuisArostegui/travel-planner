@@ -101,6 +101,7 @@ function StaySheet({
   onEdit,
   onDelete,
   onClose,
+  onReload,
 }: {
   trip: Trip
   stay: Stay
@@ -108,10 +109,18 @@ function StaySheet({
   pending: boolean
   announce: (text: string) => void
   onEdit: () => void
-  onDelete: () => void
+  onDelete: () => Promise<WriteResult>
   onClose: () => void
+  onReload: () => void
 }) {
   const codeId = useId()
+  // A failed delete stays here: the page notice is inert behind the modal.
+  const [failure, setFailure] = useState<ShownFailure>()
+  async function remove() {
+    setFailure(undefined)
+    const result = await onDelete()
+    if (!result.ok && result.failure.kind !== 'busy') setFailure(result.failure)
+  }
   const { note: copyNote, copyText } = useCopyText(announce)
   const [from, to] = stayRangeEnds(stay)
   const nights = stayNightCount(stay)
@@ -186,6 +195,17 @@ function StaySheet({
           <p className="whitespace-pre-line wrap-anywhere">{stay.note}</p>
         </Detail>
       )}
+      {failure && (
+        <WriteFailureMessage
+          failure={failure}
+          onReload={onReload}
+          titles={{
+            title: copy.deleteErrorTitle,
+            kept: copy.deleteErrorKept,
+            fallback: copy.deleteErrorBody,
+          }}
+        />
+      )}
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
         <button
           type="button"
@@ -201,7 +221,7 @@ function StaySheet({
           type="button"
           aria-disabled={pending || undefined}
           onClick={() => {
-            if (!pending) onDelete()
+            if (!pending) void remove()
           }}
           className={`${ui.secondaryAction} justify-center border-2 border-grava aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
         >
@@ -558,7 +578,7 @@ export function StayDialog({
   pending: boolean
   write: (next: Trip) => Promise<WriteResult>
   onModeChange: (mode: StayDialogMode) => void
-  onDelete: (stay: Stay) => void
+  onDelete: (stay: Stay) => Promise<WriteResult>
   onClosed: () => void
   onReload: () => void
 }) {
@@ -608,10 +628,9 @@ export function StayDialog({
           onEdit={() => {
             onModeChange({ kind: 'edit', id: stay.id })
           }}
-          onDelete={() => {
-            onDelete(stay)
-          }}
+          onDelete={() => onDelete(stay)}
           onClose={() => dialog.current?.close()}
+          onReload={onReload}
         />
       ) : dates && (mode.kind === 'new' || stay) ? (
         <StayFormView

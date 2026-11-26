@@ -34,4 +34,9 @@ describe('phones and emails (TP-23, TP-24)', () => {
     expect(parseEmail('ana example@x.com')).toEqual({ ok: false, error: 'emailInvalid' })
     expect(emailHref('ana+viajes@example.com')).toBe('mailto:ana%2Bviajes@example.com')
   })
+
+  it('rejects a + followed by 00, so validation and links agree (PR review)', () => {
+    expect(parsePhone('+0034 600 11 22 33')).toEqual({ ok: false, error: 'phoneInvalid' })
+    expect(parsePhone('+034 600 11 22 33')).toEqual({ ok: false, error: 'phoneInvalid' })
+  })
 })

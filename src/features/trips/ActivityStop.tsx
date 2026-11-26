@@ -4,6 +4,7 @@ import {
   removeActivity,
   updateActivity,
   type Activity,
+  type ActivityDetails,
   type Link,
   type Location,
   type Trip,
@@ -47,10 +48,13 @@ export interface ActivityStopProps {
   onReload: () => void
   /** Where focus lands when the activity leaves its list: its day heading, or the Ideas heading. */
   focusDayHeading: () => void
-  /** Ideas: opens "Colocar en un día…" (TP-21). */
-  onPlace?: (opener: HTMLButtonElement) => void
-  /** Placed activities: "Devolver a ideas" (TP-21); the page writes, moves focus and announces. */
-  onReturn?: () => Promise<WriteResult>
+  /**
+   * Ideas: opens "Colocar en un día…" (TP-21) with the form's validated draft, which the move
+   * saves too, so unsaved edits are never discarded.
+   */
+  onPlace?: (opener: HTMLButtonElement, details: ActivityDetails) => void
+  /** Placed activities: "Devolver a ideas" with the validated draft; the page writes and focuses. */
+  onReturn?: (details: ActivityDetails) => Promise<WriteResult>
   /** Just placed: a short highlight on the card (no motion under reduced motion). */
   highlighted?: boolean
 }
@@ -376,7 +380,10 @@ function EditForm({
   async function moveToIdeas() {
     if (savingRef.current || pending || !onReturn) return
     setFailure(undefined)
-    const result = await onReturn()
+    // The draft moves with the activity; an invalid draft shows its errors and nothing moves.
+    const validated = form.validateForSubmit()
+    if (!validated.ok) return
+    const result = await onReturn(validated.details)
     if (!result.ok && result.failure.kind !== 'busy' && mountedRef.current) {
       setFailure(result.failure)
     }
@@ -449,7 +456,9 @@ function EditForm({
               type="button"
               aria-disabled={saving || pending || undefined}
               onClick={(event) => {
-                if (!savingRef.current && !pending) onPlace(event.currentTarget)
+                if (savingRef.current || pending) return
+                const validated = form.validateForSubmit()
+                if (validated.ok) onPlace(event.currentTarget, validated.details)
               }}
               className={`${ui.secondaryAction} border-2 border-abismo aria-disabled:cursor-not-allowed aria-disabled:text-pizarra`}
             >

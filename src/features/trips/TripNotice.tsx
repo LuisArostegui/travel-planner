@@ -1,11 +1,12 @@
 import type { Id, Trip } from '../../domain'
+import type { TripTab } from './TripItinerary'
 import { strings } from '../../shared/strings'
 
 /** A confirmation after a change, with "Deshacer" and "Ver en la ruta" when they apply. */
 export interface Notice {
   text: string
   /** "Deshacer": rebuilds the trip from the current one, then moves focus. */
-  undo?: { apply: (trip: Trip) => Trip; focus?: () => void }
+  undo?: { apply: (trip: Trip) => Trip; focus?: () => void; tab?: TripTab }
   /** "Ver en la ruta": the stop to show. */
   showOnRoute?: Id
   /** A failed write: shown as an alert, without actions. */

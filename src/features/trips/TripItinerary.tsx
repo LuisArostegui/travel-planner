@@ -12,9 +12,12 @@ import {
   removeStay,
   restoreActivity,
   restoreStay,
+  stayLanes,
   returnToIdeas,
+  updateActivity,
   type Stay,
   type Activity,
+  type ActivityDetails,
   localIsoDate,
   tripDayCount,
   tripDays,
@@ -96,7 +99,12 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   const { find } = findControls
   // An undated trip has no route: it opens on Ideas (D-29).
   const [tab, setTab] = useState<TripTab>(loaded.dates ? 'route' : 'ideas')
-  const [placing, setPlacing] = useState<{ idea: Activity; opener: HTMLElement } | null>(null)
+  // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
+  const [placing, setPlacing] = useState<{
+    idea: Activity
+    details: ActivityDetails
+    opener: HTMLElement
+  } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [highlightedId, setHighlightedId] = useState<Id>()
   const [stayDialog, setStayDialog] = useState<{
@@ -116,13 +124,15 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   )
   const ideaCount = trip.activities.filter((a) => a.date === null).length
   const uncoveredCount = nightsToCoverCount(trip)
+  const lanes = stayLanes(trip.stays)
   // Stays that start after the last drawn day have no row to open them from (TP-12 limit).
   const lastDrawn = days.at(-1)?.date
   const staysBeyond = lastDrawn ? trip.stays.filter((s) => s.checkIn > lastDrawn) : []
-  const matching = isFindActive(find)
-    ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0) +
-      findIdeas(trip, find).length
-    : datedActivities + ideaCount
+  const routeMatches = isFindActive(find)
+    ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0)
+    : datedActivities
+  const ideaMatches = isFindActive(find) ? findIdeas(trip, find).length : ideaCount
+  const matching = routeMatches + ideaMatches
 
   // Search and filters cover the route and Ideas (TP-21).
   const showBar = datedActivities + ideaCount > 0 || isFindActive(find)
@@ -233,11 +243,17 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
    * can continue (else the previous one, else "Nueva idea"). On phones the page stays on Ideas,
    * with "Deshacer" and "Ver en la ruta" (D-31).
    */
-  async function placeIdea(idea: Activity, date: IsoDate, time: string | undefined) {
+  async function placeIdea(
+    { idea, details }: { idea: Activity; details: ActivityDetails },
+    date: IsoDate,
+    time: string | undefined,
+  ) {
     const visible = findIdeas(trip, find)
     const index = visible.findIndex((a) => a.id === idea.id)
     const next = visible[index + 1] ?? visible[index - 1]
-    const result = await write(placeActivity(trip, idea.id, date, time))
+    // The draft of the open form is saved with the move: unsaved edits are never discarded.
+    const edited = updateActivity(trip, idea.id, details)
+    const result = await write(placeActivity(edited, idea.id, date, time))
     if (result.ok) {
       flushSync(() => {
         setPlacing(null)
@@ -252,6 +268,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         text: strings.ideas.placed(day?.number ?? 0),
         undo: {
           apply: (current) => restoreActivity(current, idea),
+          tab: 'ideas',
           focus: () => {
             if (!focusActivity(idea.id)) document.getElementById(IDEAS_HEADING_ID)?.focus()
           },
@@ -262,9 +279,17 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     return result
   }
 
-  /** "Devolver a ideas": every field is kept; focus lands on the day the activity left. */
-  async function returnActivity(activity: Activity): Promise<WriteResult> {
-    const result = await write(returnToIdeas(trip, activity.id))
+  /**
+   * "Devolver a ideas" with the form's draft saved too: every field is kept; focus lands on the
+   * day the activity left. "Deshacer" puts it back as edited.
+   */
+  async function returnActivity(
+    original: Activity,
+    details: ActivityDetails,
+  ): Promise<WriteResult> {
+    const edited = updateActivity(trip, original.id, details)
+    const activity = edited.activities.find((a) => a.id === original.id) ?? original
+    const result = await write(returnToIdeas(edited, original.id))
     if (result.ok) {
       flushSync(() => {
         setPanel(null)
@@ -275,6 +300,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         text: strings.ideas.returned,
         undo: {
           apply: (current) => restoreActivity(current, activity),
+          tab: 'route',
           focus: () => {
             setHighlightedId(activity.id)
             focusActivityOrDay(activity)
@@ -291,7 +317,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     else document.querySelector<HTMLElement>('main h1')?.focus()
   }
 
-  async function undo({ apply, focus }: NonNullable<Notice['undo']>) {
+  async function undo({ apply, focus, tab: home }: NonNullable<Notice['undo']>) {
     let next: Trip
     try {
       next = apply(trip)
@@ -309,6 +335,8 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     flushSync(() => {
       setHighlightedId(undefined)
       setNotice({ text: strings.notice.undone, returnFocus: back ?? null })
+      // On phones the restored item may live in another tab: show it before focusing it.
+      if (home) setTab(home)
     })
     if (focus) focus()
     else focusBack(back)
@@ -340,14 +368,12 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   }
 
   /** "Borrar estancia": immediate, with "Deshacer"; activities are not touched (journey 3). */
-  async function deleteStay(stay: Stay) {
+  async function deleteStay(stay: Stay): Promise<WriteResult> {
     const opener = stayDialog?.opener
     const index = trip.stays.findIndex((s) => s.id === stay.id)
     const result = await write(removeStay(trip, stay.id))
-    if (!result.ok) {
-      showFailure(result)
-      return
-    }
+    // A failure is shown inside the sheet: the page notice is inert behind the modal.
+    if (!result.ok) return result
     flushSync(() => {
       setStayDialog(null)
     })
@@ -356,11 +382,13 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       text: strings.stays.deleted,
       undo: {
         apply: (current) => restoreStay(current, stay, index),
+        tab: 'route',
         focus: () => {
           focusAfterStay(undefined, stay)
         },
       },
     })
+    return result
   }
 
   async function dismissNightSlot(date: IsoDate) {
@@ -386,6 +414,14 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     })
     const activity = trip.activities.find((a) => a.id === id)
     if (activity) focusActivityOrDay(activity)
+  }
+
+  /** "Ver en Ideas" / "Ver en Ruta" from the find bar on phones: switch tab, focus its start. */
+  function showIn(where: 'route' | 'ideas') {
+    flushSync(() => {
+      setTab(where)
+    })
+    document.getElementById(where === 'ideas' ? IDEAS_HEADING_ID : 'day-1')?.focus()
   }
 
   function goToToday() {
@@ -493,6 +529,9 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             controls={findControls}
             shown={matching}
             total={datedActivities + ideaCount}
+            {...(trip.dates
+              ? { breakdown: { route: routeMatches, ideas: ideaMatches }, tab, onShowIn: showIn }
+              : {})}
             onCleared={() => {
               announce(strings.find.cleared)
             }}
@@ -511,8 +550,12 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             pending={pending}
             onOpen={handleOpen}
             onClose={handleClose}
-            onPlace={(idea, opener) => {
-              if (!pending) setPlacing({ idea, opener })
+            onPlace={(idea, opener, details) => {
+              if (pending) return
+              const edited = updateActivity(trip, idea.id, details).activities.find(
+                (a) => a.id === idea.id,
+              )
+              setPlacing({ idea: edited ?? idea, details, opener })
             }}
             write={writeChange}
             announce={announce}
@@ -543,6 +586,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
                     highlightedId={highlightedId}
                     toCover={isNightToCover(trip, day.date)}
                     onOpenStay={openStay}
+                    lanes={lanes}
                     onDismissNight={(date) => void dismissNightSlot(date)}
                   />
                 ))}
@@ -605,7 +649,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
           idea={placing.idea}
           days={days}
           pending={pending}
-          onPlace={(date, time) => placeIdea(placing.idea, date, time)}
+          onPlace={(date, time) => placeIdea(placing, date, time)}
           onReload={onReload}
           onClosed={() => {
             const { opener } = placing
@@ -624,7 +668,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
           onModeChange={(mode) => {
             setStayDialog((current) => current && { ...current, mode })
           }}
-          onDelete={(stay) => void deleteStay(stay)}
+          onDelete={deleteStay}
           onReload={onReload}
           onClosed={() => {
             const { opener, mode } = stayDialog

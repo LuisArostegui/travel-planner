@@ -11,6 +11,7 @@ import {
   removeStay,
   restoreStay,
   stayNightCount,
+  stayLanes,
   stayOverlaps,
   staysOnNight,
   updateStay,
@@ -218,5 +219,23 @@ describe('stays (TP-23)', () => {
     const trip = withStays()
     expect(stayOverlaps(trip.stays, { checkIn: '20260-03-12', checkOut: '2026-03-14' })).toEqual([])
     expect(stayOverlaps(trip.stays, { checkIn: '', checkOut: '2026-03-14' })).toEqual([])
+  })
+
+  it('keeps each overlapping stay in one lane for its whole span (PR review)', () => {
+    const stay = (id: string, checkIn: string, checkOut: string) =>
+      ({ id, name: id, checkIn, checkOut, links: [], createdAt: STAMP }) as Stay
+    const a = stay('a', '2026-03-12', '2026-03-15')
+    const b = stay('b', '2026-03-13', '2026-03-16')
+    const c = stay('c', '2026-03-15', '2026-03-16')
+    expect(stayLanes([b, a, c])).toEqual({
+      lanes: new Map([
+        ['a', 0],
+        ['b', 1],
+        ['c', 0],
+      ]),
+      count: 2,
+    })
+    expect(stayLanes([a]).count).toBe(1)
+    expect(stayLanes([]).count).toBe(0)
   })
 })

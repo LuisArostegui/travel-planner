@@ -432,6 +432,7 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
       text: copy.noteDeleted,
       undo: {
         apply: (current) => restoreNote(current, note, index),
+        tab: 'info',
         focus: () => {
           focusById(`info-edit-note-${note.id}`)
         },
@@ -451,6 +452,7 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
       text: copy.contactDeleted,
       undo: {
         apply: (current) => restoreContact(current, contact, index),
+        tab: 'info',
         focus: () => {
           focusById(`info-edit-contact-${contact.id}`)
         },

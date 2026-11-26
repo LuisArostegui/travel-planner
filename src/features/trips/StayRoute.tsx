@@ -8,25 +8,23 @@ const copy = strings.stays
 /**
  * One stay on one night of the route (D-47, D-41). Below the stay breakpoint (900 px) it is a
  * "Duermes en…" row at the top of the day; from it, a mauve band beside the stops that reaches
- * the next day while the stay continues. Overlapping stays get one row or band each, stacked,
- * with a warning. Its name carries "Estancia: <name>, del 12 al 15 de marzo" for screen readers.
+ * the next day while the stay continues. Overlapping stays get one row each, or one band each
+ * in its own lane (`stayLanes`), so every band stays continuous; each carries a warning. Its name carries "Estancia: <name>, del 12 al 15 de marzo" for screen readers.
  */
 export function StayNight({
   stay,
   date,
   overlapping,
-  last,
   onOpen,
 }: {
   stay: Stay
   date: IsoDate
   overlapping: boolean
-  /** The last stay of the night: from 900 px it fills the day and may reach the next one. */
-  last: boolean
   onOpen: (opener: HTMLButtonElement) => void
 }) {
   const [from, to] = stayRangeEnds(stay)
-  const continues = last && addDays(date, 1) < stay.checkOut
+  const continues = addDays(date, 1) < stay.checkOut
+  const started = date > stay.checkIn
   return (
     <button
       type="button"
@@ -34,7 +32,7 @@ export function StayNight({
       onClick={(event) => {
         onOpen(event.currentTarget)
       }}
-      className={`flex min-h-11 w-full flex-col items-start justify-center rounded-xl border-l-4 border-estancia bg-estancia-clara px-3 py-2 text-left text-estancia-oscura stay:justify-start ${last ? 'stay:flex-1' : ''} ${continues ? 'stay:-mb-12 stay:rounded-b-none' : ''}`}
+      className={`flex min-h-11 w-full flex-col items-start justify-center rounded-xl border-l-4 border-estancia bg-estancia-clara px-3 py-2 text-left text-estancia-oscura stay:min-w-0 stay:flex-1 stay:justify-start ${continues ? 'stay:-mb-12 stay:rounded-b-none' : ''} ${started ? 'stay:rounded-t-none' : ''}`}
     >
       <span className="font-bold wrap-anywhere">
         {copy.sleepingAt(stay.name)}

@@ -13,6 +13,8 @@ export function parsePhone(raw: string): PhoneInputResult {
   if (phone === '') return { ok: true }
   if (!/^\+?[\d\s().-]+$/.test(phone)) return { ok: false, error: 'phoneInvalid' }
   const digits = phone.replace(/\D/g, '')
+  // Country codes never start with 0: "+0034" would build broken tel: and wa.me links.
+  if (phone.startsWith('+') && digits.startsWith('0')) return { ok: false, error: 'phoneInvalid' }
   const significant = digits.startsWith('00') ? digits.slice(2) : digits
   if (significant.length < 6 || significant.length > 15) return { ok: false, error: 'phoneInvalid' }
   return { ok: true, phone }

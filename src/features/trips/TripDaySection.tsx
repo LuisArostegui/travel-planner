@@ -8,6 +8,7 @@ import {
   isFindActive,
   matchesFind,
   type Activity,
+  type ActivityDetails,
   type ActivityFind,
   type IsoDate,
   type Trip,
@@ -41,7 +42,7 @@ interface TripDaySectionProps {
   announce: (text: string) => void
   onReload: () => void
   /** "Devolver a ideas" on one of the day's activities (TP-21). */
-  onReturn: (activity: Activity) => Promise<WriteResult>
+  onReturn: (activity: Activity, details: ActivityDetails) => Promise<WriteResult>
   /** The stop that was just placed or shown with "Ver en la ruta". */
   highlightedId?: string | undefined
   /** The night has no stay and its hint was not dismissed (D-33). */
@@ -50,6 +51,8 @@ interface TripDaySectionProps {
   onOpenStay: (mode: StayDialogMode, opener: HTMLElement) => void
   /** "No hace falta" on this night's slot. */
   onDismissNight: (date: IsoDate) => void
+  /** Lane of every stay of the trip for the band column (D-41). */
+  lanes: { lanes: ReadonlyMap<string, number>; count: number }
 }
 
 const addButton =
@@ -91,6 +94,7 @@ export function TripDaySection({
   toCover,
   onOpenStay,
   onDismissNight,
+  lanes,
 }: TripDaySectionProps) {
   const allActivities = activitiesOnDay(trip, day.date)
   const matching = new Set(findActivitiesOnDay(trip, day.date, find).map((a) => a.id))
@@ -179,17 +183,25 @@ export function TripDaySection({
 
         <div className="mt-3 flex min-w-0 flex-col gap-2 md:order-3 md:mt-0 md:flex-1 stay:flex-row stay:gap-4">
           {/* Stays of the night: rows at the top below 900 px, a band column from it (D-47). */}
-          <div className="flex flex-col gap-2 max-stay:empty:hidden stay:order-last stay:w-44 stay:shrink-0 stay:gap-1">
-            {nightStays.map((stay, index) => (
-              <StayNight
-                key={stay.id}
-                stay={stay}
-                date={day.date}
-                last={index === nightStays.length - 1}
-                overlapping={nightStays.length > 1}
-                onOpen={openStay(stay)}
-              />
-            ))}
+          <div
+            className={`flex flex-col gap-2 max-stay:empty:hidden stay:order-last stay:shrink-0 stay:flex-row stay:gap-1 ${lanes.count > 1 ? 'stay:w-72' : 'stay:w-44'}`}
+          >
+            {nightStays.length > 0 &&
+              Array.from({ length: lanes.count }, (_, lane) => {
+                const stay = nightStays.find((s) => lanes.lanes.get(s.id) === lane)
+                return stay ? (
+                  <StayNight
+                    key={stay.id}
+                    stay={stay}
+                    date={day.date}
+                    overlapping={nightStays.length > 1}
+                    onOpen={openStay(stay)}
+                  />
+                ) : (
+                  // A free lane keeps the other bands in place (desktop only).
+                  <div key={`lane-${String(lane)}`} className="hidden stay:block stay:flex-1" />
+                )
+              })}
             {toCover && !filtering && (
               <NightSlot
                 date={day.date}
@@ -283,7 +295,7 @@ export function TripDaySection({
                     announce={announce}
                     onReload={onReload}
                     focusDayHeading={() => document.getElementById(headingId)?.focus()}
-                    onReturn={() => onReturn(activity)}
+                    onReturn={(details) => onReturn(activity, details)}
                     highlighted={activity.id === highlightedId}
                   />
                 )

@@ -5,6 +5,7 @@ import {
   sumCosts,
   tripIdeas,
   type Activity,
+  type ActivityDetails,
   type ActivityFind,
   type Trip,
 } from '../../domain'
@@ -25,7 +26,7 @@ interface TripIdeasProps {
   pending: boolean
   onOpen: (panel: OpenPanel, opener: HTMLElement) => void
   onClose: () => void
-  onPlace: (idea: Activity, opener: HTMLButtonElement) => void
+  onPlace: (idea: Activity, opener: HTMLButtonElement, details: ActivityDetails) => void
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onReload: () => void
@@ -131,8 +132,8 @@ export function TripIdeas({
                 announce={announce}
                 onReload={onReload}
                 focusDayHeading={focusHeading}
-                onPlace={(opener) => {
-                  onPlace(idea, opener)
+                onPlace={(opener, details) => {
+                  onPlace(idea, opener, details)
                 }}
               />
             </li>

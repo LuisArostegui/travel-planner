@@ -287,4 +287,83 @@ describe('Ideas (TP-21)', () => {
       expect(statusTexts().join(' ')).toContain('No coincide con la búsqueda o los filtros')
     })
   })
+
+  it('keeps the draft when returning an activity to ideas (PR review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, /Cena de despedida/)
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Cena en Alfama')
+    await user.click(screen.getByRole('button', { name: 'Devolver a ideas' }))
+    expect(
+      await within(await ideasRegion()).findByRole('button', { name: /Cena en Alfama/ }),
+    ).toBeInTheDocument()
+    expect(await stored(repository, 'Cena en Alfama')).toMatchObject({ date: null, cost: 4500 })
+  })
+
+  it('does not move an activity whose draft is invalid (PR review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, /Cena de despedida/)
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.click(screen.getByRole('button', { name: 'Devolver a ideas' }))
+    expect(name).toHaveFocus()
+    expect(name).toHaveAccessibleDescription(/Escribe un nombre para la actividad\./)
+    expect((await stored(repository, 'Cena de despedida'))?.date).toBe('2026-03-16')
+  })
+
+  it('keeps the draft when placing an idea, prefilling its draft time (PR review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, /Sintra/)
+    await user.type(screen.getByRole('textbox', { name: /^Hora/ }), '0900')
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Sintra y Pena')
+    await user.click(screen.getByRole('button', { name: 'Colocar en un día…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Colocar «Sintra y Pena»' })
+    expect(within(dialog).getByRole('textbox', { name: /Hora/ })).toHaveValue('09:00')
+    await user.click(within(dialog).getByRole('radio', { name: /^Día 2 / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Colocar' }))
+    expect(
+      await within(await dayRegion(2)).findByRole('button', { name: /Sintra y Pena/ }),
+    ).toBeInTheDocument()
+    expect(await stored(repository, 'Sintra y Pena')).toMatchObject({
+      date: '2026-03-13',
+      time: '09:00',
+    })
+  })
+
+  it('"Deshacer" goes back to the tab of the restored item (PR review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await user.click(await screen.findByRole('button', { name: 'Ideas' }))
+    await expandStop(user, /Sintra/)
+    await user.click(screen.getByRole('button', { name: 'Colocar en un día…' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('radio', { name: /^Día 3 / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Colocar' }))
+    // Moving to Info first must not leave focus on a card hidden in another tab.
+    await user.click(tab('Info'))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => {
+      expect(tab('Ideas')).toHaveAttribute('aria-current', 'page')
+    })
+    expect(within(await ideasRegion()).getByRole('button', { name: /Sintra/ })).toHaveFocus()
+  })
+
+  it('says where the matches are and links to the other tab (PR review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await dayRegion(1)
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar actividades' }), 'sintra')
+    await waitFor(() => {
+      expect(screen.getByText('0 en la ruta · 1 en Ideas')).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Ver en Ideas' }))
+    expect(tab('Ideas')).toHaveAttribute('aria-current', 'page')
+    expect(within(await ideasRegion()).getByRole('heading', { name: /^Ideas/ })).toHaveFocus()
+  })
 })

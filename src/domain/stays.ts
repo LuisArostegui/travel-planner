@@ -86,6 +86,23 @@ export function staysOnNight(trip: Pick<Trip, 'stays'>, date: IsoDate): Stay[] {
   return trip.stays.filter((s) => s.checkIn <= date && date < s.checkOut).sort(byCheckIn)
 }
 
+/**
+ * A lane per stay for the band beside the route (D-41): overlapping stays sit side by side and
+ * each keeps its lane for its whole span, so every band is continuous. Greedy by check-in;
+ * `count` is the number of lanes the trip needs (0 without stays).
+ */
+export function stayLanes(stays: readonly Stay[]): { lanes: Map<Id, number>; count: number } {
+  const ends: IsoDate[] = []
+  const lanes = new Map<Id, number>()
+  for (const stay of [...stays].sort(byCheckIn)) {
+    let lane = ends.findIndex((end) => end <= stay.checkIn)
+    if (lane < 0) lane = ends.length
+    ends[lane] = stay.checkOut
+    lanes.set(stay.id, lane)
+  }
+  return { lanes, count: ends.length }
+}
+
 export interface StayOverlap {
   stay: Stay
   /** First and last shared night, and how many there are. */

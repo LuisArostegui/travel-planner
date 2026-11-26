@@ -245,4 +245,16 @@ describe('Stays (TP-23)', () => {
     await user.click(open)
     expect(screen.getByRole('dialog', { name: 'Cabaña de invierno' })).toBeInTheDocument()
   }, 30000)
+
+  it('shows a failed delete inside the stay sheet (PR review)', async () => {
+    const repository = await repositoryWith([withStays])
+    const { user } = renderAt(`/trips/${withStays.id}`, repository)
+    const day4 = await dayRegion(4)
+    await user.click(within(day4).getByRole('button', { name: /Salida · Hotel Alfama/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Hotel Alfama' })
+    vi.spyOn(repository, 'saveTrip').mockRejectedValueOnce(new Error('disk'))
+    await user.click(within(sheet).getByRole('button', { name: 'Borrar estancia' }))
+    expect(await within(sheet).findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Hotel Alfama' })).toBeInTheDocument()
+  })
 })

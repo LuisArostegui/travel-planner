@@ -170,6 +170,10 @@ export const strings = {
     edit: 'Editar estancia',
     delete: 'Borrar estancia',
     deleted: 'Estancia borrada',
+    deleteErrorTitle: 'No se ha podido borrar la estancia',
+    deleteErrorKept: 'La estancia sigue guardada.',
+    deleteErrorBody:
+      'La estancia sigue guardada. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
     close: 'Cerrar',
     nights: (n: number) => (n === 1 ? '1 noche' : `${String(n)} noches`),
     range: (from: string, to: string) => `Del ${from} al ${to}`,
@@ -310,6 +314,10 @@ export const strings = {
     clear: 'Quitar búsqueda y filtros',
     cleared: 'Búsqueda y filtros quitados',
     noMatchesDay: 'Sin coincidencias',
+    /** Where the matches are, since phones show one tab at a time (TP-21). */
+    breakdown: (route: number, ideas: number) =>
+      `${String(route)} en la ruta · ${String(ideas)} en Ideas`,
+    showIn: { route: 'Ver en Ruta', ideas: 'Ver en Ideas' },
     hidden: hiddenNote,
     withHidden: (text: string) => `${text}. ${hiddenNote}`,
   },
