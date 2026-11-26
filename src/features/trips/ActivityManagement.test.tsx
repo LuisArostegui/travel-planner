@@ -282,12 +282,14 @@ describe('Quick-add activity', () => {
     expect(within(region).getByRole('textbox', { name: 'Nombre' })).toHaveValue('Belém')
   })
 
-  it('offers no add on an undated trip', async () => {
+  it('offers no activity add on an undated trip', async () => {
     const undated = createTrip({ destination: 'Oporto' }, testDeps())
     renderAt(`/trips/${undated.id}`, await repositoryWith([undated]))
 
     await screen.findByRole('heading', { name: 'Aún no hay ruta' })
-    expect(screen.queryByRole('button', { name: /añadir/i })).not.toBeInTheDocument()
+    // Ideas, notes and contacts can still be added (TP-21, TP-24); days cannot.
+    expect(screen.queryByRole('button', { name: /añadir (la primera )?actividad/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Añadir estancia' })).toBeNull()
   })
 })
 

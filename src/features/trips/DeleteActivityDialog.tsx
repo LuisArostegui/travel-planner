@@ -28,7 +28,8 @@ export function DeleteActivityDialog({
   onReload,
 }: {
   activity: Activity
-  day: TripDay
+  /** `null` for an idea. */
+  day: TripDay | null
   /** A write is pending somewhere on the page: confirming does nothing. */
   pending: boolean
   onConfirm: () => Promise<WriteResult>
@@ -101,7 +102,7 @@ export function DeleteActivityDialog({
           {copy.deleteTitle(activity.title)}
         </h2>
         <p id={bodyId} className="mt-4 text-body">
-          {copy.deleteBody(day.number)}
+          {day ? copy.deleteBody(day.number) : strings.ideas.deleteBody}
         </p>
         <p role="status" className="sr-only">
           {busy ? copy.deleting : ''}

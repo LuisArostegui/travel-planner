@@ -81,3 +81,17 @@ export function findActivitiesOnDay(
     .filter((a) => a.date === date && matchesFind(a, find))
     .sort(compareActivities(find.sort))
 }
+
+/**
+ * The ideas that match `find` (TP-21): newest first with the default sort (as the Ideas list),
+ * otherwise in the chosen sort. Returns a new array.
+ */
+export function findIdeas(trip: Pick<Trip, 'activities'>, find: ActivityFind): Activity[] {
+  const ideas = trip.activities.filter((a) => a.date === null && matchesFind(a, find))
+  if (find.sort === 'time') {
+    return ideas.sort(
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? 1 : -1),
+    )
+  }
+  return ideas.sort(compareActivities(find.sort))
+}

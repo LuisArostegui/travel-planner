@@ -91,6 +91,167 @@ export const strings = {
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
+  /** Mobile tab bar of the trip page (desktop shows every section at once). */
+  tripTabs: {
+    label: 'Secciones del viaje',
+    route: 'Ruta',
+    ideas: 'Ideas',
+    info: 'Info',
+  },
+  ideas: {
+    title: 'Ideas',
+    empty: 'Apunta aquí lo que te gustaría hacer aunque aún no sepas cuándo.',
+    add: 'Nueva idea',
+    addTitle: 'Nueva idea',
+    added: 'Idea añadida',
+    subtotal: (amount: string) => `${amount} en ideas`,
+    subtotalNote: 'No suma al coste de los días ni al total del viaje.',
+    noMatches: 'Ninguna idea coincide',
+    place: 'Colocar en un día…',
+    placeTitle: (title: string) => `Colocar «${title}»`,
+    dayLegend: 'Día',
+    activityCount: (count: number) =>
+      count === 0
+        ? 'sin actividades'
+        : count === 1
+          ? '1 actividad'
+          : `${String(count)} actividades`,
+    timeHelp: 'Formato hh:mm, por ejemplo 16:00. Sin hora va al final del día.',
+    dayRequired: 'Elige un día.',
+    placeSubmit: 'Colocar',
+    placing: 'Colocando…',
+    placed: (n: number) => `Colocada en el día ${String(n)}`,
+    needDates: 'Para colocar ideas en días, el viaje necesita fechas.',
+    returnToIdeas: 'Devolver a ideas',
+    returned: 'Devuelta a Ideas con todos sus datos',
+    deleteBody: 'Se borrará de Ideas. No se puede deshacer.',
+    cancel: 'Cancelar',
+  },
+  stays: {
+    label: 'Estancia',
+    add: 'Añadir estancia',
+    needDates: 'Las estancias necesitan las fechas del viaje.',
+    sleepingAt: (name: string) => `Duermes en ${name}`,
+    /** Visually hidden after a night row or band: "Estancia: Hotel Alfama, del 12 al 15 de marzo". */
+    description: (name: string, from: string, to: string) =>
+      `Estancia: ${name}, del ${from} al ${to}`,
+    checkIn: (name: string) => `Entrada · ${name}`,
+    checkOut: (name: string) => `Salida · ${name}`,
+    nightsToCover: (n: number) =>
+      n === 1 ? 'Falta 1 noche por cubrir' : `Faltan ${String(n)} noches por cubrir`,
+    nightSlot: '¿Dónde duermes esta noche?',
+    beyondRoute: 'Estancias después del último día mostrado:',
+    notNeeded: 'No hace falta',
+    /** Visually hidden after "No hace falta" and "Añadir estancia" in a night slot. */
+    forNight: (date: string) => `la noche del ${date}`,
+    nightDismissed: 'Aviso descartado para esta noche',
+    overlapsHere: 'Se solapa con otra estancia esta noche',
+    nightsRange: (first: string, last: string) => `${first} al ${last}`,
+    overlap: (name: string, nights: string, count: number) =>
+      `Se solapa con «${name}» ${count === 1 ? 'la noche del' : 'las noches del'} ${nights}.`,
+    saveAnyway: 'Puedes guardarla igualmente.',
+    newTitle: 'Nueva estancia',
+    editTitle: (name: string) => `Editar «${name}»`,
+    nameLabel: 'Nombre',
+    namePlaceholder: 'Ej.: Hotel Alfama',
+    checkInLabel: 'Entrada',
+    checkOutLabel: 'Salida',
+    checkInTimeLabel: 'Hora de entrada',
+    checkOutTimeLabel: 'Hora de salida',
+    datesHelp: (from: string, to: string) => `Dentro del viaje, del ${from} al ${to}.`,
+    phoneLabel: 'Teléfono',
+    phoneHelp: 'Con prefijo internacional (+351…) para poder abrir WhatsApp.',
+    noteLabel: 'Notas',
+
+    save: 'Guardar estancia',
+    saving: 'Guardando…',
+    cancel: 'Cancelar',
+    saved: 'Estancia guardada',
+    edit: 'Editar estancia',
+    delete: 'Borrar estancia',
+    deleted: 'Estancia borrada',
+    deleteErrorTitle: 'No se ha podido borrar la estancia',
+    deleteErrorKept: 'La estancia sigue guardada.',
+    deleteErrorBody:
+      'La estancia sigue guardada. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    close: 'Cerrar',
+    nights: (n: number) => (n === 1 ? '1 noche' : `${String(n)} noches`),
+    range: (from: string, to: string) => `Del ${from} al ${to}`,
+    checkInAt: (time: string) => `Entrada a las ${time}`,
+    checkOutAt: (time: string) => `Salida a las ${time}`,
+    costNote: 'Cuenta entera en el total del viaje, no en los días.',
+    phoneTitle: 'Teléfono',
+    codeTitle: 'Código de reserva',
+    noteTitle: 'Notas',
+    costTitle: 'Coste',
+    errors: {
+      nameRequired: 'Escribe un nombre para la estancia.',
+      dateRequired: 'Elige una fecha.',
+      dateInvalid: 'Esta fecha no es válida.',
+      outsideTrip: 'Tiene que estar dentro de las fechas del viaje.',
+      checkOutNotAfter: 'La salida tiene que ser posterior a la entrada.',
+    },
+  },
+  info: {
+    title: 'Información útil',
+    summary: (notes: number, contacts: number) =>
+      [
+        notes === 1 ? '1 nota' : `${String(notes)} notas`,
+        contacts === 1 ? '1 contacto' : `${String(contacts)} contactos`,
+      ].join(' · '),
+    empty: 'Guarda aquí lo que quieras tener siempre a mano: seguro, anfitrión, códigos de acceso.',
+    privacy: 'No guardes contraseñas ni datos de tarjeta: se guardan sin cifrar en este navegador.',
+    notesTitle: 'Notas fijadas',
+    pinnedLabel: 'Nota fijada',
+    addNote: 'Añadir nota',
+    noteLabel: 'Texto de la nota',
+    saveNote: 'Guardar nota',
+    noteSaved: 'Nota guardada',
+    noteDeleted: 'Nota borrada',
+    /** "Editar" and "Borrar" plus a hidden "nota N", so each button has its own name. */
+    edit: 'Editar',
+    delete: 'Borrar',
+    whichNote: (n: number) => `nota ${String(n)}`,
+    whichContact: (name: string) => `contacto ${name}`,
+    contactsTitle: 'Contactos',
+    addContact: 'Añadir contacto',
+    nameLabel: 'Nombre',
+    namePlaceholder: 'Ej.: Seguro de viaje',
+    phoneLabel: 'Teléfono',
+    emailLabel: 'Correo',
+    contactNoteLabel: 'Nota',
+    saveContact: 'Guardar contacto',
+    contactSaved: 'Contacto guardado',
+    contactDeleted: 'Contacto borrado',
+    cancel: 'Cancelar',
+    saving: 'Guardando…',
+    errors: {
+      noteRequired: 'Escribe el texto de la nota.',
+      nameRequired: 'Escribe un nombre para el contacto.',
+    },
+  },
+  contactActions: {
+    call: 'Llamar',
+    whatsApp: 'WhatsApp',
+    email: 'Correo',
+    copyPhone: 'Copiar teléfono',
+    copyEmail: 'Copiar correo',
+    phoneCopied: 'Teléfono copiado',
+    emailCopied: 'Correo copiado',
+    copyFailed: (text: string) => `No se ha podido copiar. Es ${text}.`,
+    phoneInvalid:
+      'Este teléfono no es válido. Usa números, espacios y un + inicial, entre 6 y 15 cifras.',
+    emailInvalid: 'Este correo no es válido. Escríbelo como nombre@ejemplo.com.',
+  },
+  notice: {
+    undoFailed: 'No se ha podido deshacer: lo que ibas a recuperar ya ha cambiado.',
+    failed:
+      'No se ha podido guardar el cambio. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
+    undo: 'Deshacer',
+    undone: 'Cambio deshecho',
+    showOnRoute: 'Ver en la ruta',
+    close: 'Cerrar aviso',
+  },
   /** Visually hidden after every link that opens in a new tab. */
   newTab: '(se abre en otra pestaña)',
   links: {
@@ -153,6 +314,10 @@ export const strings = {
     clear: 'Quitar búsqueda y filtros',
     cleared: 'Búsqueda y filtros quitados',
     noMatchesDay: 'Sin coincidencias',
+    /** Where the matches are, since phones show one tab at a time (TP-21). */
+    breakdown: (route: number, ideas: number) =>
+      `${String(route)} en la ruta · ${String(ideas)} en Ideas`,
+    showIn: { route: 'Ver en Ruta', ideas: 'Ver en Ideas' },
     hidden: hiddenNote,
     withHidden: (text: string) => `${text}. ${hiddenNote}`,
   },
@@ -251,11 +416,11 @@ export const strings = {
       'La nueva moneda no tiene decimales, así que los importes con céntimos se redondean.',
     stayLabel: (name: string, range: string) => `«${name}» (${range})`,
     staysOutside: (list: string, count: number, from: string, to: string) =>
-      `${list} ${count === 1 ? 'queda' : 'quedan'} fuera de las nuevas fechas. Elige unas fechas que incluyan del ${from} al ${to}.`,
+      `${list} ${count === 1 ? 'queda' : 'quedan'} fuera de las nuevas fechas. ${count === 1 ? 'Ajústala o bórrala' : 'Ajústalas o bórralas'} en el viaje, o elige unas fechas que incluyan del ${from} al ${to}.`,
     staysNeedDates: (count: number) =>
       count === 1
-        ? 'Este viaje tiene 1 estancia y necesita fechas. Mantén unas fechas que la incluyan.'
-        : `Este viaje tiene ${String(count)} estancias y necesitan fechas. Mantén unas fechas que las incluyan.`,
+        ? 'Este viaje tiene 1 estancia y necesita fechas. Bórrala en el viaje o mantén unas fechas que la incluyan.'
+        : `Este viaje tiene ${String(count)} estancias y necesitan fechas. Bórralas en el viaje o mantén unas fechas que las incluyan.`,
     restoreDates: 'Volver a las fechas actuales',
     saveErrorTitle: 'No se han podido guardar los cambios',
     saveErrorBody:

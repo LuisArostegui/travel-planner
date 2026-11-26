@@ -92,7 +92,7 @@ const ida = () => screen.getByLabelText('Ida')
 const vuelta = () => screen.getByLabelText('Vuelta')
 
 const stayMessage =
-  '«Apartamento Belém» (15–16 mar) queda fuera de las nuevas fechas. Elige unas fechas que incluyan del 12 al 16 de marzo.'
+  '«Apartamento Belém» (15–16 mar) queda fuera de las nuevas fechas. Ajústala o bórrala en el viaje, o elige unas fechas que incluyan del 12 al 16 de marzo.'
 
 async function stored(real: TripRepository, id: string): Promise<Trip> {
   const trip = await real.getTrip(id)
@@ -373,7 +373,7 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
 
     expect(
       screen.getByText(
-        '«Hotel Alfama» (12–15 mar) y «Apartamento Belém» (15–16 mar) quedan fuera de las nuevas fechas. Elige unas fechas que incluyan del 12 al 16 de marzo.',
+        '«Hotel Alfama» (12–15 mar) y «Apartamento Belém» (15–16 mar) quedan fuera de las nuevas fechas. Ajústalas o bórralas en el viaje, o elige unas fechas que incluyan del 12 al 16 de marzo.',
       ),
     ).toBeVisible()
   })
@@ -411,7 +411,7 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
 
     expect(
       screen.getByText(
-        'Este viaje tiene 2 estancias y necesitan fechas. Mantén unas fechas que las incluyan.',
+        'Este viaje tiene 2 estancias y necesitan fechas. Bórralas en el viaje o mantén unas fechas que las incluyan.',
       ),
     ).toBeVisible()
     expect(ida()).toHaveFocus()

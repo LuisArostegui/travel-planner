@@ -75,7 +75,7 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
     category: activity.category ?? '',
     location: locationInputValue(activity.location),
     bookingCode: activity.bookingCode ?? '',
-    links: linkRows(activity.links),
+    links: linkDraftRows(activity.links),
   }
 }
 
@@ -84,7 +84,7 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
  * repeated id gets a fresh one: every row must have its own identity, or moving, editing or
  * removing one row would touch its twin. The new id is stored on the next save.
  */
-function linkRows(links: readonly Link[]): LinkDraft[] {
+export function linkDraftRows(links: readonly Link[]): LinkDraft[] {
   const seen = new Set<string>()
   return links.map((link) => {
     const id = seen.has(link.id) ? createId() : link.id
@@ -135,6 +135,12 @@ function normalizeTime(value: string): string {
   const digits = /^(\d{1,2})(\d\d)$/.exec(trimmed)
   if (digits?.[1] && digits[2]) return `${digits[1].padStart(2, '0')}:${digits[2]}`
   return trimmed
+}
+
+/** A typed time: `''` for none, `HH:mm` when valid (also from "930" or "9:30"), else `null`. */
+export function readTimeInput(value: string): string | null {
+  const time = normalizeTime(value)
+  return time === '' || (/^\d\d:\d\d$/.test(time) && isLocalTime(time)) ? time : null
 }
 
 const activityFormSchema = z.object({

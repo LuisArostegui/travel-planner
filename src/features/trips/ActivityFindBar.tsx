@@ -31,10 +31,23 @@ interface ActivityFindBarProps {
   shown: number
   total: number
   onCleared: () => void
+  /** Matches on the route and in Ideas; shown on dated trips, where they can be in two tabs. */
+  breakdown?: { route: number; ideas: number }
+  /** The phone tab on view, and how to switch to the tab holding the matches. */
+  tab?: 'route' | 'ideas' | 'info'
+  onShowIn?: (where: 'route' | 'ideas') => void
 }
 
 /** "Buscar y ordenar": text search, category toggles, sort order and a results line. */
-export function ActivityFindBar({ controls, shown, total, onCleared }: ActivityFindBarProps) {
+export function ActivityFindBar({
+  controls,
+  shown,
+  total,
+  onCleared,
+  breakdown,
+  tab,
+  onShowIn,
+}: ActivityFindBarProps) {
   const { find, setQuery, toggleCategory, setSort, clear } = controls
   const searchRef = useRef<HTMLInputElement>(null)
   const active = isFindActive(find)
@@ -120,6 +133,38 @@ export function ActivityFindBar({ controls, shown, total, onCleared }: ActivityF
         <p role="status" className="font-bold">
           {active ? (shown === 0 ? copy.noResults : copy.results(shown, total)) : ''}
         </p>
+        {active && breakdown && shown > 0 && (
+          <p className="text-meta text-pizarra tabular-nums">
+            {copy.breakdown(breakdown.route, breakdown.ideas)}
+          </p>
+        )}
+        {active && breakdown && onShowIn && (
+          // Phones only: the matches are all in the tab that is not on view.
+          <>
+            {tab === 'route' && breakdown.route === 0 && breakdown.ideas > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  onShowIn('ideas')
+                }}
+                className={`${ui.secondaryAction} -ml-3 underline md:hidden`}
+              >
+                {copy.showIn.ideas}
+              </button>
+            )}
+            {tab === 'ideas' && breakdown.ideas === 0 && breakdown.route > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  onShowIn('route')
+                }}
+                className={`${ui.secondaryAction} -ml-3 underline md:hidden`}
+              >
+                {copy.showIn.route}
+              </button>
+            )}
+          </>
+        )}
         {active && (
           <button
             type="button"

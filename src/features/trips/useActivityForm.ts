@@ -1,35 +1,20 @@
 import { useRef, useState, type ChangeEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { createId } from '../../domain'
 import {
   validateActivityForm,
   type ActivityField,
   type ActivityFormErrors,
   type ActivityFormValues,
   type LinkDraft,
-  type LinkFormError,
   type SavedDetails,
 } from './activityForm'
+import { useLinkRows, type LinkRows } from './linkRows'
+
+export type { LinkRows } from './linkRows'
 
 const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'location']
 
 type TextField = Exclude<keyof ActivityFormValues, 'links'>
-
-/** The link editor's part of the form (TP-22). Every change waits for "Guardar cambios". */
-export interface LinkRows {
-  rows: readonly LinkDraft[]
-  /** Visible errors by link id. */
-  errors: Readonly<Record<string, LinkFormError>>
-  /** Appends an empty row and returns its id. */
-  add: () => string
-  change: (id: string, field: 'url' | 'label', value: string) => void
-  /** Moves a row one place up (-1) or down (1); does nothing at either end. */
-  move: (id: string, offset: -1 | 1) => void
-  remove: (id: string) => void
-  blur: (id: string) => void
-  /** Ref callback for a row's address input, used to focus the first error on submit. */
-  urlRef: (id: string) => (element: HTMLInputElement | null) => void
-}
 
 export interface ActivityForm {
   values: ActivityFormValues
@@ -124,39 +109,18 @@ export function useActivityForm(
     setValues((current) => ({ ...current, links: update(current.links) }))
   }
 
-  const links: LinkRows = {
+  const links = useLinkRows({
     rows: values.links,
     errors: errors.links ?? {},
-    add: () => {
-      const id = createId()
-      updateLinks((rows) => [...rows, { id, url: '', label: '' }])
-      return id
-    },
-    change: (id, field, value) => {
-      updateLinks((rows) => rows.map((row) => (row.id === id ? { ...row, [field]: value } : row)))
-    },
-    move: (id, offset) => {
-      updateLinks((rows) => {
-        const from = rows.findIndex((row) => row.id === id)
-        const to = from + offset
-        const moving = rows[from]
-        if (from < 0 || to < 0 || to >= rows.length || !moving) return rows
-        const next = rows.filter((row) => row.id !== id)
-        next.splice(to, 0, moving)
-        return next
-      })
-    },
-    remove: (id) => {
-      updateLinks((rows) => rows.filter((row) => row.id !== id))
-    },
-    blur: (id) => {
+    update: updateLinks,
+    markShown: (id) => {
       setShown((current) => new Set([...current, `link:${id}`]))
     },
-    urlRef: (id) => (element) => {
+    registerInput: (id, element) => {
       if (element) linkInputs.current.set(id, element)
       else linkInputs.current.delete(id)
     },
-  }
+  })
 
   return { values, errors, refs, change, blur, validateForSubmit, reset, links }
 }

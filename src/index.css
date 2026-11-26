@@ -59,6 +59,11 @@
   /* 4 px spacing scale: p-1 = 4px, p-4 = 16px, p-12 = 48px. */
   --spacing: 0.25rem;
   --container-page: 73.75rem; /* 1180px centred column */
+
+  /* Stays switch from "Duermes en…" rows to a band beside the stops (D-47). */
+  --breakpoint-stay: 56.25rem; /* 900px */
+  /* Ideas move from above the route to a column beside it (room left for stops and stays). */
+  --breakpoint-ideas: 75rem; /* 1200px */
 }
 
 @layer base {
@@ -110,5 +115,26 @@
   /* Bricolage Grotesque at width 88 for destinations, section titles and days. */
   .font-display {
     font-stretch: 88%;
+  }
+}
+
+@layer components {
+  /* An idea that was just placed attaches to the line (TP-21): a yellow halo that fades out.
+     Under reduced motion nothing animates; focus on the stop still marks it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .stop-attached {
+      animation: stop-attach 900ms ease-out;
+    }
+  }
+
+  @keyframes stop-attach {
+    from {
+      box-shadow: 0 0 0 6px var(--color-senal);
+      transform: translateX(-12px);
+    }
+    to {
+      box-shadow: 0 0 0 0 transparent;
+      transform: none;
+    }
   }
 }

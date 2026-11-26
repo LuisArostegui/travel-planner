@@ -18,14 +18,14 @@ describe('stay errors', () => {
     const { staysOutside, staysNeedDates } = strings.editTrip
     const list = '«Apartamento Belém» (15–16 mar)'
     expect(staysOutside(list, 1, '12', '16 de marzo')).toBe(
-      '«Apartamento Belém» (15–16 mar) queda fuera de las nuevas fechas. Elige unas fechas que incluyan del 12 al 16 de marzo.',
+      '«Apartamento Belém» (15–16 mar) queda fuera de las nuevas fechas. Ajústala o bórrala en el viaje, o elige unas fechas que incluyan del 12 al 16 de marzo.',
     )
     expect(staysOutside(list, 2, '12', '16 de marzo')).toContain(' quedan fuera ')
     expect(staysNeedDates(2)).toBe(
-      'Este viaje tiene 2 estancias y necesitan fechas. Mantén unas fechas que las incluyan.',
+      'Este viaje tiene 2 estancias y necesitan fechas. Bórralas en el viaje o mantén unas fechas que las incluyan.',
     )
     expect(staysNeedDates(1)).toBe(
-      'Este viaje tiene 1 estancia y necesita fechas. Mantén unas fechas que la incluyan.',
+      'Este viaje tiene 1 estancia y necesita fechas. Bórrala en el viaje o mantén unas fechas que la incluyan.',
     )
   })
 })
