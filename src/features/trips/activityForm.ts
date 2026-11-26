@@ -75,7 +75,7 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
     category: activity.category ?? '',
     location: locationInputValue(activity.location),
     bookingCode: activity.bookingCode ?? '',
-    links: linkRows(activity.links),
+    links: linkDraftRows(activity.links),
   }
 }
 
@@ -84,7 +84,7 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
  * repeated id gets a fresh one: every row must have its own identity, or moving, editing or
  * removing one row would touch its twin. The new id is stored on the next save.
  */
-function linkRows(links: readonly Link[]): LinkDraft[] {
+export function linkDraftRows(links: readonly Link[]): LinkDraft[] {
   const seen = new Set<string>()
   return links.map((link) => {
     const id = seen.has(link.id) ? createId() : link.id

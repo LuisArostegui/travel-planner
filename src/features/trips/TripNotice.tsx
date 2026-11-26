@@ -1,11 +1,11 @@
-import type { Activity, Id } from '../../domain'
+import type { Id, Trip } from '../../domain'
 import { strings } from '../../shared/strings'
 
 /** A confirmation after a change, with "Deshacer" and "Ver en la ruta" when they apply. */
 export interface Notice {
   text: string
-  /** The activity as it was before the change; "Deshacer" puts it back. */
-  restore?: Activity
+  /** "Deshacer": rebuilds the trip from the current one, then moves focus. */
+  undo?: { apply: (trip: Trip) => Trip; focus?: () => void }
   /** "Ver en la ruta": the stop to show. */
   showOnRoute?: Id
 }
@@ -27,11 +27,11 @@ export function TripNotice({
 }: {
   notice: Notice | null
   pending: boolean
-  onUndo: (restore: Activity) => void
+  onUndo: (undo: NonNullable<Notice['undo']>) => void
   onShowOnRoute: (id: Id) => void
   onClose: () => void
 }) {
-  const { restore, showOnRoute } = notice ?? {}
+  const { undo, showOnRoute } = notice ?? {}
   return (
     <div
       className={
@@ -43,12 +43,12 @@ export function TripNotice({
       <p role="status" className={notice ? 'mr-auto font-bold' : 'sr-only'}>
         {notice?.text ?? ''}
       </p>
-      {restore && (
+      {undo && (
         <button
           type="button"
           aria-disabled={pending || undefined}
           onClick={() => {
-            if (!pending) onUndo(restore)
+            if (!pending) onUndo(undo)
           }}
           className={`${action} underline underline-offset-4`}
         >

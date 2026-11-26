@@ -59,6 +59,9 @@
   /* 4 px spacing scale: p-1 = 4px, p-4 = 16px, p-12 = 48px. */
   --spacing: 0.25rem;
   --container-page: 73.75rem; /* 1180px centred column */
+
+  /* Stays switch from "Duermes en…" rows to a band beside the stops (D-47). */
+  --breakpoint-stay: 56.25rem; /* 900px */
 }
 
 @layer base {

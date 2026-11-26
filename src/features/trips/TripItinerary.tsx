@@ -5,9 +5,15 @@ import {
   findActivitiesOnDay,
   findIdeas,
   isFindActive,
+  dismissNight,
+  isNightToCover,
+  nightsToCoverCount,
   placeActivity,
+  removeStay,
   restoreActivity,
+  restoreStay,
   returnToIdeas,
+  type Stay,
   type Activity,
   localIsoDate,
   tripDayCount,
@@ -29,6 +35,7 @@ import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
+import { StayDialog, type StayDialogMode } from './StayDialog'
 import { TripDaySection } from './TripDaySection'
 import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
 import { TripNotice, type Notice } from './TripNotice'
@@ -89,6 +96,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   const [placing, setPlacing] = useState<{ idea: Activity; opener: HTMLElement } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [highlightedId, setHighlightedId] = useState<Id>()
+  const [stayDialog, setStayDialog] = useState<{
+    mode: StayDialogMode
+    opener: HTMLElement
+  } | null>(null)
   const { attachBar, style: barClearance } = useFixedBarClearance()
 
   const today = localIsoDate(new Date())
@@ -101,6 +112,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     0,
   )
   const ideaCount = trip.activities.filter((a) => a.date === null).length
+  const uncoveredCount = nightsToCoverCount(trip)
   const matching = isFindActive(find)
     ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0) +
       findIdeas(trip, find).length
@@ -203,7 +215,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       const day = days.find((d) => d.date === date)
       setNotice({
         text: strings.ideas.placed(day?.number ?? 0),
-        restore: idea,
+        undo: {
+          apply: (current) => restoreActivity(current, idea),
+          focus: () => focusActivity(idea.id),
+        },
         showOnRoute: idea.id,
       })
     }
@@ -219,19 +234,71 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       })
       const day = days.find((d) => d.date === activity.date)
       if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
-      setNotice({ text: strings.ideas.returned, restore: activity })
+      setNotice({
+        text: strings.ideas.returned,
+        undo: {
+          apply: (current) => restoreActivity(current, activity),
+          focus: () => {
+            setHighlightedId(activity.id)
+            focusActivity(activity.id)
+          },
+        },
+      })
     }
     return result
   }
 
-  async function undo(restore: Activity) {
-    const result = await write(restoreActivity(trip, restore))
+  async function undo({ apply, focus }: NonNullable<Notice['undo']>) {
+    const result = await write(apply(trip))
     if (!result.ok) return
     flushSync(() => {
-      setHighlightedId(restore.date === null ? undefined : restore.id)
+      setHighlightedId(undefined)
       setNotice({ text: strings.notice.undone })
     })
-    focusActivity(restore.id)
+    focus?.()
+  }
+
+  function openStay(mode: StayDialogMode, opener: HTMLElement) {
+    if (!pending) setStayDialog({ mode, opener })
+  }
+
+  /** Focus after the stay dialog goes: its opener, else the stay's first day, else the route. */
+  function focusAfterStay(opener: HTMLElement | undefined, stay?: Stay) {
+    if (opener?.isConnected) {
+      opener.focus()
+      return
+    }
+    const day = stay && days.find((d) => d.date === stay.checkIn)
+    const target = day
+      ? document.getElementById(`day-${String(day.number)}`)
+      : document.querySelector<HTMLElement>('[data-opener="add-stay"]')
+    target?.focus()
+  }
+
+  /** "Borrar estancia": immediate, with "Deshacer"; activities are not touched (journey 3). */
+  async function deleteStay(stay: Stay) {
+    const opener = stayDialog?.opener
+    const result = await write(removeStay(trip, stay.id))
+    if (!result.ok) {
+      if (result.failure.kind !== 'busy') announce(strings.activity.saveErrorTitle)
+      return
+    }
+    flushSync(() => {
+      setStayDialog(null)
+    })
+    focusAfterStay(opener, stay)
+    setNotice({
+      text: strings.stays.deleted,
+      undo: { apply: (current) => restoreStay(current, stay) },
+    })
+  }
+
+  async function dismissNightSlot(date: IsoDate) {
+    const result = await write(dismissNight(trip, date))
+    if (!result.ok) return
+    const day = days.find((d) => d.date === date)
+    if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
+    announce(strings.stays.nightDismissed)
   }
 
   function showOnRoute(id: Id) {
@@ -302,12 +369,32 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       </p>
       <div className="md:order-5 md:basis-full">
         <TripBudgetSummary budget={tripBudget(trip)} currency={trip.currency} />
-        <Link
-          to={`/trips/${trip.id}/edit`}
-          className={`${ui.secondaryAction} mt-4 border-2 border-grava`}
-        >
-          {strings.trip.edit} <span className="sr-only">{name}</span>
-        </Link>
+        {uncoveredCount > 0 && (
+          <p className="mt-2 font-bold text-estancia-oscura">
+            {strings.stays.nightsToCover(uncoveredCount)}
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            to={`/trips/${trip.id}/edit`}
+            className={`${ui.secondaryAction} border-2 border-grava`}
+          >
+            {strings.trip.edit} <span className="sr-only">{name}</span>
+          </Link>
+          {trip.dates && (
+            <button
+              type="button"
+              data-opener="add-stay"
+              aria-disabled={pending || undefined}
+              onClick={(event) => {
+                openStay({ kind: 'new' }, event.currentTarget)
+              }}
+              className={`${ui.secondaryAction} border-2 border-estancia aria-disabled:cursor-not-allowed`}
+            >
+              {strings.stays.add}
+            </button>
+          )}
+        </div>
       </div>
 
       <p role="status" className="sr-only">
@@ -350,6 +437,9 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
                     onReload={onReload}
                     onReturn={returnActivity}
                     highlightedId={highlightedId}
+                    toCover={isNightToCover(trip, day.date)}
+                    onOpenStay={openStay}
+                    onDismissNight={(date) => void dismissNightSlot(date)}
                   />
                 ))}
               </ol>
@@ -371,6 +461,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             <section className="flex flex-col items-start gap-2 rounded-2xl border-2 border-dashed border-grava p-6">
               <h2 className="font-display text-section">{strings.trip.noRouteTitle}</h2>
               <p className="text-pizarra">{strings.trip.noRouteBody}</p>
+              <p className="text-pizarra">{strings.stays.needDates}</p>
               <Link
                 to={`/trips/${trip.id}/edit`}
                 className={`${ui.secondaryAction} mt-2 border-2 border-grava`}
@@ -414,11 +505,31 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         />
       )}
 
+      {stayDialog && (
+        <StayDialog
+          trip={trip}
+          mode={stayDialog.mode}
+          pending={pending}
+          write={write}
+          announce={announce}
+          onModeChange={(mode) => {
+            setStayDialog((current) => current && { ...current, mode })
+          }}
+          onDelete={(stay) => void deleteStay(stay)}
+          onReload={onReload}
+          onClosed={() => {
+            const opener = stayDialog.opener
+            setStayDialog(null)
+            focusAfterStay(opener)
+          }}
+        />
+      )}
+
       <div ref={attachBar} className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
         <TripNotice
           notice={notice}
           pending={pending}
-          onUndo={(restore) => void undo(restore)}
+          onUndo={(action) => void undo(action)}
           onShowOnRoute={showOnRoute}
           onClose={() => {
             setNotice(null)

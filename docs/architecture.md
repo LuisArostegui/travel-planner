@@ -9,7 +9,7 @@ Status: set up in ticket TP-07 (2026-11-23). Builds on the [design foundations](
 | `src/domain` | Schemas, types and pure rules (trip days, default order) and use cases that change a trip (`planTripEdit`, `addActivity`, `updateActivity`, `removeActivity`) | Nothing in the app |
 | `src/persistence` | `TripRepository` contract, stored format, adapters | `domain` |
 | `src/app` | App root, routes, common layout, repository context | everything below |
-| `src/features/trips` | Trip screens: My trips, New trip, Trip (itinerary: `TripItinerary`, `TripDaySection`; ideas: `TripIdeas`, `PlaceIdeaDialog`, `TripNotice`; activities: `QuickAddForm`, `ActivityStop`, `DeleteActivityDialog`, the shared activity form and `useTripWrites`), Edit trip, the shared trip form and the recently-deleted context | `domain`, `shared`, the repository through `useTripRepository` |
+| `src/features/trips` | Trip screens: My trips, New trip, Trip (itinerary: `TripItinerary`, `TripDaySection`; ideas: `TripIdeas`, `PlaceIdeaDialog`, `TripNotice`; stays: `StayDialog`, `StayRoute`, `ContactActions`; activities: `QuickAddForm`, `ActivityStop`, `DeleteActivityDialog`, the shared activity form and `useTripWrites`), Edit trip, the shared trip form and the recently-deleted context | `domain`, `shared`, the repository through `useTripRepository` |
 | `src/shared` | Spanish strings, formatting, small hooks and components | `domain` types |
 
 Folders are added when a feature needs one, not ahead of time.
@@ -48,6 +48,7 @@ Tokens live in `src/index.css` under Tailwind's `@theme`. Tailwind's default pal
 | Type scale | `text-destination`, `text-card`, `text-section`, `text-day`, `text-stop`, `text-body`, `text-meta`, `text-label` | Each token carries its line height, weight and letter spacing; sizes are fluid from the mobile to the desktop value |
 | Spacing | The default 4 px step: `p-1` = 4 px, `p-4` = 16 px, `gap-12` = 48 px | Spacing table in the design foundations |
 | Width | `max-w-page` (1180 px) | Desktop layout |
+| Breakpoint | `stay:` (900 px) | Stays switch from rows to a band beside the stops (D-47) |
 
 Native CSS in the same file covers what utilities express poorly: the focus style (3 px navy outline, 2 px offset, 6 px yellow halo, on `:focus-visible` only), `prefers-reduced-motion`, and the display face's width.
 
