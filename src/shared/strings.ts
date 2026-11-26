@@ -140,6 +140,7 @@ export const strings = {
     nightsToCover: (n: number) =>
       n === 1 ? 'Falta 1 noche por cubrir' : `Faltan ${String(n)} noches por cubrir`,
     nightSlot: '¿Dónde duermes esta noche?',
+    beyondRoute: 'Estancias después del último día mostrado:',
     notNeeded: 'No hace falta',
     /** Visually hidden after "No hace falta" and "Añadir estancia" in a night slot. */
     forNight: (date: string) => `la noche del ${date}`,
@@ -239,6 +240,9 @@ export const strings = {
     emailInvalid: 'Este correo no es válido. Escríbelo como nombre@ejemplo.com.',
   },
   notice: {
+    undoFailed: 'No se ha podido deshacer: lo que ibas a recuperar ya ha cambiado.',
+    failed:
+      'No se ha podido guardar el cambio. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
     undo: 'Deshacer',
     undone: 'Cambio deshecho',
     showOnRoute: 'Ver en la ruta',

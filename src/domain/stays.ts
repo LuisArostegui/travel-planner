@@ -1,4 +1,4 @@
-import { addDays, daysBetween, type IsoDate, type LocalTime } from './dates'
+import { addDays, daysBetween, isIsoDate, type IsoDate, type LocalTime } from './dates'
 import { createId as defaultCreateId, type Id } from './ids'
 import { tripSchema, type Activity, type Link, type Location, type Stay, type Trip } from './schema'
 import type { CreateDeps } from './trip'
@@ -62,11 +62,13 @@ export function removeStay(trip: Trip, id: Id, deps: CreateDeps = {}): Trip {
   })
 }
 
-/** Puts a deleted stay back (undo). */
-export function restoreStay(trip: Trip, stay: Stay, deps: CreateDeps = {}): Trip {
+/** Puts a deleted stay back at its old position (undo); the end when `index` is absent. */
+export function restoreStay(trip: Trip, stay: Stay, index = Infinity, deps: CreateDeps = {}): Trip {
+  const stays = trip.stays.filter((s) => s.id !== stay.id)
+  stays.splice(Math.min(Math.max(index, 0), stays.length), 0, stay)
   return tripSchema.parse({
     ...trip,
-    stays: [...trip.stays.filter((s) => s.id !== stay.id), stay],
+    stays,
     updatedAt: stampNow(deps, trip.updatedAt),
   })
 }
@@ -101,6 +103,8 @@ export function stayOverlaps(
   stays: readonly Stay[],
   candidate: Pick<Stay, 'checkIn' | 'checkOut'> & { id?: Id },
 ): StayOverlap[] {
+  // A draft from the form may hold anything a date input gives (`''`, a five-digit year).
+  if (!isIsoDate(candidate.checkIn) || !isIsoDate(candidate.checkOut)) return []
   if (candidate.checkOut <= candidate.checkIn) return []
   return stays
     .filter((s) => s.id !== candidate.id)

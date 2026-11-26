@@ -49,6 +49,7 @@ Tokens live in `src/index.css` under Tailwind's `@theme`. Tailwind's default pal
 | Spacing | The default 4 px step: `p-1` = 4 px, `p-4` = 16 px, `gap-12` = 48 px | Spacing table in the design foundations |
 | Width | `max-w-page` (1180 px) | Desktop layout |
 | Breakpoint | `stay:` (900 px) | Stays switch from rows to a band beside the stops (D-47) |
+| Breakpoint | `ideas:` (1200 px) | Ideas move from above the route to a column beside it |
 
 Native CSS in the same file covers what utilities express poorly: the focus style (3 px navy outline, 2 px offset, 6 px yellow halo, on `:focus-visible` only), `prefers-reduced-motion`, and the display face's width.
 

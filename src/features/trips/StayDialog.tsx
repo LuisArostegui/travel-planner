@@ -1,7 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   addDays,
   addStay,
+  isIsoDate,
   stayNightCount,
   stayOverlaps,
   updateStay,
@@ -368,7 +370,8 @@ function StayFormView({
     }
   }
 
-  const datesReady = values.checkIn !== '' && values.checkOut > values.checkIn
+  const datesReady =
+    isIsoDate(values.checkIn) && isIsoDate(values.checkOut) && values.checkOut > values.checkIn
 
   return (
     <form
@@ -435,17 +438,16 @@ function StayFormView({
           className="tabular-nums"
         />
       </div>
-      {datesReady && (
-        <OverlapWarnings
-          inForm
-          stays={trip.stays}
-          candidate={{
-            checkIn: values.checkIn,
-            checkOut: values.checkOut,
-            ...(stay ? { id: stay.id } : {}),
-          }}
-        />
-      )}
+      {/* Always mounted, so a warning that appears is announced. */}
+      <OverlapWarnings
+        inForm
+        stays={datesReady ? trip.stays : []}
+        candidate={{
+          checkIn: values.checkIn,
+          checkOut: values.checkOut,
+          ...(stay ? { id: stay.id } : {}),
+        }}
+      />
       <TextField
         form={form}
         field="location"
@@ -546,7 +548,6 @@ export function StayDialog({
   mode,
   pending,
   write,
-  announce,
   onModeChange,
   onDelete,
   onClosed,
@@ -556,7 +557,6 @@ export function StayDialog({
   mode: StayDialogMode
   pending: boolean
   write: (next: Trip) => Promise<WriteResult>
-  announce: (text: string) => void
   onModeChange: (mode: StayDialogMode) => void
   onDelete: (stay: Stay) => void
   onClosed: () => void
@@ -565,6 +565,14 @@ export function StayDialog({
   const titleId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const stay = mode.kind === 'new' ? undefined : trip.stays.find((s) => s.id === mode.id)
+  // The page's live regions are inert while the modal is open: announce inside it.
+  const [message, setMessage] = useState('')
+  const announceHere = (text: string) => {
+    flushSync(() => {
+      setMessage('')
+    })
+    setMessage(text)
+  }
 
   useLayoutEffect(() => {
     const element = dialog.current
@@ -587,13 +595,16 @@ export function StayDialog({
       onClose={onClosed}
       className={`${sheetDialog} border-t-4 border-estancia md:border-4`}
     >
+      <p role="status" className="sr-only">
+        {message}
+      </p>
       {mode.kind === 'view' && stay ? (
         <StaySheet
           trip={trip}
           stay={stay}
           titleId={titleId}
           pending={pending}
-          announce={announce}
+          announce={announceHere}
           onEdit={() => {
             onModeChange({ kind: 'edit', id: stay.id })
           }}
@@ -612,7 +623,7 @@ export function StayDialog({
           titleId={titleId}
           pending={pending}
           write={write}
-          announce={announce}
+          announce={announceHere}
           onSaved={(id) => {
             onModeChange({ kind: 'view', id })
           }}

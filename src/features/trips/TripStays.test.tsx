@@ -163,6 +163,14 @@ describe('Stays (TP-23)', () => {
     const sheet = screen.getByRole('dialog', { name: 'Hotel Alfama' })
     await user.click(within(sheet).getByRole('button', { name: 'Copiar código' }))
     expect(writeText).toHaveBeenCalledWith('HX9')
+    // Announced inside the modal: the page's live regions are inert while it is open.
+    await waitFor(() => {
+      expect(
+        within(sheet)
+          .getAllByRole('status')
+          .map((el) => el.textContent),
+      ).toContain('Código copiado')
+    })
 
     await user.click(within(sheet).getByRole('button', { name: 'Editar estancia' }))
     const form = screen.getByRole('dialog', { name: 'Editar «Hotel Alfama»' })
@@ -212,4 +220,29 @@ describe('Stays (TP-23)', () => {
     expect(await screen.findByText('Las estancias necesitan las fechas del viaje.')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Añadir estancia' })).toBeNull()
   })
+
+  it('keeps stays beyond the drawn route reachable (Codex)', async () => {
+    const long = tripSchema.parse({
+      ...trip,
+      dates: { start: '2026-01-01', end: '2027-03-01' },
+      stays: [
+        {
+          id: '00000000-0000-4000-8000-0000000000aa',
+          name: 'Cabaña de invierno',
+          checkIn: '2027-02-01',
+          checkOut: '2027-02-05',
+          links: [],
+          createdAt: trip.createdAt,
+        },
+      ],
+    })
+    const { user } = renderAt(`/trips/${long.id}`, await repositoryWith([long]))
+    const open = await screen.findByRole(
+      'button',
+      { name: /Cabaña de invierno/ },
+      { timeout: 15000 },
+    )
+    await user.click(open)
+    expect(screen.getByRole('dialog', { name: 'Cabaña de invierno' })).toBeInTheDocument()
+  }, 30000)
 })

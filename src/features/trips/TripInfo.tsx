@@ -20,6 +20,7 @@ import {
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { EmailActions, PhoneActions } from './ContactActions'
+import { writeFailureNotice } from './storageCopy'
 import { FieldError } from './TripFormFields'
 import type { Notice } from './TripNotice'
 import type { ShownFailure, WriteResult } from './useTripWrites'
@@ -413,25 +414,47 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
     if (!pending) setEditing({ kind, id })
   }
 
+  function showFailure(result: WriteResult) {
+    if (!result.ok && result.failure.kind !== 'busy') {
+      onNotice({ text: writeFailureNotice(result.failure), tone: 'error' })
+    }
+  }
+
   async function deleteNote(note: PinnedNote, index: number) {
     if (pending) return
     const result = await write(removeNote(trip, note.id))
-    if (!result.ok) return
+    if (!result.ok) {
+      showFailure(result)
+      return
+    }
     focusById('info-add-note')
     onNotice({
       text: copy.noteDeleted,
-      undo: { apply: (current) => restoreNote(current, note, index) },
+      undo: {
+        apply: (current) => restoreNote(current, note, index),
+        focus: () => {
+          focusById(`info-edit-note-${note.id}`)
+        },
+      },
     })
   }
 
   async function deleteContact(contact: Contact, index: number) {
     if (pending) return
     const result = await write(removeContact(trip, contact.id))
-    if (!result.ok) return
+    if (!result.ok) {
+      showFailure(result)
+      return
+    }
     focusById('info-add-contact')
     onNotice({
       text: copy.contactDeleted,
-      undo: { apply: (current) => restoreContact(current, contact, index) },
+      undo: {
+        apply: (current) => restoreContact(current, contact, index),
+        focus: () => {
+          focusById(`info-edit-contact-${contact.id}`)
+        },
+      },
     })
   }
 
@@ -472,165 +495,163 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
           {copy.summary(trip.notes.length, trip.contacts.length)}
         </p>
       )}
-      {expanded && (
-        <div id={contentId} className="flex flex-col gap-6 md:flex-row md:items-start md:gap-12">
-          {empty && editing === null && <p className="text-pizarra md:basis-full">{copy.empty}</p>}
-          <div className="flex min-w-0 flex-col gap-3 md:flex-1">
-            <h3 className="text-label text-pizarra uppercase">{copy.notesTitle}</h3>
-            {trip.notes.length > 0 && (
-              <ul role="list" className="flex flex-col gap-2">
-                {trip.notes.map((note, index) => (
-                  <li key={note.id}>
-                    {editing?.kind === 'note' && editing.id === note.id ? (
-                      <NoteForm
-                        trip={trip}
-                        note={note}
-                        write={write}
-                        onReload={onReload}
-                        onCancel={() => {
-                          closeForm(`info-edit-note-${note.id}`)
-                        }}
-                        onSaved={() => {
-                          closeForm(`info-edit-note-${note.id}`)
-                          announce(copy.noteSaved)
-                        }}
-                      />
-                    ) : (
-                      <article className="flex flex-col gap-2 rounded-2xl bg-senal-clara p-4">
-                        <p className="text-label text-pizarra uppercase">{copy.pinnedLabel}</p>
-                        <p className="whitespace-pre-line wrap-anywhere">{note.text}</p>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            id={`info-edit-note-${note.id}`}
-                            aria-disabled={pending || undefined}
-                            onClick={() => {
-                              open('note', note.id)
-                            }}
-                            className={rowButton}
-                          >
-                            {copy.edit} <span className="sr-only">{copy.whichNote(index + 1)}</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-disabled={pending || undefined}
-                            onClick={() => void deleteNote(note, index)}
-                            className={rowButton}
-                          >
-                            {copy.delete}{' '}
-                            <span className="sr-only">{copy.whichNote(index + 1)}</span>
-                          </button>
-                        </div>
-                      </article>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {editing?.kind === 'note' && editing.id === null ? (
-              <NoteForm
-                trip={trip}
-                note={undefined}
-                write={write}
-                onReload={onReload}
-                onCancel={() => {
-                  closeForm('info-add-note')
-                }}
-                onSaved={() => {
-                  closeForm('info-add-note')
-                  announce(copy.noteSaved)
-                }}
-              />
-            ) : (
-              addButton('note')
-            )}
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-3 md:flex-1">
-            <h3 className="text-label text-pizarra uppercase">{copy.contactsTitle}</h3>
-            {trip.contacts.length > 0 && (
-              <ul role="list" className="flex flex-col gap-2">
-                {trip.contacts.map((contact, index) => (
-                  <li key={contact.id}>
-                    {editing?.kind === 'contact' && editing.id === contact.id ? (
-                      <ContactForm
-                        trip={trip}
-                        contact={contact}
-                        write={write}
-                        onReload={onReload}
-                        onCancel={() => {
-                          closeForm(`info-edit-contact-${contact.id}`)
-                        }}
-                        onSaved={() => {
-                          closeForm(`info-edit-contact-${contact.id}`)
-                          announce(copy.contactSaved)
-                        }}
-                      />
-                    ) : (
-                      <article className="flex flex-col gap-3 rounded-2xl bg-papel p-4">
-                        <div>
-                          <h4 className="text-stop wrap-anywhere">{contact.name}</h4>
-                          {contact.note && (
-                            <p className="mt-1 text-meta whitespace-pre-line text-pizarra wrap-anywhere">
-                              {contact.note}
-                            </p>
-                          )}
-                        </div>
-                        {contact.phone && (
-                          <PhoneActions phone={contact.phone} announce={announce} />
-                        )}
-                        {contact.email && (
-                          <EmailActions email={contact.email} announce={announce} />
-                        )}
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            id={`info-edit-contact-${contact.id}`}
-                            aria-disabled={pending || undefined}
-                            onClick={() => {
-                              open('contact', contact.id)
-                            }}
-                            className={rowButton}
-                          >
-                            {copy.edit}{' '}
-                            <span className="sr-only">{copy.whichContact(contact.name)}</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-disabled={pending || undefined}
-                            onClick={() => void deleteContact(contact, index)}
-                            className={rowButton}
-                          >
-                            {copy.delete}{' '}
-                            <span className="sr-only">{copy.whichContact(contact.name)}</span>
-                          </button>
-                        </div>
-                      </article>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {editing?.kind === 'contact' && editing.id === null ? (
-              <ContactForm
-                trip={trip}
-                contact={undefined}
-                write={write}
-                onReload={onReload}
-                onCancel={() => {
-                  closeForm('info-add-contact')
-                }}
-                onSaved={() => {
-                  closeForm('info-add-contact')
-                  announce(copy.contactSaved)
-                }}
-              />
-            ) : (
-              addButton('contact')
-            )}
-          </div>
+      {/* Hidden, not unmounted, so an open form keeps its draft while collapsed. */}
+      <div
+        id={contentId}
+        hidden={!expanded}
+        className="flex flex-col gap-6 md:flex-row md:items-start md:gap-12"
+      >
+        {empty && editing === null && <p className="text-pizarra md:basis-full">{copy.empty}</p>}
+        <div className="flex min-w-0 flex-col gap-3 md:flex-1">
+          <h3 className="text-label text-pizarra uppercase">{copy.notesTitle}</h3>
+          {trip.notes.length > 0 && (
+            <ul role="list" className="flex flex-col gap-2">
+              {trip.notes.map((note, index) => (
+                <li key={note.id}>
+                  {editing?.kind === 'note' && editing.id === note.id ? (
+                    <NoteForm
+                      trip={trip}
+                      note={note}
+                      write={write}
+                      onReload={onReload}
+                      onCancel={() => {
+                        closeForm(`info-edit-note-${note.id}`)
+                      }}
+                      onSaved={() => {
+                        closeForm(`info-edit-note-${note.id}`)
+                        announce(copy.noteSaved)
+                      }}
+                    />
+                  ) : (
+                    <article className="flex flex-col gap-2 rounded-2xl bg-senal-clara p-4">
+                      <p className="text-label text-pizarra uppercase">{copy.pinnedLabel}</p>
+                      <p className="whitespace-pre-line wrap-anywhere">{note.text}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          id={`info-edit-note-${note.id}`}
+                          aria-disabled={pending || undefined}
+                          onClick={() => {
+                            open('note', note.id)
+                          }}
+                          className={rowButton}
+                        >
+                          {copy.edit} <span className="sr-only">{copy.whichNote(index + 1)}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-disabled={pending || undefined}
+                          onClick={() => void deleteNote(note, index)}
+                          className={rowButton}
+                        >
+                          {copy.delete} <span className="sr-only">{copy.whichNote(index + 1)}</span>
+                        </button>
+                      </div>
+                    </article>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {editing?.kind === 'note' && editing.id === null ? (
+            <NoteForm
+              trip={trip}
+              note={undefined}
+              write={write}
+              onReload={onReload}
+              onCancel={() => {
+                closeForm('info-add-note')
+              }}
+              onSaved={() => {
+                closeForm('info-add-note')
+                announce(copy.noteSaved)
+              }}
+            />
+          ) : (
+            addButton('note')
+          )}
         </div>
-      )}
+
+        <div className="flex min-w-0 flex-col gap-3 md:flex-1">
+          <h3 className="text-label text-pizarra uppercase">{copy.contactsTitle}</h3>
+          {trip.contacts.length > 0 && (
+            <ul role="list" className="flex flex-col gap-2">
+              {trip.contacts.map((contact, index) => (
+                <li key={contact.id}>
+                  {editing?.kind === 'contact' && editing.id === contact.id ? (
+                    <ContactForm
+                      trip={trip}
+                      contact={contact}
+                      write={write}
+                      onReload={onReload}
+                      onCancel={() => {
+                        closeForm(`info-edit-contact-${contact.id}`)
+                      }}
+                      onSaved={() => {
+                        closeForm(`info-edit-contact-${contact.id}`)
+                        announce(copy.contactSaved)
+                      }}
+                    />
+                  ) : (
+                    <article className="flex flex-col gap-3 rounded-2xl bg-papel p-4">
+                      <div>
+                        <h4 className="text-stop wrap-anywhere">{contact.name}</h4>
+                        {contact.note && (
+                          <p className="mt-1 text-meta whitespace-pre-line text-pizarra wrap-anywhere">
+                            {contact.note}
+                          </p>
+                        )}
+                      </div>
+                      {contact.phone && <PhoneActions phone={contact.phone} announce={announce} />}
+                      {contact.email && <EmailActions email={contact.email} announce={announce} />}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          id={`info-edit-contact-${contact.id}`}
+                          aria-disabled={pending || undefined}
+                          onClick={() => {
+                            open('contact', contact.id)
+                          }}
+                          className={rowButton}
+                        >
+                          {copy.edit}{' '}
+                          <span className="sr-only">{copy.whichContact(contact.name)}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-disabled={pending || undefined}
+                          onClick={() => void deleteContact(contact, index)}
+                          className={rowButton}
+                        >
+                          {copy.delete}{' '}
+                          <span className="sr-only">{copy.whichContact(contact.name)}</span>
+                        </button>
+                      </div>
+                    </article>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {editing?.kind === 'contact' && editing.id === null ? (
+            <ContactForm
+              trip={trip}
+              contact={undefined}
+              write={write}
+              onReload={onReload}
+              onCancel={() => {
+                closeForm('info-add-contact')
+              }}
+              onSaved={() => {
+                closeForm('info-add-contact')
+                announce(copy.contactSaved)
+              }}
+            />
+          ) : (
+            addButton('contact')
+          )}
+        </div>
+      </div>
     </section>
   )
 }

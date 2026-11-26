@@ -73,6 +73,10 @@ describe('stays (TP-23)', () => {
     const removed = removeStay(updated, stay.id)
     expect(removed.stays).toEqual([])
     expect(restoreStay(removed, changed).stays).toEqual([changed])
+    const two = withStays()
+    const first = two.stays[0]
+    if (!first) throw new Error('fixture')
+    expect(restoreStay(removeStay(two, first.id), first, 0).stays).toEqual(two.stays)
   })
 
   it('refuses dates outside the trip or a check-out that is not after check-in', () => {
@@ -183,5 +187,36 @@ describe('stays (TP-23)', () => {
       'checkIn:Apartamento Belém',
       'Paseo',
     ])
+  })
+
+  it('counts adjacent and overlapping stays once (review)', () => {
+    const base = { ...lisbonTrip(), dismissedNights: [] }
+    const stay = (checkIn: string, checkOut: string) =>
+      ({ id: checkIn, name: checkIn, checkIn, checkOut, links: [], createdAt: STAMP }) as Stay
+    expect(
+      nightsToCoverCount({
+        ...base,
+        stays: [stay('2026-03-12', '2026-03-13'), stay('2026-03-13', '2026-03-15')],
+      }),
+    ).toBe(1)
+    expect(
+      nightsToCoverCount({
+        ...base,
+        stays: [stay('2026-03-12', '2026-03-15'), stay('2026-03-13', '2026-03-14')],
+      }),
+    ).toBe(1)
+    expect(
+      nightsToCoverCount({
+        ...base,
+        stays: [stay('2026-03-12', '2026-03-14')],
+        dismissedNights: ['2026-03-13', '2026-03-15'],
+      }),
+    ).toBe(1)
+  })
+
+  it('finds no overlap for dates that are not calendar dates (Codex)', () => {
+    const trip = withStays()
+    expect(stayOverlaps(trip.stays, { checkIn: '20260-03-12', checkOut: '2026-03-14' })).toEqual([])
+    expect(stayOverlaps(trip.stays, { checkIn: '', checkOut: '2026-03-14' })).toEqual([])
   })
 })

@@ -36,6 +36,8 @@ import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { StayDialog, type StayDialogMode } from './StayDialog'
+import { stayRangeEnds } from './stayForm'
+import { writeFailureNotice } from './storageCopy'
 import { TripDaySection } from './TripDaySection'
 import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
 import { TripInfo } from './TripInfo'
@@ -114,6 +116,9 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   )
   const ideaCount = trip.activities.filter((a) => a.date === null).length
   const uncoveredCount = nightsToCoverCount(trip)
+  // Stays that start after the last drawn day have no row to open them from (TP-12 limit).
+  const lastDrawn = days.at(-1)?.date
+  const staysBeyond = lastDrawn ? trip.stays.filter((s) => s.checkIn > lastDrawn) : []
   const matching = isFindActive(find)
     ? days.reduce((sum, day) => sum + findActivitiesOnDay(trip, day.date, find).length, 0) +
       findIdeas(trip, find).length
@@ -194,6 +199,35 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     }
   }
 
+  /** Shows a notice; "Cerrar aviso" later returns focus to where it is now. */
+  function showNotice(next: Notice) {
+    setNotice({ returnFocus: document.activeElement as HTMLElement | null, ...next })
+  }
+
+  function showFailure(result: WriteResult) {
+    if (!result.ok && result.failure.kind !== 'busy') {
+      showNotice({ text: writeFailureNotice(result.failure), tone: 'error' })
+    }
+  }
+
+  /**
+   * Writes from the sections (stops, ideas, stays, trip info). Any saved change drops the current
+   * notice, so "Deshacer" never restores a copy that a later change made stale.
+   */
+  async function writeChange(next: Trip): Promise<WriteResult> {
+    const result = await write(next)
+    if (result.ok) setNotice(null)
+    return result
+  }
+
+  /** Focuses an activity's card, else (hidden by a find) its day heading with a note. */
+  function focusActivityOrDay(activity: Activity) {
+    if (focusActivity(activity.id, { scroll: true })) return
+    const day = days.find((d) => d.date === activity.date)
+    if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
+    announce(strings.find.hidden)
+  }
+
   /**
    * "Colocar" in the dialog: the idea joins the day; focus moves on to the next idea so sorting
    * can continue (else the previous one, else "Nueva idea"). On phones the page stays on Ideas,
@@ -214,11 +248,13 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         document.querySelector<HTMLElement>('[data-opener="add-idea"]')?.focus()
       }
       const day = days.find((d) => d.date === date)
-      setNotice({
+      showNotice({
         text: strings.ideas.placed(day?.number ?? 0),
         undo: {
           apply: (current) => restoreActivity(current, idea),
-          focus: () => focusActivity(idea.id),
+          focus: () => {
+            if (!focusActivity(idea.id)) document.getElementById(IDEAS_HEADING_ID)?.focus()
+          },
         },
         showOnRoute: idea.id,
       })
@@ -235,13 +271,13 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       })
       const day = days.find((d) => d.date === activity.date)
       if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
-      setNotice({
+      showNotice({
         text: strings.ideas.returned,
         undo: {
           apply: (current) => restoreActivity(current, activity),
           focus: () => {
             setHighlightedId(activity.id)
-            focusActivity(activity.id)
+            focusActivityOrDay(activity)
           },
         },
       })
@@ -249,14 +285,41 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     return result
   }
 
+  /** Where focus goes when the notice's buttons leave: its return point, else the destination. */
+  function focusBack(target: HTMLElement | null | undefined) {
+    if (target?.isConnected) target.focus()
+    else document.querySelector<HTMLElement>('main h1')?.focus()
+  }
+
   async function undo({ apply, focus }: NonNullable<Notice['undo']>) {
-    const result = await write(apply(trip))
-    if (!result.ok) return
+    let next: Trip
+    try {
+      next = apply(trip)
+    } catch {
+      // What the notice would restore is gone or no longer valid.
+      showNotice({ text: strings.notice.undoFailed, tone: 'error' })
+      return
+    }
+    const result = await write(next)
+    if (!result.ok) {
+      showFailure(result)
+      return
+    }
+    const back = notice?.returnFocus
     flushSync(() => {
       setHighlightedId(undefined)
-      setNotice({ text: strings.notice.undone })
+      setNotice({ text: strings.notice.undone, returnFocus: back ?? null })
     })
-    focus?.()
+    if (focus) focus()
+    else focusBack(back)
+  }
+
+  function closeNotice() {
+    const back = notice?.returnFocus
+    flushSync(() => {
+      setNotice(null)
+    })
+    focusBack(back)
   }
 
   function openStay(mode: StayDialogMode, opener: HTMLElement) {
@@ -279,24 +342,33 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   /** "Borrar estancia": immediate, with "Deshacer"; activities are not touched (journey 3). */
   async function deleteStay(stay: Stay) {
     const opener = stayDialog?.opener
+    const index = trip.stays.findIndex((s) => s.id === stay.id)
     const result = await write(removeStay(trip, stay.id))
     if (!result.ok) {
-      if (result.failure.kind !== 'busy') announce(strings.activity.saveErrorTitle)
+      showFailure(result)
       return
     }
     flushSync(() => {
       setStayDialog(null)
     })
     focusAfterStay(opener, stay)
-    setNotice({
+    showNotice({
       text: strings.stays.deleted,
-      undo: { apply: (current) => restoreStay(current, stay) },
+      undo: {
+        apply: (current) => restoreStay(current, stay, index),
+        focus: () => {
+          focusAfterStay(undefined, stay)
+        },
+      },
     })
   }
 
   async function dismissNightSlot(date: IsoDate) {
-    const result = await write(dismissNight(trip, date))
-    if (!result.ok) return
+    const result = await writeChange(dismissNight(trip, date))
+    if (!result.ok) {
+      showFailure(result)
+      return
+    }
     const day = days.find((d) => d.date === date)
     if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
     announce(strings.stays.nightDismissed)
@@ -312,7 +384,8 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       setHighlightedId(id)
       setNotice(null)
     })
-    focusActivity(id, { scroll: true })
+    const activity = trip.activities.find((a) => a.id === id)
+    if (activity) focusActivityOrDay(activity)
   }
 
   function goToToday() {
@@ -407,9 +480,9 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         <TripInfo
           trip={trip}
           pending={pending}
-          write={write}
+          write={writeChange}
           announce={announce}
-          onNotice={setNotice}
+          onNotice={showNotice}
           onReload={onReload}
         />
       </div>
@@ -427,8 +500,26 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
         </div>
       )}
 
-      <div className="mt-8 md:order-7 md:mt-12 md:flex md:basis-full md:items-start md:gap-12">
-        <div className={`min-w-0 md:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}>
+      {/* Ideas come first: above the route below 1200 px, a column beside it from there, where
+          the route still has room for its stops and stay band. */}
+      <div className="mt-8 md:order-7 md:mt-12 md:flex md:basis-full md:flex-col md:gap-12 ideas:flex-row-reverse ideas:items-start">
+        <div className={`ideas:w-80 ideas:shrink-0 ${tab === 'ideas' ? '' : 'max-md:hidden'}`}>
+          <TripIdeas
+            trip={trip}
+            find={find}
+            openPanel={panel}
+            pending={pending}
+            onOpen={handleOpen}
+            onClose={handleClose}
+            onPlace={(idea, opener) => {
+              if (!pending) setPlacing({ idea, opener })
+            }}
+            write={writeChange}
+            announce={announce}
+            onReload={onReload}
+          />
+        </div>
+        <div className={`min-w-0 ideas:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}>
           {trip.dates ? (
             <>
               <ol role="list" aria-label={strings.trip.routeLabel}>
@@ -445,7 +536,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
                     pending={pending}
                     onOpen={handleOpen}
                     onClose={handleClose}
-                    write={write}
+                    write={writeChange}
                     announce={announce}
                     onReload={onReload}
                     onReturn={returnActivity}
@@ -461,6 +552,28 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
                   <p className="text-pizarra">
                     {strings.trip.routeLimited(total, ROUTE_DAY_LIMIT)}
                   </p>
+                  {staysBeyond.length > 0 && (
+                    <>
+                      <p className="text-pizarra">{strings.stays.beyondRoute}</p>
+                      <ul role="list" className="flex flex-col gap-2">
+                        {staysBeyond.map((stay) => (
+                          <li key={stay.id}>
+                            <button
+                              type="button"
+                              data-opener={`stay-beyond-${stay.id}`}
+                              onClick={(event) => {
+                                openStay({ kind: 'view', id: stay.id }, event.currentTarget)
+                              }}
+                              className="inline-flex min-h-11 items-center rounded-xl border-l-4 border-estancia bg-estancia-clara px-3 text-left font-bold text-estancia-oscura"
+                            >
+                              {strings.stays.sleepingAt(stay.name)}
+                              <span className="sr-only">{` · ${strings.stays.description(stay.name, ...stayRangeEnds(stay))}`}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                   <Link
                     to={`/trips/${trip.id}/edit`}
                     className={`${ui.secondaryAction} border-2 border-grava`}
@@ -483,22 +596,6 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
               </Link>
             </section>
           )}
-        </div>
-        <div className={`md:w-80 md:shrink-0 ${tab === 'ideas' ? '' : 'max-md:hidden'}`}>
-          <TripIdeas
-            trip={trip}
-            find={find}
-            openPanel={panel}
-            pending={pending}
-            onOpen={handleOpen}
-            onClose={handleClose}
-            onPlace={(idea, opener) => {
-              if (!pending) setPlacing({ idea, opener })
-            }}
-            write={write}
-            announce={announce}
-            onReload={onReload}
-          />
         </div>
       </div>
 
@@ -523,17 +620,17 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
           trip={trip}
           mode={stayDialog.mode}
           pending={pending}
-          write={write}
-          announce={announce}
+          write={writeChange}
           onModeChange={(mode) => {
             setStayDialog((current) => current && { ...current, mode })
           }}
           onDelete={(stay) => void deleteStay(stay)}
           onReload={onReload}
           onClosed={() => {
-            const opener = stayDialog.opener
+            const { opener, mode } = stayDialog
+            const shown = mode.kind === 'new' ? undefined : trip.stays.find((s) => s.id === mode.id)
             setStayDialog(null)
-            focusAfterStay(opener)
+            focusAfterStay(opener, shown)
           }}
         />
       )}
@@ -544,9 +641,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
           pending={pending}
           onUndo={(action) => void undo(action)}
           onShowOnRoute={showOnRoute}
-          onClose={() => {
-            setNotice(null)
-          }}
+          onClose={closeNotice}
         />
         <nav
           aria-label={strings.tripTabs.label}

@@ -249,4 +249,42 @@ describe('Ideas (TP-21)', () => {
     expect(within(region).getByRole('heading', { name: /^Ideas/ })).toHaveFocus()
     expect(await stored(repository, 'Sintra')).toBeUndefined()
   })
+
+  it('drops "Deshacer" once a later change could make it stale (review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, /Sintra/)
+    await user.click(screen.getByRole('button', { name: 'Colocar en un día…' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('radio', { name: /^Día 3 / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Colocar' }))
+    expect(await screen.findByRole('button', { name: 'Deshacer' })).toBeInTheDocument()
+
+    // Delete the placed stop: undoing the placement would now fail.
+    await expandStop(user, /Sintra/)
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Borrar actividad' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
+    })
+  })
+
+  it('"Ver en la ruta" lands on the day when a filter hides the stop (review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await expandStop(user, /Sintra/)
+    // Sintra stays visible while its panel is open, although the filter does not match it.
+    await user.click(screen.getByRole('button', { name: 'Comida', pressed: false }))
+    await user.click(screen.getByRole('button', { name: 'Colocar en un día…' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('radio', { name: /^Día 3 / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Colocar' }))
+    await user.click(await screen.findByRole('button', { name: 'Ver en la ruta' }))
+    expect(within(await dayRegion(3)).getByRole('heading', { level: 2 })).toHaveFocus()
+    await waitFor(() => {
+      expect(statusTexts().join(' ')).toContain('No coincide con la búsqueda o los filtros')
+    })
+  })
 })

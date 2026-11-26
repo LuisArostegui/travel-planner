@@ -36,7 +36,7 @@ describe('Useful information (TP-24)', () => {
 
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(within(region).queryByText('Llevar adaptador')).toBeNull()
+    expect(within(region).getByText('Llevar adaptador')).not.toBeVisible()
     await user.keyboard('{Enter}')
     expect(within(region).getByText('Llevar adaptador')).toBeInTheDocument()
 
@@ -191,5 +191,42 @@ describe('Useful information (TP-24)', () => {
     await user.type(within(region).getByRole('textbox', { name: 'Texto de la nota' }), 'Pasaporte')
     await user.click(within(region).getByRole('button', { name: 'Guardar nota' }))
     expect(await within(region).findByText('Pasaporte')).toBeInTheDocument()
+  })
+
+  it('returns focus to the restored note after "Deshacer" and to the page after closing (review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await infoRegion()
+    await user.click(within(region).getByRole('button', { name: 'Borrar nota 1' }))
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    expect(await within(region).findByRole('button', { name: 'Editar nota 1' })).toHaveFocus()
+
+    await user.click(within(region).getByRole('button', { name: 'Borrar contacto Ana' }))
+    await user.click(await screen.findByRole('button', { name: 'Cerrar aviso' }))
+    expect(within(region).getByRole('button', { name: 'Añadir contacto' })).toHaveFocus()
+  })
+
+  it('says so when deleting fails, and keeps the note (review)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await infoRegion()
+    vi.spyOn(repository, 'saveTrip').mockRejectedValueOnce(new Error('disk'))
+    await user.click(within(region).getByRole('button', { name: 'Borrar nota 1' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido guardar el cambio')
+    expect(within(region).getByText('Llevar adaptador')).toBeInTheDocument()
+  })
+
+  it('keeps a form draft when the section is collapsed and opened again (Codex)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await infoRegion()
+    await user.click(within(region).getByRole('button', { name: 'Añadir nota' }))
+    await user.type(within(region).getByRole('textbox', { name: 'Texto de la nota' }), 'Borrador')
+    const toggle = within(region).getByRole('button', { name: 'Información útil' })
+    await user.click(toggle)
+    await user.click(toggle)
+    expect(within(region).getByRole('textbox', { name: 'Texto de la nota' })).toHaveValue(
+      'Borrador',
+    )
   })
 })

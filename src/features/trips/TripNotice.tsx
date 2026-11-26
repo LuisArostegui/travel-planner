@@ -8,6 +8,10 @@ export interface Notice {
   undo?: { apply: (trip: Trip) => Trip; focus?: () => void }
   /** "Ver en la ruta": the stop to show. */
   showOnRoute?: Id
+  /** A failed write: shown as an alert, without actions. */
+  tone?: 'error'
+  /** Where focus goes back after "Cerrar aviso" or "Deshacer" without a focus of its own. */
+  returnFocus?: HTMLElement | null
 }
 
 const action =
@@ -32,6 +36,7 @@ export function TripNotice({
   onClose: () => void
 }) {
   const { undo, showOnRoute } = notice ?? {}
+  const error = notice?.tone === 'error'
   return (
     <div
       className={
@@ -40,9 +45,14 @@ export function TripNotice({
           : ''
       }
     >
-      <p role="status" className={notice ? 'mr-auto font-bold' : 'sr-only'}>
-        {notice?.text ?? ''}
+      <p role="status" className={notice && !error ? 'mr-auto font-bold' : 'sr-only'}>
+        {notice && !error ? notice.text : ''}
       </p>
+      {error && (
+        <p role="alert" className="mr-auto font-bold">
+          {notice.text}
+        </p>
+      )}
       {undo && (
         <button
           type="button"

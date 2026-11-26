@@ -1,3 +1,4 @@
+import type { ShownFailure } from './useTripWrites'
 import { describeWriteFailure, RepositoryError } from '../../persistence'
 import { strings } from '../../shared/strings'
 
@@ -20,6 +21,14 @@ export function storageProblemCopy(error: unknown): StorageProblemCopy | null {
 }
 
 /** What was kept plus the cause of a failed write; the fallback when the cause has no own copy. */
+/** One line for the page notice when a write from the route, a stay or trip info fails. */
+export function writeFailureNotice(failure: ShownFailure): string {
+  if (failure.kind === 'stale')
+    return `${strings.activity.staleTitle}. ${strings.activity.staleBody}`
+  if (failure.kind === 'gone') return `${strings.activity.goneTitle}. ${strings.activity.goneBody}`
+  return writeFailureText(failure.error, '', strings.notice.failed) || strings.notice.failed
+}
+
 export function writeFailureText(error: unknown, kept: string, fallback: string): string {
   const kind = describeWriteFailure(error)
   if (kind === 'full' || kind === 'blocked' || kind === 'unreadable') {
