@@ -4,6 +4,8 @@ import type { ActivityCategory } from '../domain'
  * Spanish interface copy. Every user-facing string lives here so the UI can be
  * translated later without touching components (decision D-27).
  */
+const hiddenNote = 'No coincide con la búsqueda o los filtros, así que no se muestra.'
+
 export const strings = {
   locale: 'es-ES',
   appName: 'Travel Planner',
@@ -94,6 +96,22 @@ export const strings = {
     food: 'Comida',
     visit: 'Visita',
   } satisfies Record<ActivityCategory, string>,
+  find: {
+    label: 'Buscar y ordenar',
+    searchLabel: 'Buscar actividades',
+    searchPlaceholder: 'Ej.: tranvía, AB12',
+    categoriesLegend: 'Categorías',
+    sortLabel: 'Ordenar',
+    sorts: { time: 'Por hora', category: 'Por categoría' },
+    results: (shown: number, total: number) =>
+      `${String(shown)} de ${String(total)} ${shown === 1 ? 'actividades coincide' : 'actividades coinciden'}`,
+    noResults: 'Ninguna actividad coincide',
+    clear: 'Quitar búsqueda y filtros',
+    cleared: 'Búsqueda y filtros quitados',
+    noMatchesDay: 'Sin coincidencias',
+    hidden: hiddenNote,
+    withHidden: (text: string) => `${text}. ${hiddenNote}`,
+  },
   activity: {
     add: 'Añadir actividad',
     addFirst: 'Añadir la primera actividad',

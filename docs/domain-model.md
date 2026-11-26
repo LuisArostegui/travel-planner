@@ -52,9 +52,11 @@ The result is parsed with `tripSchema` as the final guard.
 
 For TP-13 the activity use cases live in `src/domain/activityEdit.ts`: `addActivity` (quick-add on a trip date), `updateActivity` (title, time, category and booking code; every other field kept, cleared optional fields removed) and `removeActivity`. Each sets `updatedAt` to the time of the change and parses the result with `tripSchema`. Screens write the result with `expectedUpdatedAt` set to the version they loaded.
 
+For TP-14, finding activities lives in `src/domain/activityFind.ts`: `matchesFind` (every search term in the title or the booking code, ignoring case and accents, AND any selected category), `compareActivities(sort)` (`'time'` is the default order; `'category'` groups transport, food, visit, then uncategorised, with the default order inside each group) and `findActivitiesOnDay`, which returns a new filtered and sorted array. Nothing is stored: the find state lives in the URL.
+
 ## Order within a day
 
-**Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.
+**Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). When two creation instants are equal, the activity `id` decides, so the order is total and never depends on array order (TP-14). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.
 
 **Manual order (open):** whether a person can place an activity at a chosen position within a day, for example an untimed activity between two timed ones, is still undecided. It matters for the later per-day map (D-18). The model does **not** include a position field yet. Adding one later is a schema migration from version 1 to 2 (an explicit `position` per activity, initialised from the default order), which the versioned format below already supports. Until the decision is made, the default order applies everywhere.
 

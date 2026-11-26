@@ -1,5 +1,15 @@
 import type { Ref } from 'react'
-import { activitiesOnDay, type IsoDate, type Trip, type TripDay } from '../../domain'
+import {
+  activitiesOnDay,
+  findActivitiesOnDay,
+  isFindActive,
+  matchesFind,
+  type Activity,
+  type ActivityFind,
+  type IsoDate,
+  type Trip,
+  type TripDay,
+} from '../../domain'
 import { formatDayLabel } from '../../shared/format'
 import { strings } from '../../shared/strings'
 import { ActivityStop } from './ActivityStop'
@@ -10,6 +20,7 @@ import type { WriteResult } from './useTripWrites'
 interface TripDaySectionProps {
   trip: Trip
   day: TripDay
+  find: ActivityFind
   /** The device-local date; days before it are "past". */
   today: IsoDate
   isToday: boolean
@@ -49,6 +60,7 @@ function PlusIcon({ className }: { className: string }) {
 export function TripDaySection({
   trip,
   day,
+  find,
   today,
   isToday,
   headingRef,
@@ -60,7 +72,17 @@ export function TripDaySection({
   announce,
   onReload,
 }: TripDaySectionProps) {
-  const activities = activitiesOnDay(trip, day.date)
+  const allActivities = activitiesOnDay(trip, day.date)
+  const matching = new Set(findActivitiesOnDay(trip, day.date, find).map((a) => a.id))
+  // The activity whose edit panel is open stays, in its sorted place, even if a find hides it.
+  const editingId = openPanel?.kind === 'edit' ? openPanel.id : undefined
+  const activities = findActivitiesOnDay(trip, day.date, {
+    ...find,
+    query: '',
+    categories: [],
+  }).filter((a) => matching.has(a.id) || a.id === editingId)
+  const filtering = isFindActive(find)
+  const matches = (activity: Activity) => matchesFind(activity, find)
   const isPast = day.date < today
   const headingId = `day-${String(day.number)}`
 
@@ -73,7 +95,7 @@ export function TripDaySection({
   const openAdd = (button: HTMLButtonElement) => {
     if (!pending) onOpen({ kind: 'add', date: day.date }, button)
   }
-  const segment = activities.length === 0 && !isPast ? 'bg-grava' : 'bg-abismo'
+  const segment = allActivities.length === 0 && !isPast ? 'bg-grava' : 'bg-abismo'
 
   return (
     <li>
@@ -115,7 +137,27 @@ export function TripDaySection({
         </div>
 
         <div className="mt-3 flex min-w-0 flex-col gap-2 md:order-3 md:mt-0 md:flex-1">
-          {activities.length === 0 ? (
+          {activities.length === 0 && filtering ? (
+            <>
+              <p className="text-meta text-pizarra">{strings.find.noMatchesDay}</p>
+              {!adding && (
+                <div>
+                  <button
+                    type="button"
+                    data-opener={opener}
+                    aria-disabled={pending || undefined}
+                    onClick={(event) => {
+                      openAdd(event.currentTarget)
+                    }}
+                    className={`${addButton} -ml-3`}
+                  >
+                    <PlusIcon className="stroke-abismo" />
+                    {strings.activity.add}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : activities.length === 0 ? (
             <div className="flex flex-col items-start gap-1 rounded-2xl border-2 border-dashed border-grava p-4">
               <p className="font-bold">{strings.trip.emptyDay}</p>
               {!adding && (
@@ -140,6 +182,7 @@ export function TripDaySection({
                 trip={trip}
                 activity={activity}
                 day={day}
+                matches={matches}
                 expanded={openPanel?.kind === 'edit' && openPanel.id === activity.id}
                 pending={pending}
                 onToggle={(button) => {
@@ -158,6 +201,7 @@ export function TripDaySection({
             <QuickAddForm
               trip={trip}
               day={day}
+              matches={matches}
               write={write}
               announce={announce}
               onClose={onClose}

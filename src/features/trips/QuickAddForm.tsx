@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
-import { addActivity, type Trip, type TripDay } from '../../domain'
+import { addActivity, type Activity, type Trip, type TripDay } from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { emptyActivityValues } from './activityForm'
@@ -86,6 +86,7 @@ function QuickAddFields({
 interface QuickAddFormProps {
   trip: Trip
   day: TripDay
+  matches: (activity: Activity) => boolean
   write: (next: Trip) => Promise<WriteResult>
   announce: (text: string) => void
   onClose: () => void
@@ -96,10 +97,22 @@ interface QuickAddFormProps {
  * Quick-add panel of one day: name and optional time, Enter submits. After a save the fields
  * clear and focus stays on "Nombre" for the next activity; the panel stays open.
  */
-export function QuickAddForm({ trip, day, write, announce, onClose, onReload }: QuickAddFormProps) {
+export function QuickAddForm({
+  trip,
+  day,
+  matches,
+  write,
+  announce,
+  onClose,
+  onReload,
+}: QuickAddFormProps) {
   const ids = { title: useId(), name: useId(), time: useId(), help: useId() }
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
+  const matchesRef = useRef(matches)
+  useEffect(() => {
+    matchesRef.current = matches
+  })
   const form = useActivityForm(emptyActivityValues, savingRef)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
@@ -122,12 +135,16 @@ export function QuickAddForm({ trip, day, write, announce, onClose, onReload }: 
     savingRef.current = true
     setSaving(true)
     try {
-      const result = await write(addActivity(trip, day.date, validated.details))
+      const next = addActivity(trip, day.date, validated.details)
+      const known = new Set(trip.activities.map((a) => a.id))
+      const added = next.activities.find((a) => !known.has(a.id))
+      const result = await write(next)
       if (!mountedRef.current) return
       if (result.ok) {
         form.reset()
         titleInput.current?.focus()
-        announce(copy.added(day.number))
+        const text = copy.added(day.number)
+        announce(added && !matchesRef.current(added) ? strings.find.withHidden(text) : text)
       } else if (result.failure.kind !== 'busy') {
         setFailure(result.failure)
       }
