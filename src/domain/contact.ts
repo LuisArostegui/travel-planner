@@ -7,16 +7,38 @@ import { z } from 'zod'
 export type PhoneInputResult = { ok: true; phone?: string } | { ok: false; error: 'phoneInvalid' }
 export type EmailInputResult = { ok: true; email?: string } | { ok: false; error: 'emailInvalid' }
 
-/** Digits, spaces, dots, dashes and parentheses, with an optional leading +; 6 to 15 digits. */
+/**
+ * How a phone reads for links, following E.164 (ITU-T): an international number starts with `+`
+ * or the `00` exit code, then a country code that never starts with 0; a national trunk zero
+ * written as `(0)` after it (`+44 (0)20 …`) is not dialled from abroad, so it is dropped.
+ * Returns the digits to dial, international or not, or `null` when the number cannot be dialled.
+ */
+function dialDigits(phone: string): { digits: string; international: boolean } | null {
+  const trimmed = phone.trim()
+  const all = trimmed.replace(/\D/g, '')
+  const exitCode = !trimmed.startsWith('+') && all.startsWith('00')
+  if (!trimmed.startsWith('+') && !exitCode) return { digits: all, international: false }
+  const digits = trimmed
+    .replace(/\(0\)/g, '')
+    .replace(/\D/g, '')
+    .slice(exitCode ? 2 : 0)
+  if (digits.startsWith('0')) return null
+  return { digits, international: true }
+}
+
+/**
+ * Digits, spaces, dots, dashes and parentheses, with an optional leading `+`; 6 to 15 digits to
+ * dial (E.164 allows at most 15). Stored as typed; links come from `dialDigits`, so a number
+ * that passes here always builds valid `tel:` and `wa.me` links.
+ */
 export function parsePhone(raw: string): PhoneInputResult {
   const phone = raw.trim().replace(/\s+/g, ' ')
   if (phone === '') return { ok: true }
   if (!/^\+?[\d\s().-]+$/.test(phone)) return { ok: false, error: 'phoneInvalid' }
-  const digits = phone.replace(/\D/g, '')
-  // Country codes never start with 0: "+0034" would build broken tel: and wa.me links.
-  if (phone.startsWith('+') && digits.startsWith('0')) return { ok: false, error: 'phoneInvalid' }
-  const significant = digits.startsWith('00') ? digits.slice(2) : digits
-  if (significant.length < 6 || significant.length > 15) return { ok: false, error: 'phoneInvalid' }
+  const dial = dialDigits(phone)
+  if (!dial || dial.digits.length < 6 || dial.digits.length > 15) {
+    return { ok: false, error: 'phoneInvalid' }
+  }
   return { ok: true, phone }
 }
 
@@ -27,16 +49,11 @@ export interface PhoneLinks {
   whatsApp: string | null
 }
 
+/** Links for a phone accepted by `parsePhone`. */
 export function phoneLinks(phone: string): PhoneLinks {
-  const digits = phone.replace(/\D/g, '')
-  const trimmed = phone.trim()
-  const international = trimmed.startsWith('+')
-    ? digits
-    : digits.startsWith('00')
-      ? digits.slice(2)
-      : null
-  if (international === null) return { tel: `tel:${digits}`, whatsApp: null }
-  return { tel: `tel:+${international}`, whatsApp: `https://wa.me/${international}` }
+  const dial = dialDigits(phone) ?? { digits: phone.replace(/\D/g, ''), international: false }
+  if (!dial.international) return { tel: `tel:${dial.digits}`, whatsApp: null }
+  return { tel: `tel:+${dial.digits}`, whatsApp: `https://wa.me/${dial.digits}` }
 }
 
 const email = z.email()

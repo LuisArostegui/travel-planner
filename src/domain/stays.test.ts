@@ -238,4 +238,13 @@ describe('stays (TP-23)', () => {
     expect(stayLanes([a]).count).toBe(1)
     expect(stayLanes([]).count).toBe(0)
   })
+
+  it('keeps check-out first and check-in last with a non-time sort (PR review 2)', () => {
+    const trip = withStays()
+    const a = { id: 'a', title: 'A', date: '2026-03-15', links: [], createdAt: STAMP } as Activity
+    const names = dayStops(trip, '2026-03-15', [a], { byTime: false }).map((item) =>
+      item.kind === 'activity' ? item.activity.title : `${item.kind}:${item.stay.name}`,
+    )
+    expect(names).toEqual(['checkOut:Hotel Alfama', 'A', 'checkIn:Apartamento Belém'])
+  })
 })

@@ -58,6 +58,7 @@ function Chevron({ expanded }: { expanded: boolean }) {
 
 /** Shared frame of the note and contact forms: privacy notice, failure, save and cancel. */
 function InfoForm({
+  kind,
   label,
   saveLabel,
   saving,
@@ -67,6 +68,7 @@ function InfoForm({
   onReload,
   children,
 }: {
+  kind: 'note' | 'contact'
   label: string
   saveLabel: string
   saving: boolean
@@ -86,6 +88,7 @@ function InfoForm({
   return (
     <form
       noValidate
+      data-info-form={kind}
       aria-label={label}
       onKeyDown={onKeyDown}
       onSubmit={(event) => {
@@ -191,6 +194,7 @@ function NoteForm({
 
   return (
     <InfoForm
+      kind="note"
       label={copy.pinnedLabel}
       saveLabel={copy.saveNote}
       saving={saving}
@@ -369,6 +373,7 @@ function ContactForm({
 
   return (
     <InfoForm
+      kind="contact"
       label={copy.contactsTitle}
       saveLabel={copy.saveContact}
       saving={saving}
@@ -420,6 +425,29 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
     }
   }
 
+  /**
+   * After a delete, focus stays in that list: its "Añadir" button, else the open form's first
+   * field (the button is replaced by the form), else the section's toggle.
+   */
+  function focusAfterRemoval(kind: 'note' | 'contact') {
+    const target = [
+      `#info-add-${kind}`,
+      `form[data-info-form="${kind}"] :is(input, textarea)`,
+      '#info-toggle',
+    ]
+      .map((selector) => document.querySelector<HTMLElement>(selector))
+      .find((element) => element !== null)
+    target?.focus()
+  }
+
+  /** "Deshacer" may restore an item while the section is collapsed: open it, then focus. */
+  function revealAndFocus(id: string) {
+    flushSync(() => {
+      setExpanded(true)
+    })
+    focusById(id)
+  }
+
   async function deleteNote(note: PinnedNote, index: number) {
     if (pending) return
     const result = await write(removeNote(trip, note.id))
@@ -427,14 +455,14 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
       showFailure(result)
       return
     }
-    focusById('info-add-note')
+    focusAfterRemoval('note')
     onNotice({
       text: copy.noteDeleted,
       undo: {
         apply: (current) => restoreNote(current, note, index),
         tab: 'info',
         focus: () => {
-          focusById(`info-edit-note-${note.id}`)
+          revealAndFocus(`info-edit-note-${note.id}`)
         },
       },
     })
@@ -447,14 +475,14 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
       showFailure(result)
       return
     }
-    focusById('info-add-contact')
+    focusAfterRemoval('contact')
     onNotice({
       text: copy.contactDeleted,
       undo: {
         apply: (current) => restoreContact(current, contact, index),
         tab: 'info',
         focus: () => {
-          focusById(`info-edit-contact-${contact.id}`)
+          revealAndFocus(`info-edit-contact-${contact.id}`)
         },
       },
     })
@@ -481,6 +509,7 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
       <h2 id={headingId} className="font-display text-section">
         <button
           type="button"
+          id="info-toggle"
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={() => {

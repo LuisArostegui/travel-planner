@@ -257,4 +257,16 @@ describe('Stays (TP-23)', () => {
     expect(await within(sheet).findByRole('alert')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Hotel Alfama' })).toBeInTheDocument()
   })
+
+  it('keeps check-in and check-out stops when sorting by cost (PR review 2)', async () => {
+    const repository = await repositoryWith([withStays])
+    const { user } = renderAt(`/trips/${withStays.id}`, repository)
+    const day4 = await dayRegion(4)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar' }), 'cost')
+    expect(within(day4).getByRole('button', { name: /Salida · Hotel Alfama/ })).toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar actividades' }), 'zzz')
+    await waitFor(() => {
+      expect(within(day4).queryByRole('button', { name: /Salida · Hotel Alfama/ })).toBeNull()
+    })
+  })
 })

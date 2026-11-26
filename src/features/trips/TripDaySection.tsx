@@ -123,11 +123,11 @@ export function TripDaySection({
   }
   const segment = allActivities.length === 0 && !isPast ? 'bg-grava' : 'bg-abismo'
   const nightStays = staysOnNight(trip, day.date)
-  // Check-in and check-out stops follow the default order; any find hides them (journey 3).
-  const showStayStops = !filtering && find.sort === 'time'
-  const stops = showStayStops
-    ? dayStops(trip, day.date, activities)
-    : activities.map((activity) => ({ kind: 'activity' as const, activity }))
+  // Check-in and check-out stops are hidden while searching or filtering (journey 3); with
+  // another sort they open and close the day.
+  const stops = filtering
+    ? activities.map((activity) => ({ kind: 'activity' as const, activity }))
+    : dayStops(trip, day.date, activities, { byTime: find.sort === 'time' })
   const stayStops = stops.flatMap((stop) => (stop.kind === 'activity' ? [] : [stop]))
   const openStay = (stay: { id: string }) => (opener: HTMLElement) => {
     onOpenStay({ kind: 'view', id: stay.id }, opener)
@@ -199,7 +199,11 @@ export function TripDaySection({
                   />
                 ) : (
                   // A free lane keeps the other bands in place (desktop only).
-                  <div key={`lane-${String(lane)}`} className="hidden stay:block stay:flex-1" />
+                  // Same border and padding as a band: flex sizes from them, so widths match.
+                  <div
+                    key={`lane-${String(lane)}`}
+                    className="hidden border-l-4 border-transparent px-3 stay:block stay:min-w-0 stay:flex-1"
+                  />
                 )
               })}
             {toCover && !filtering && (

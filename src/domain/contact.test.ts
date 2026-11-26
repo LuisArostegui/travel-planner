@@ -39,4 +39,14 @@ describe('phones and emails (TP-23, TP-24)', () => {
     expect(parsePhone('+0034 600 11 22 33')).toEqual({ ok: false, error: 'phoneInvalid' })
     expect(parsePhone('+034 600 11 22 33')).toEqual({ ok: false, error: 'phoneInvalid' })
   })
+
+  it('reads country codes as E.164: never starting with 0, and drops a "(0)" trunk zero (PR review 2)', () => {
+    expect(parsePhone('00034 600 11 22 33')).toEqual({ ok: false, error: 'phoneInvalid' })
+    expect(parsePhone('+44 (0)20 7946 0958')).toEqual({ ok: true, phone: '+44 (0)20 7946 0958' })
+    expect(phoneLinks('+44 (0)20 7946 0958')).toEqual({
+      tel: 'tel:+442079460958',
+      whatsApp: 'https://wa.me/442079460958',
+    })
+    expect(phoneLinks('0044 (0)20 7946 0958').tel).toBe('tel:+442079460958')
+  })
 })

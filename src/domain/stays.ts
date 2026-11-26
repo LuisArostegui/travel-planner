@@ -191,16 +191,26 @@ export type DayStop =
  * A day's list (D-32): `activities` (already in the default order) with the automatic check-out
  * and check-in stops of the stays. Timed stops go in time order (a check-out before activities
  * at the same time, a check-in after them); an untimed check-out opens the day and an untimed
- * check-in closes it.
+ * check-in closes it. With `byTime: false` (another sort) every check-out opens the day and
+ * every check-in closes it.
  */
 export function dayStops(
   trip: Pick<Trip, 'stays'>,
   date: IsoDate,
   activities: readonly Activity[],
+  { byTime = true }: { byTime?: boolean } = {},
 ): DayStop[] {
   const stays = [...trip.stays].sort(byCheckIn)
   const outs = stays.filter((s) => s.checkOut === date)
   const ins = stays.filter((s) => s.checkIn === date)
+  // Another sort (cost, category) has no times to merge by: check-out opens, check-in closes.
+  if (!byTime) {
+    return [
+      ...outs.map((stay): DayStop => ({ kind: 'checkOut', stay })),
+      ...activities.map((activity): DayStop => ({ kind: 'activity', activity })),
+      ...ins.map((stay): DayStop => ({ kind: 'checkIn', stay })),
+    ]
+  }
   type Keyed = { stop: DayStop; time: string; rank: number; order: number }
   const timed: Keyed[] = []
   const untimedActivities: DayStop[] = []

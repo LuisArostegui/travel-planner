@@ -229,4 +229,28 @@ describe('Useful information (TP-24)', () => {
       'Borrador',
     )
   })
+
+  it('opens the section to focus a note restored while it was collapsed (PR review 2)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await infoRegion()
+    await user.click(within(region).getByRole('button', { name: 'Borrar nota 1' }))
+    const toggle = within(region).getByRole('button', { name: 'Información útil' })
+    await user.click(toggle)
+    await user.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await within(region).findByRole('button', { name: 'Editar nota 1' })).toHaveFocus()
+  })
+
+  it('keeps focus in the notes when one is deleted while "Añadir nota" is open (PR review 2)', async () => {
+    const repository = await repositoryWith([trip])
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    const region = await infoRegion()
+    await user.click(within(region).getByRole('button', { name: 'Añadir nota' }))
+    await user.click(within(region).getByRole('button', { name: 'Borrar nota 1' }))
+    await waitFor(() => {
+      expect(within(region).queryByText('Llevar adaptador')).toBeNull()
+    })
+    expect(within(region).getByRole('textbox', { name: 'Texto de la nota' })).toHaveFocus()
+  })
 })
