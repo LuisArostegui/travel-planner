@@ -148,7 +148,7 @@ describe('keeping a saved location', () => {
 
   it('keeps every field of the saved location when its text is untouched', () => {
     const values = { ...base, location: '38.6916, -9.216' }
-    expect(validateActivityForm(values, 'EUR', saved)).toEqual({
+    expect(validateActivityForm(values, 'EUR', { location: saved })).toEqual({
       ok: true,
       details: { title: 'Belém', location: saved, links: [] },
     })
@@ -157,12 +157,30 @@ describe('keeping a saved location', () => {
   it('keeps a saved link the parser would now reject, while untouched', () => {
     const short = { mapsUrl: 'https://maps.app.goo.gl/x' }
     expect(
-      validateActivityForm({ ...base, location: 'https://maps.app.goo.gl/x' }, 'EUR', short),
+      validateActivityForm({ ...base, location: 'https://maps.app.goo.gl/x' }, 'EUR', {
+        location: short,
+      }),
     ).toEqual({ ok: true, details: { title: 'Belém', location: short, links: [] } })
   })
 
+  it('keeps an untouched saved link even if it breaks a newer rule', () => {
+    const long = { id: 'l1', url: `https://example.com/${'a'.repeat(2100)}` }
+    const values = { ...base, links: [{ id: 'l1', url: long.url, label: '' }] }
+    expect(validateActivityForm(values, 'EUR', { links: [long] })).toEqual({
+      ok: true,
+      details: { title: 'Belém', links: [long] },
+    })
+    const changed = { ...base, links: [{ id: 'l1', url: `${long.url}b`, label: '' }] }
+    expect(validateActivityForm(changed, 'EUR', { links: [long] })).toEqual({
+      ok: false,
+      errors: { links: { l1: 'linkInvalid' } },
+    })
+  })
+
   it('reads the field again once it changes', () => {
-    expect(validateActivityForm({ ...base, location: 'Lisboa' }, 'EUR', saved)).toEqual({
+    expect(
+      validateActivityForm({ ...base, location: 'Lisboa' }, 'EUR', { location: saved }),
+    ).toEqual({
       ok: true,
       details: { title: 'Belém', location: { address: 'Lisboa' }, links: [] },
     })

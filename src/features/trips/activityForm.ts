@@ -38,6 +38,12 @@ export interface LinkDraft {
 
 export type LinkFormError = LinkUrlError | 'linkRequired'
 
+/** What is stored for the activity being edited, kept when its fields are untouched. */
+export interface SavedDetails {
+  location?: Location
+  links?: readonly Link[]
+}
+
 export type ActivityField = 'title' | 'time' | 'cost' | 'location'
 export interface ActivityFormErrors {
   title?: 'titleRequired'
@@ -75,14 +81,20 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
  * Link rows: a row left completely empty is dropped; a label without an address is an error;
  * the address must be http(s) (TP-22). Labels are trimmed and an empty label is absent.
  */
-export function validateLinks(drafts: readonly LinkDraft[]): {
-  links: Link[]
-  errors: Record<string, LinkFormError>
-} {
+export function validateLinks(
+  drafts: readonly LinkDraft[],
+  saved: readonly Link[] = [],
+): { links: Link[]; errors: Record<string, LinkFormError> } {
   const links: Link[] = []
   const errors: Record<string, LinkFormError> = {}
+  const savedUrls = new Map(saved.map((link) => [link.id, link.url]))
   for (const draft of drafts) {
     const label = draft.label.trim()
+    // An untouched saved address is kept as stored, even if a newer rule would refuse it.
+    if (draft.url !== '' && savedUrls.get(draft.id) === draft.url) {
+      links.push({ id: draft.id, url: draft.url, ...(label ? { label } : {}) })
+      continue
+    }
     if (draft.url.trim() === '') {
       if (label !== '') errors[draft.id] = 'linkRequired'
       continue
@@ -124,23 +136,25 @@ const activityFormSchema = z.object({
 })
 
 /**
- * Validates the form; `currency` (the trip's) sets how many decimals a cost may have. While the
- * location field still shows `savedLocation` as it was loaded, the saved location is kept whole:
- * the field shows one form of it, and reading that text back could drop an address stored next
- * to coordinates, or reject a link saved before the current rules.
+ * Validates the form; `currency` (the trip's) sets how many decimals a cost may have. `saved`
+ * is the activity as stored: while the location field still shows the saved location, it is
+ * kept whole (the field shows one form of it, and reading that text back could drop an address
+ * stored next to coordinates or refuse a link saved under older rules); untouched saved link
+ * addresses are kept the same way.
  */
 export function validateActivityForm(
   values: ActivityFormValues,
   currency = 'EUR',
-  savedLocation?: Location,
+  saved: SavedDetails = {},
 ): { ok: true; details: ActivityDetails } | { ok: false; errors: ActivityFormErrors } {
+  const savedLocation = saved.location
   const parsed = activityFormSchema.safeParse(values)
   const cost = parseCostInput(values.cost, currencyFractionDigits(currency))
   const location: LocationInputResult =
     savedLocation && values.location === locationInputValue(savedLocation)
       ? { ok: true, location: savedLocation }
       : parseLocationInput(values.location)
-  const links = validateLinks(values.links)
+  const links = validateLinks(values.links, saved.links)
   const linksOk = Object.keys(links.errors).length === 0
   if (!parsed.success || !cost.ok || !location.ok || !linksOk) {
     const errors: ActivityFormErrors = {}

@@ -144,6 +144,30 @@ describe('planTripEdit', () => {
     expect(changed.trip?.currency).toBe('USD')
     expect(changed.trip?.activities[3]?.cost).toBe(4500)
     expect(planTripEdit(lisbonTrip(), input(), { now }).currencyChanged).toBe(false)
+    expect(changed.costsRounded).toBe(false)
+  })
+
+  it('keeps the amount people see when the new currency has other decimals', () => {
+    // 45 € (4500 cents) becomes 45 ¥ (45), and back to 45 € (4500), not 4500 ¥ or 0,45 €.
+    const yen = planTripEdit(lisbonTrip({ stays: true }), input({ currency: 'JPY' }), { now })
+    expect(yen.trip?.activities[3]?.cost).toBe(45)
+    expect(yen.costsRounded).toBe(false)
+    if (!yen.trip) throw new Error('no trip')
+    const euro = planTripEdit(yen.trip, input({ currency: 'EUR' }), { now })
+    expect(euro.trip?.activities[3]?.cost).toBe(4500)
+  })
+
+  it('rounds cents away, and says so, when the new currency has no decimals', () => {
+    const lisbon = lisbonTrip({ stays: true })
+    const withCents = {
+      ...lisbon,
+      activities: lisbon.activities.map((a, i) => (i === 0 ? { ...a, cost: 1250 } : a)),
+      stays: lisbon.stays.map((s, i) => (i === 0 ? { ...s, cost: 9999 } : s)),
+    }
+    const yen = planTripEdit(withCents, input({ currency: 'JPY' }), { now })
+    expect(yen.trip?.activities[0]?.cost).toBe(13)
+    expect(yen.trip?.stays[0]?.cost).toBe(100)
+    expect(yen.costsRounded).toBe(true)
   })
 
   it('unchanged only when destination, name, dates and currency are all equal', () => {

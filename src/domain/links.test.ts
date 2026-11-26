@@ -36,6 +36,7 @@ describe('parseLinkUrl', () => {
     'localhost:3000',
     'http://a b.com',
     'https:///x',
+    'http://192.168.1.10',
   ])('rejects the invalid %j', (text) => {
     expect(parseLinkUrl(text)).toEqual({ ok: false, error: 'linkInvalid' })
   })

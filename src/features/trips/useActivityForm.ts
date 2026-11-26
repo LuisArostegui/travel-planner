@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { createId, type Location } from '../../domain'
+import { createId } from '../../domain'
 import {
   validateActivityForm,
   type ActivityField,
@@ -8,6 +8,7 @@ import {
   type ActivityFormValues,
   type LinkDraft,
   type LinkFormError,
+  type SavedDetails,
 } from './activityForm'
 
 const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'location']
@@ -48,14 +49,14 @@ export interface ActivityForm {
  * State, validation and blur/submit rules shared by the quick-add and edit activity forms.
  * Errors are derived from the current values and shown per field once the person has left it
  * or tried to submit. While `lockedRef.current` is true, edits are ignored. `currency` is the
- * trip's, which sets the decimals a cost may have; `savedLocation` is kept while its field is
- * untouched (see `validateActivityForm`).
+ * trip's, which sets the decimals a cost may have; `saved` (the stored activity's location and
+ * links) is kept where its fields are untouched (see `validateActivityForm`).
  */
 export function useActivityForm(
   initial: ActivityFormValues,
   lockedRef: RefObject<boolean>,
   currency: string,
-  savedLocation?: Location,
+  saved: SavedDetails = {},
 ): ActivityForm {
   const [values, setValues] = useState<ActivityFormValues>(initial)
   // Field names, plus `link:<id>` for each link row the person has left.
@@ -67,7 +68,7 @@ export function useActivityForm(
   const location = useRef<HTMLInputElement>(null)
   const refs = { title, time, cost, location }
 
-  const validation = validateActivityForm(values, currency, savedLocation)
+  const validation = validateActivityForm(values, currency, saved)
   const errors: ActivityFormErrors = {}
   if (!validation.ok) {
     const {
@@ -99,7 +100,7 @@ export function useActivityForm(
   }
 
   function validateForSubmit() {
-    const result = validateActivityForm(values, currency, savedLocation)
+    const result = validateActivityForm(values, currency, saved)
     if (!result.ok) {
       const first = ALL_FIELDS.find((field) => result.errors[field])
       const firstLink = values.links.find((row) => result.errors.links?.[row.id])

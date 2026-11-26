@@ -18,6 +18,8 @@ describe('parseCostInput', () => {
     ['1.234', 123400],
     ['1.234,56', 123456],
     ['12 345', 1234500],
+    ['1 234 567,89', 123456789],
+    ['\u00a01\u00a0234,5 ', 123450],
     ['1.234.567', 123456700],
   ])('reads %j as %i minor units', (text, cost) => {
     expect(parseCostInput(text, 2)).toEqual({ ok: true, cost })
@@ -32,12 +34,22 @@ describe('parseCostInput', () => {
     expect(parseCostInput(text, 2)).toEqual({ ok: false, error: 'costNegative' })
   })
 
-  it.each(['abc', '12€', '1,2,3', ',50', '12,', '1e3', '0x10', '12..5', '1.23.4'])(
-    'rejects the non-number %j',
-    (text) => {
-      expect(parseCostInput(text, 2)).toEqual({ ok: false, error: 'costInvalid' })
-    },
-  )
+  it.each([
+    'abc',
+    '12€',
+    '1,2,3',
+    ',50',
+    '12,',
+    '1e3',
+    '0x10',
+    '12..5',
+    '1.23.4',
+    '12 50',
+    '1 2345',
+    '12 345.6',
+  ])('rejects the non-number %j', (text) => {
+    expect(parseCostInput(text, 2)).toEqual({ ok: false, error: 'costInvalid' })
+  })
 
   it('rejects more decimals than the currency has', () => {
     expect(parseCostInput('12,345', 2)).toEqual({ ok: false, error: 'costDecimals' })

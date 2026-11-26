@@ -1,4 +1,4 @@
-import type { Link } from './schema'
+import { linkSchema, type Link } from './schema'
 
 export type LinkUrlError = 'linkInvalid' | 'linkProtocol'
 
@@ -34,9 +34,10 @@ export function parseLinkUrl(
   if (!host.includes('.') || host.startsWith('.') || host.endsWith('.')) {
     return { ok: false, error: 'linkInvalid' }
   }
-  return url.href.length > MAX_LINK_LENGTH
-    ? { ok: false, error: 'linkInvalid' }
-    : { ok: true, url: url.href }
+  // The storage schema has the last word (it refuses, for example, a bare IP address).
+  const valid =
+    url.href.length <= MAX_LINK_LENGTH && linkSchema.shape.url.safeParse(url.href).success
+  return valid ? { ok: true, url: url.href } : { ok: false, error: 'linkInvalid' }
 }
 
 /** "civitatis.com": the host without "www.", shown when a link has no label. */

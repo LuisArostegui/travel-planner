@@ -132,6 +132,7 @@ function EditTripForm({ trip, onReload }: { trip: Trip; onReload: () => void }) 
       warnings.push({ key: 'keep-data', text: copy.keepData(moved.length) })
     }
     if (plan.currencyChanged) warnings.push({ key: 'currency', text: copy.currencyNotConverted })
+    if (plan.costsRounded) warnings.push({ key: 'rounded', text: copy.costsRounded })
   }
 
   let stayError: string | null = null

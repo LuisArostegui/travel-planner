@@ -261,6 +261,30 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     expect(next.activities.find((a) => a.title === 'Cena de despedida')?.cost).toBe(4500)
   })
 
+  it('changing to a currency without decimals keeps the amounts and warns about rounding', async () => {
+    const lisbon = lisbonTrip()
+    const trip = tripSchema.parse({
+      ...lisbon,
+      activities: lisbon.activities.map((a) =>
+        a.title === 'Tranvía 28' ? { ...a, cost: 350 } : a,
+      ),
+    })
+    const { user, real } = await openEdit(trip)
+
+    await user.selectOptions(currency(), 'Yen japonés (¥)')
+
+    expect(
+      screen.getByText(
+        'La nueva moneda no tiene decimales, así que los importes con céntimos se redondean.',
+      ),
+    ).toBeVisible()
+    await user.click(save())
+    await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    const next = await stored(real, trip.id)
+    expect(next.activities.find((a) => a.title === 'Cena de despedida')?.cost).toBe(45)
+    expect(next.activities.find((a) => a.title === 'Tranvía 28')?.cost).toBe(4)
+  })
+
   it('no warning when nothing moves and the currency is the same', async () => {
     const { user } = await openEdit(lisbonTrip())
 

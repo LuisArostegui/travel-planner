@@ -245,6 +245,8 @@ export const strings = {
     keepData: (count: number) =>
       count === 1 ? 'Conserva todos sus datos.' : 'Conservan todos sus datos.',
     currencyNotConverted: 'Los importes guardados no se convierten: solo cambia la moneda.',
+    costsRounded:
+      'La nueva moneda no tiene decimales, así que los importes con céntimos se redondean.',
     stayLabel: (name: string, range: string) => `«${name}» (${range})`,
     staysOutside: (list: string, count: number, from: string, to: string) =>
       `${list} ${count === 1 ? 'queda' : 'quedan'} fuera de las nuevas fechas. Elige unas fechas que incluyan del ${from} al ${to}.`,
