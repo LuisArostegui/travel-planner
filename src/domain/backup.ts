@@ -74,8 +74,8 @@ export function importSummary(trips: readonly Trip[]): {
   }
 }
 
-/** Calendar days from the export's local date to `today`; null when none is recorded. */
+/** Calendar days from the export's local date to `today`; null when none is recorded or it cannot be read. */
 export function daysSinceBackup(lastExportAt: string | null, today: IsoDate): number | null {
-  if (lastExportAt === null) return null
+  if (lastExportAt === null || Number.isNaN(Date.parse(lastExportAt))) return null
   return Math.max(0, daysBetween(localIsoDate(new Date(lastExportAt)), today))
 }

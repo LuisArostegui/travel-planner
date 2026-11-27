@@ -126,6 +126,10 @@ describe('daysSinceBackup', () => {
     expect(daysSinceBackup(null, today)).toBeNull()
   })
 
+  it('is null when the timestamp cannot be read', () => {
+    expect(daysSinceBackup('garbage', today)).toBeNull()
+  })
+
   it('counts calendar days in local time', () => {
     expect(daysSinceBackup(new Date('2026-11-27T01:00:00').toISOString(), today)).toBe(0)
     expect(daysSinceBackup(new Date('2026-11-26T23:30:00').toISOString(), today)).toBe(1)
