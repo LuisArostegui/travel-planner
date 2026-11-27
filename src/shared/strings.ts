@@ -528,5 +528,20 @@ export const strings = {
         'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Recupéralos con el aviso de Mis viajes y vuelve a intentarlo. No recargues la página: perderías el viaje borrado.',
     },
   },
+  backup: {
+    exportOne: 'Exportar copia',
+    exportAll: 'Exportar todo',
+    exported: 'Copia descargada',
+    exportFailedTitle: 'No se ha podido exportar la copia',
+    exportFailed: 'Vuelve a intentarlo. Si el viaje ya no existe, vuelve a Mis viajes.',
+    lastBackup: (days: number | null) =>
+      days === null
+        ? 'Aún no has hecho ninguna copia'
+        : days === 0
+          ? 'Última copia: hoy'
+          : days === 1
+            ? 'Última copia: ayer'
+            : `Última copia: hace ${String(days)} días`,
+  },
   backToTrips: 'Volver a Mis viajes',
 } as const

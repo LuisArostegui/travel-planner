@@ -8,7 +8,10 @@ import { addDays, createActivity, createTrip, type Trip } from '../../domain'
 import { createKeyValueTripRepository, type TripRepository } from '../../persistence'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
+import { downloadText } from '../backup/download'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
+
+vi.mock('../backup/download')
 
 const scrollIntoView = vi.fn()
 
@@ -312,5 +315,19 @@ describe('Reload focus', () => {
       expect(screen.getByRole('main')).toHaveFocus()
     })
     expect(document.body).not.toHaveFocus()
+  })
+})
+
+describe('Trip backup', () => {
+  it('exports this trip from the trip actions', async () => {
+    const user = renderAt(`/trips/${lisbon.id}`, await repositoryWith([lisbon]))
+
+    await user.click(await screen.findByRole('button', { name: 'Exportar copia' }))
+
+    expect(downloadText).toHaveBeenCalledWith(
+      'travel-planner-lisboa-2026-06-01.json',
+      expect.stringContaining(lisbon.id),
+    )
+    expect(await screen.findByText('Copia descargada')).toBeVisible()
   })
 })

@@ -12,11 +12,14 @@ import {
   type TripRepository,
 } from '../../persistence'
 import { strings } from '../../shared/strings'
+import { downloadText } from '../backup/download'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from './HomePage'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
+
+vi.mock('../backup/download')
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -447,5 +450,28 @@ describe('My trips dashboard', () => {
         deshacer.compareDocumentPosition(lisbon) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     })
+  })
+})
+
+describe('backup', () => {
+  it('shows the last-backup line and Exportar todo, then updates after exporting', async () => {
+    await renderHome([lisboa, roma])
+
+    expect(await screen.findByText('Aún no has hecho ninguna copia')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar todo' }))
+
+    expect(await screen.findByText('Última copia: hoy')).toBeVisible()
+    expect(downloadText).toHaveBeenCalledWith(
+      'travel-planner-todos-2026-03-12.json',
+      expect.any(String),
+    )
+  })
+
+  it('offers neither with no trips', async () => {
+    await renderHome([])
+
+    await screen.findByRole('heading', { name: strings.home.emptyTitle })
+    expect(screen.queryByRole('button', { name: 'Exportar todo' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Última copia|Aún no has hecho/)).not.toBeInTheDocument()
   })
 })

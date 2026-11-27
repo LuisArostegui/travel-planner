@@ -44,6 +44,7 @@ import { writeFailureNotice } from './storageCopy'
 import { TripDaySection } from './TripDaySection'
 import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
 import { TripInfo } from './TripInfo'
+import { ExportButton } from '../backup/ExportButton'
 import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
 import { useTripWrites, type WriteResult } from './useTripWrites'
@@ -491,6 +492,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
           >
             {strings.trip.edit} <span className="sr-only">{name}</span>
           </Link>
+          <ExportButton scope={{ tripId: trip.id }} />
           {trip.dates && (
             <button
               type="button"

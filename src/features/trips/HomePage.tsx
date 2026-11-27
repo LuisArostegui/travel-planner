@@ -18,6 +18,8 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
+import { ExportButton } from '../backup/ExportButton'
+import { LastBackup } from '../backup/LastBackup'
 import { StorageProblem } from './StorageProblem'
 import { UndoToast } from './recentlyDeleted'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
@@ -43,6 +45,7 @@ export function HomePage() {
   useDocumentTitle(strings.home.title)
   const repository = useTripRepository()
   const [refresh, setRefresh] = useState(0)
+  const [backupKey, setBackupKey] = useState(0)
   const [restored, setRestored] = useState<Trip | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const { trip: offered } = useRecentlyDeleted()
@@ -109,7 +112,22 @@ export function HomePage() {
       )}
       {trips.status === 'success' && (
         <div ref={list}>
-          {trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />}
+          {trips.data.length === 0 ? (
+            <EmptyState />
+          ) : (
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <LastBackup refreshKey={backupKey} />
+                <ExportButton
+                  scope="all"
+                  onExported={() => {
+                    setBackupKey((n) => n + 1)
+                  }}
+                />
+              </div>
+              <TripGroupsView trips={trips.data} />
+            </>
+          )}
         </div>
       )}
 

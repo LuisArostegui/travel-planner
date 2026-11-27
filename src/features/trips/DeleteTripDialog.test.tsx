@@ -14,7 +14,10 @@ import { lisbonTrip, testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { DeleteTripSection } from './DeleteTripDialog'
 import { HomePage } from './HomePage'
+import { downloadText } from '../backup/download'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
+
+vi.mock('../backup/download')
 
 function CurrentPath() {
   return <p data-testid="path">{useLocation().pathname}</p>
@@ -449,5 +452,24 @@ describe('time limit for undoing', () => {
         'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.',
       ),
     ).toBeVisible()
+  })
+})
+
+describe('delete dialog backup', () => {
+  it('exports the trip, keeps the dialog open and keeps focus on the button', async () => {
+    const { user } = await renderSection(lisbonTrip())
+    const dialog = await openDialog(user)
+
+    const button = within(dialog).getByRole('button', { name: 'Exportar copia' })
+    await user.click(button)
+
+    expect(downloadText).toHaveBeenCalledWith(
+      expect.stringMatching(/^travel-planner-lisboa-\d{4}-\d{2}-\d{2}\.json$/),
+      expect.any(String),
+    )
+    expect(await within(dialog).findByText('Copia descargada')).toBeVisible()
+    expect(dialog).toBeVisible()
+    expect(button).toHaveFocus()
+    expect(path()).toHaveTextContent('/edit')
   })
 })
