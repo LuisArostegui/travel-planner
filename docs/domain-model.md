@@ -79,6 +79,9 @@ interface TripRepository {
   saveTrip(trip: Trip, options?: WriteOptions): Promise<void>   // create or replace by id
   deleteTrip(id: Id, options?: WriteOptions): Promise<void>     // unknown id is a no-op unless a version is expected
   setAsideDamagedData(): Promise<{ key: string } | null>        // copy corrupt data aside and mark it; never deletes the main key
+  importTrips(writes: ImportWrite[]): Promise<void>             // validate, guard and write every trip in one step, or none
+  lastExportAt(): Promise<string | null>                        // time of the last export; null when never or unreadable
+  recordExport(at: string): Promise<void>                       // remember an export; best effort
 }
 
 interface WriteOptions {
@@ -89,6 +92,8 @@ interface WriteOptions {
 Every operation is asynchronous, even over synchronous storage, so IndexedDB or an HTTP API can implement the same interface without touching screens. Results are copies: changing a returned trip does not change stored data until it is saved.
 
 Without `options` a write is unguarded. With `expectedUpdatedAt` the adapter compares the stored trip first and refuses the write when it differs. `setAsideDamagedData` resolves the new key, or `null` when nothing is stored, the data is readable or it comes from a newer version; nothing is touched then.
+
+`importTrips` takes one `ImportWrite` (`{ trip, expectedUpdatedAt }`, guarded as in `WriteOptions`) per trip. It validates every trip, checks every guard against one read and writes the whole collection once, so any `invalid-trip`, `conflict` or `write-failed` leaves the stored data untouched. `recordExport` never rejects: a refused write only keeps the previous time.
 
 Failures reject with a `RepositoryError` whose `code` (and, for two codes, `reason`) tells the interface what to say:
 
@@ -104,7 +109,7 @@ Failures reject with a `RepositoryError` whose `code` (and, for two codes, `reas
 | `conflict` | `gone` | The trip was expected but is missing: deleted elsewhere. | Same, worded for a deleted trip. |
 | `conflict` | `exists` | A trip with this id must not exist yet but does. | New trip shows the generic save-failure message. Undo treats an identical stored trip as restored; otherwise it shows the restore failure. |
 
-The contract is a shared test suite (`describeTripRepositoryContract`) that every adapter must pass: empty collection, valid read, replace, copies, delete, invalid trip, corrupt data, conflicts (`stale`, `gone`, `exists`) and set-aside.
+The contract is a shared test suite (`describeTripRepositoryContract`) that every adapter must pass: empty collection, valid read, replace, copies, delete, invalid trip, corrupt data, conflicts (`stale`, `gone`, `exists`) and set-aside, `importTrips` (all-or-nothing, guards) and the last-export time.
 
 ## Stored format
 
@@ -114,9 +119,11 @@ All trips are stored as one versioned document:
 { "schemaVersion": 1, "trips": [ … ] }
 ```
 
-Reading runs: JSON parse → version check (newer versions are refused) → migrations from the stored version up to the current one → full schema validation. A missing value (nothing saved yet) is an empty collection. JSON backups (TP-15) reuse this envelope.
+Reading runs: JSON parse → version check (newer versions are refused) → migrations from the stored version up to the current one → full schema validation. A missing value (nothing saved yet) is an empty collection. JSON backups (TP-15) are this envelope in a downloaded file: exporting serializes it, and importing runs the same parse, version check, migrations and validation, plus a check that trip ids and activity ids are unique, an empty file is refused and the size is capped at 5 MB.
 
 Damaged data that the person sets aside is copied unchanged to a side key, `<key>:damaged-<ISO timestamp>-<suffix>` (for example `travel-planner:data:damaged-2026-11-24T10:00:00.000Z-1a2b3c4d`; the suffix is 8 random hex characters, so copies never overwrite each other), and is never deleted. A marker key, `<key>:set-aside`, holds the name of the last side key.
+
+The time of the last export is kept apart from the trips under `<key>:last-export` (an ISO timestamp; an unreadable value counts as never). Export does not touch the trips document.
 
 ## Local adapter
 
