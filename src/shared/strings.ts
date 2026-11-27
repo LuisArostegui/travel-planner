@@ -528,5 +528,58 @@ export const strings = {
         'Los datos guardados no se pueden leer, así que no hemos escrito nada encima. Recupéralos con el aviso de Mis viajes y vuelve a intentarlo. No recargues la página: perderías el viaje borrado.',
     },
   },
+  backup: {
+    exportOne: 'Exportar copia',
+    exportAll: 'Exportar todo',
+    exported: 'Copia descargada',
+    nothingToExport: 'No hay viajes que exportar.',
+    exportFailedTitle: 'No se ha podido exportar la copia',
+    exportFailed: 'Vuelve a intentarlo. Si el viaje ya no existe, vuelve a Mis viajes.',
+    lastBackup: (days: number | null) =>
+      days === null
+        ? 'Aún no has hecho ninguna copia'
+        : days === 0
+          ? 'Última copia: hoy'
+          : days === 1
+            ? 'Última copia: ayer'
+            : `Última copia: hace ${String(days)} días`,
+    importOpen: 'Importar copia',
+    importEmpty: 'Importar una copia',
+    dialogTitle: 'Importar copia',
+    summary: (counts: { trips: number; activities: number; ideas: number; stays: number }) =>
+      [
+        counts.trips === 1 ? '1 viaje' : `${String(counts.trips)} viajes`,
+        counts.activities === 0
+          ? null
+          : counts.activities === 1
+            ? '1 actividad'
+            : `${String(counts.activities)} actividades`,
+        counts.ideas === 0 ? null : counts.ideas === 1 ? '1 idea' : `${String(counts.ideas)} ideas`,
+        counts.stays === 0
+          ? null
+          : counts.stays === 1
+            ? '1 estancia'
+            : `${String(counts.stays)} estancias`,
+      ]
+        .filter((part) => part !== null)
+        .join(' · '),
+    asCopy: 'Importar como copia',
+    copyName: (name: string) => `${name} (copia)`,
+    replace: 'Reemplazar el actual',
+    replaceWarning: (name: string) =>
+      `Se perderán los datos actuales de «${name}» en este navegador.`,
+    confirm: 'Importar',
+    cancel: 'Cancelar',
+    imported: (count: number) =>
+      count === 1 ? '1 viaje importado' : `${String(count)} viajes importados`,
+    conflict: 'Algún viaje ha cambiado mientras tanto. Cierra y vuelve a importar la copia.',
+    notABackup: 'Este archivo no es una copia de Travel Planner.',
+    newerVersion:
+      'Esta copia es de una versión más nueva de Travel Planner. Actualiza la app para importarla.',
+    invalid: 'La copia tiene datos que no son válidos.',
+    invalidTrip: (name: string) => `Revisa el viaje «${name}».`,
+    empty: 'Esta copia no contiene viajes.',
+    tooLarge: 'Este archivo es demasiado grande para ser una copia de Travel Planner.',
+  },
   backToTrips: 'Volver a Mis viajes',
 } as const

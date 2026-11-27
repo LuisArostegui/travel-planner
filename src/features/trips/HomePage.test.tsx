@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
@@ -12,11 +12,14 @@ import {
   type TripRepository,
 } from '../../persistence'
 import { strings } from '../../shared/strings'
+import { downloadText } from '../backup/download'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from './HomePage'
 import { RecentlyDeletedProvider } from './recentlyDeleted'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
+
+vi.mock('../backup/download')
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -170,6 +173,9 @@ describe('My trips dashboard', () => {
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
       setAsideDamagedData: () => Promise.resolve(null),
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
     await renderHome([], failing)
 
@@ -313,6 +319,9 @@ describe('My trips dashboard', () => {
         damaged = false
         return Promise.resolve(null)
       },
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
     render(
       <RepositoryContext value={repository}>
@@ -363,6 +372,9 @@ describe('My trips dashboard', () => {
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
       setAsideDamagedData: () => Promise.resolve(null),
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
   }
 
@@ -438,5 +450,38 @@ describe('My trips dashboard', () => {
         deshacer.compareDocumentPosition(lisbon) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     })
+  })
+})
+
+describe('backup', () => {
+  it('shows the last-backup line and Exportar todo, then updates after exporting', async () => {
+    await renderHome([lisboa, roma])
+
+    expect(await screen.findByText('Aún no has hecho ninguna copia')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar todo' }))
+
+    expect(await screen.findByText('Última copia: hoy')).toBeVisible()
+    expect(downloadText).toHaveBeenCalledWith(
+      'travel-planner-todos-2026-03-12.json',
+      expect.any(String),
+    )
+  })
+
+  it('offers Importar copia beside Exportar todo, and Importar una copia when empty', async () => {
+    await renderHome([lisboa])
+    expect(await screen.findByRole('button', { name: 'Importar copia' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Exportar todo' })).toBeVisible()
+    cleanup()
+
+    await renderHome([])
+    expect(await screen.findByRole('button', { name: 'Importar una copia' })).toBeVisible()
+  })
+
+  it('offers neither with no trips', async () => {
+    await renderHome([])
+
+    await screen.findByRole('heading', { name: strings.home.emptyTitle })
+    expect(screen.queryByRole('button', { name: 'Exportar todo' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Última copia|Aún no has hecho/)).not.toBeInTheDocument()
   })
 })

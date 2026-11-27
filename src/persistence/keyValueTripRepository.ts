@@ -1,4 +1,5 @@
-import { tripSchema, type Id, type Trip } from '../domain'
+import { z } from 'zod'
+import { tripSchema, type Id, type ImportWrite, type Trip } from '../domain'
 import {
   emptyStoredData,
   parseStoredData,
@@ -29,6 +30,11 @@ export function damagedDataKey(key: string, at: Date): string {
 /** Holds the side key of the last set-aside, so a damaged main value equal to it reads as empty. */
 export function setAsideMarkerKey(key: string): string {
   return `${key}:set-aside`
+}
+
+/** Holds the time of the last export, beside the main document so it never changes its shape. */
+export function lastExportKey(key: string): string {
+  return `${key}:last-export`
 }
 
 const MAX_COPY_KEY_ATTEMPTS = 5
@@ -168,6 +174,50 @@ export function createKeyValueTripRepository(
         // The main key is never deleted or overwritten: another tab may save at any moment.
         writeItem(setAsideMarkerKey(key), copyKey, 'Storage refused the set-aside marker')
         return { key: copyKey }
+      })
+    },
+
+    importTrips(writes: readonly ImportWrite[]) {
+      return Promise.resolve().then(() => {
+        const parsed = writes.map(({ trip }) => {
+          const result = tripSchema.safeParse(trip)
+          if (!result.success) throw new RepositoryError('invalid-trip', result.error.message)
+          return result.data
+        })
+        // Guards are checked against one read, so two writes for one id would both pass.
+        if (new Set(parsed.map((trip) => trip.id)).size !== parsed.length) {
+          throw new RepositoryError('invalid-trip', 'Duplicate trip ids in one import')
+        }
+        const data = read()
+        for (const { trip, expectedUpdatedAt } of writes) check(data, trip.id, expectedUpdatedAt)
+        const trips = [...data.trips]
+        for (const trip of parsed) {
+          const index = trips.findIndex((t) => t.id === trip.id)
+          if (index === -1) trips.push(trip)
+          else trips[index] = trip
+        }
+        write({ ...data, trips })
+      })
+    },
+
+    lastExportAt() {
+      return Promise.resolve().then(() => {
+        try {
+          const parsed = z.iso.datetime().safeParse(store.getItem(lastExportKey(key)))
+          return parsed.success ? parsed.data : null
+        } catch {
+          return null
+        }
+      })
+    },
+
+    recordExport(at: string) {
+      return Promise.resolve().then(() => {
+        try {
+          store.setItem(lastExportKey(key), at)
+        } catch {
+          // Best effort: a refused record only leaves the previous time in place.
+        }
       })
     },
   }

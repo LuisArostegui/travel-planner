@@ -7,6 +7,7 @@ import { formatDeleteSummary, formatTripDates } from '../../shared/format'
 import { ErrorMessage } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
+import { ExportButton } from '../backup/ExportButton'
 import { writeFailureText } from './storageCopy'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
 
@@ -217,6 +218,7 @@ function DeleteDialog({
             )}
           </ErrorMessage>
         )}
+        <ExportButton scope={{ tripId: trip.id }} className="mt-4" />
         <div className="mt-6 flex flex-col gap-3 md:flex-row-reverse md:justify-start">
           <button
             type="submit"

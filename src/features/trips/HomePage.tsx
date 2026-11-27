@@ -18,6 +18,9 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
+import { ExportButton } from '../backup/ExportButton'
+import { ImportButton } from '../backup/ImportButton'
+import { LastBackup } from '../backup/LastBackup'
 import { StorageProblem } from './StorageProblem'
 import { UndoToast } from './recentlyDeleted'
 import { useRecentlyDeleted } from './recentlyDeletedContext'
@@ -43,7 +46,14 @@ export function HomePage() {
   useDocumentTitle(strings.home.title)
   const repository = useTripRepository()
   const [refresh, setRefresh] = useState(0)
+  const [backupKey, setBackupKey] = useState(0)
   const [restored, setRestored] = useState<Trip | null>(null)
+  const [imported, setImported] = useState<Trip[] | null>(null)
+  // The trip whose link takes focus once after an import; cleared so later reloads leave focus alone.
+  const [focusImported, setFocusImported] = useState<string | null>(null)
+  // Written trips waiting one commit before they are announced, so a repeat import with the same
+  // count still changes the live region's text.
+  const [toAnnounce, setToAnnounce] = useState<Trip[] | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const { trip: offered } = useRecentlyDeleted()
   const [toastCovers, setToastCovers] = useState<number | null>(null)
@@ -78,6 +88,33 @@ export function HomePage() {
     list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${restored.id}"]`)?.focus()
   }, [trips.status, restored])
 
+  // Same after an import: the first imported trip's link takes focus once the list is back, and
+  // only once, so a later reload does not take focus back.
+  useEffect(() => {
+    if (trips.status !== 'success' || !focusImported) return
+    list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${focusImported}"]`)?.focus()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot focus target
+    setFocusImported(null)
+  }, [trips.status, focusImported])
+
+  // Second commit of an import: the cleared region gets its text, so it is announced every time.
+  useEffect(() => {
+    if (!toAnnounce) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate second commit
+    setImported(toAnnounce)
+    setToAnnounce(null)
+  }, [toAnnounce])
+
+  function handleImported(written: Trip[]) {
+    // The list unmounts while it reloads: park focus on the heading until the link exists.
+    document.querySelector<HTMLElement>('main h1')?.focus()
+    setRestored(null)
+    setImported(null)
+    setToAnnounce(written)
+    setFocusImported(written[0]?.id ?? null)
+    setRefresh((n) => n + 1)
+  }
+
   return (
     <>
       <PageTitle className="font-display text-section">{strings.home.title}</PageTitle>
@@ -94,6 +131,9 @@ export function HomePage() {
         onRestored={(trip) => {
           // The list unmounts while it reloads: park focus on the heading until the link exists.
           document.querySelector<HTMLElement>('main h1')?.focus()
+          setImported(null)
+          setToAnnounce(null)
+          setFocusImported(null)
           setRestored(trip)
           setRefresh((n) => n + 1)
         }}
@@ -107,11 +147,33 @@ export function HomePage() {
           fallbackBody={strings.loadError.body}
         />
       )}
-      {trips.status === 'success' && (
-        <div ref={list}>
-          {trips.data.length === 0 ? <EmptyState /> : <TripGroupsView trips={trips.data} />}
-        </div>
-      )}
+      {/* One wrapper for loading and loaded, so the import status stays mounted while the list reloads. */}
+      <div ref={list}>
+        {trips.status === 'success' && trips.data.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <LastBackup refreshKey={backupKey} />
+            <ExportButton
+              inRow
+              scope="all"
+              onExported={() => {
+                setBackupKey((n) => n + 1)
+              }}
+            />
+            <ImportButton label={strings.backup.importOpen} onImported={handleImported} />
+          </div>
+        )}
+        {/* The import result stays visible: a replacement can leave the list looking the same. */}
+        {/* Always rendered (no `display: none` while empty), so screen readers announce the text. */}
+        <p role="status" className="mt-2 text-meta text-pizarra empty:mt-0">
+          {ready && imported ? strings.backup.imported(imported.length) : ''}
+        </p>
+        {trips.status === 'success' &&
+          (trips.data.length === 0 ? (
+            <EmptyState onImported={handleImported} />
+          ) : (
+            <TripGroupsView trips={trips.data} />
+          ))}
+      </div>
 
       {/* The toast is fixed, so reserve its height after the list to keep the last card reachable. */}
       {offered && (
@@ -154,7 +216,7 @@ function EmptyRoute() {
   )
 }
 
-function EmptyState() {
+function EmptyState({ onImported }: { onImported: (trips: Trip[]) => void }) {
   return (
     <section aria-labelledby="empty-title" className="mt-12 max-w-2xl">
       <EmptyRoute />
@@ -163,9 +225,12 @@ function EmptyState() {
       </h2>
       <p className="mt-4 text-body">{strings.home.emptyBody}</p>
       <p className="mt-2 text-meta text-pizarra">{strings.home.storageNote}</p>
-      <Link to="/trips/new" className={`${ui.primaryAction} mt-6 hidden md:inline-flex`}>
-        {strings.nav.newTrip}
-      </Link>
+      <div className="mt-6 flex flex-col items-start gap-3 md:flex-row md:items-center">
+        <Link to="/trips/new" className={`${ui.primaryAction} hidden md:inline-flex`}>
+          {strings.nav.newTrip}
+        </Link>
+        <ImportButton label={strings.backup.importEmpty} onImported={onImported} />
+      </div>
     </section>
   )
 }

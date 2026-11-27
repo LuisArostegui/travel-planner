@@ -1,4 +1,4 @@
-import type { Id, Trip } from '../domain'
+import type { Id, ImportWrite, Trip } from '../domain'
 
 /**
  * The only way screens read and write trips. Every operation is asynchronous so browser
@@ -27,6 +27,16 @@ export interface TripRepository {
    * Repeating it for the same damaged text resolves the existing copy and writes nothing.
    */
   setAsideDamagedData(): Promise<{ key: string } | null>
+  /**
+   * Validates every trip, checks every guard (`expectedUpdatedAt`, as in `WriteOptions`) and
+   * writes them all in one step. Any rejection (`invalid-trip`, `conflict`, `write-failed`)
+   * leaves the stored data untouched.
+   */
+  importTrips(writes: readonly ImportWrite[]): Promise<void>
+  /** When trips were last exported, or `null` when never, unreadable or not a valid time. */
+  lastExportAt(): Promise<string | null>
+  /** Remembers the time of an export. Best effort: resolves even when storage refuses it. */
+  recordExport(at: string): Promise<void>
 }
 
 /**

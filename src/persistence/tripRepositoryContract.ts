@@ -144,6 +144,76 @@ export function describeTripRepositoryContract(
       await expect(repository.listTrips()).resolves.toEqual([])
     })
 
+    it('imports new trips and replaces a guarded one in one call', async () => {
+      await repository.saveTrip(lisbon)
+      const replaced = { ...lisbon, destination: 'Lisboa centro' }
+
+      await repository.importTrips([
+        { trip: replaced, expectedUpdatedAt: lisbon.updatedAt },
+        { trip: porto, expectedUpdatedAt: null },
+      ])
+
+      await expect(repository.listTrips()).resolves.toEqual([replaced, porto])
+    })
+
+    it('an import with one stale guard rejects conflict stale and adds nothing', async () => {
+      await repository.saveTrip(lisbon)
+      // Its own id: fresh `testDeps()` would repeat `porto`'s id.
+      const extra = { ...createTrip({ destination: 'Faro' }, testDeps()), id: crypto.randomUUID() }
+
+      await expect(
+        repository.importTrips([
+          { trip: porto, expectedUpdatedAt: null },
+          {
+            trip: { ...lisbon, destination: 'Otro' },
+            expectedUpdatedAt: '2000-01-01T00:00:00.000Z',
+          },
+          { trip: extra, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'stale' })
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+    })
+
+    it('an import with an invalid trip rejects invalid-trip and writes nothing', async () => {
+      await expect(
+        repository.importTrips([
+          { trip: porto, expectedUpdatedAt: null },
+          { trip: { ...lisbon, destination: '' }, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'invalid-trip' })
+      await expect(repository.listTrips()).resolves.toEqual([])
+    })
+
+    it('an import expecting no trip rejects conflict exists for a stored id and writes nothing', async () => {
+      await repository.saveTrip(lisbon)
+
+      await expect(
+        repository.importTrips([
+          { trip: porto, expectedUpdatedAt: null },
+          { trip: { ...lisbon, destination: 'Otro' }, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'exists' })
+      await expect(repository.listTrips()).resolves.toEqual([lisbon])
+    })
+
+    it('an import with two writes for the same id rejects invalid-trip and writes nothing', async () => {
+      await expect(
+        repository.importTrips([
+          { trip: porto, expectedUpdatedAt: null },
+          { trip: { ...porto, destination: 'Oporto 2' }, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'invalid-trip' })
+      await expect(repository.listTrips()).resolves.toEqual([])
+    })
+
+    it('remembers the last export time', async () => {
+      await expect(repository.lastExportAt()).resolves.toBeNull()
+
+      await repository.recordExport('2026-11-27T10:00:00.000Z')
+
+      await expect(repository.lastExportAt()).resolves.toBe('2026-11-27T10:00:00.000Z')
+    })
+
     it('sets damaged data aside and starts empty', async () => {
       corruptStorage()
 

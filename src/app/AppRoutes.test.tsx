@@ -80,6 +80,9 @@ describe('My trips (/)', () => {
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
       setAsideDamagedData: () => Promise.resolve(null),
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
     renderAt('/', failing)
 
