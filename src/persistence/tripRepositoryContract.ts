@@ -158,8 +158,8 @@ export function describeTripRepositoryContract(
 
     it('an import with one stale guard rejects conflict stale and adds nothing', async () => {
       await repository.saveTrip(lisbon)
-      const deps = testDeps()
-      const extra = createTrip({ destination: 'Faro' }, deps)
+      // Its own id: fresh `testDeps()` would repeat `porto`'s id.
+      const extra = { ...createTrip({ destination: 'Faro' }, testDeps()), id: crypto.randomUUID() }
 
       await expect(
         repository.importTrips([
@@ -194,6 +194,16 @@ export function describeTripRepositoryContract(
         ]),
       ).rejects.toMatchObject({ code: 'conflict', reason: 'exists' })
       await expect(repository.listTrips()).resolves.toEqual([lisbon])
+    })
+
+    it('an import with two writes for the same id rejects invalid-trip and writes nothing', async () => {
+      await expect(
+        repository.importTrips([
+          { trip: porto, expectedUpdatedAt: null },
+          { trip: { ...porto, destination: 'Oporto 2' }, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'invalid-trip' })
+      await expect(repository.listTrips()).resolves.toEqual([])
     })
 
     it('remembers the last export time', async () => {

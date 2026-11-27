@@ -29,7 +29,7 @@ function findActivity(trip: Trip, id: Id): Activity {
 }
 
 /** Now, but always strictly later than `previous`, so the trip's version moves on every write. */
-function stampNow(deps: CreateDeps, previous: string): string {
+export function stampNow(deps: CreateDeps, previous: string): string {
   const now = (deps.now ?? (() => new Date()))().getTime()
   return new Date(Math.max(now, Date.parse(previous) + 1)).toISOString()
 }

@@ -62,6 +62,22 @@ describe('planImport', () => {
     expect(write?.trip.createdAt).toBe(incoming.createdAt)
   })
 
+  it.each([
+    ['equals the stored version', '2027-01-01T00:00:00.000Z'],
+    ['is behind the stored version', '2026-01-01T00:00:00.000Z'],
+  ])('replaces with a version later than the stored one when the clock %s', (_, clock) => {
+    const existing = { ...lisbonTrip(), updatedAt: '2027-01-01T00:00:00.000Z' }
+    const deps = { ...testDeps(), now: () => new Date(clock) }
+    const [write] = planImport(
+      [existing],
+      [lisbonTrip()],
+      { [existing.id]: 'replace' },
+      deps,
+      copyName,
+    )
+    expect(write?.trip.updatedAt).toBe('2027-01-01T00:00:00.001Z')
+  })
+
   it('names a copy with the given formatter', () => {
     const trip = lisbonTrip()
     const [write] = planImport([trip], [trip], {}, freshDeps(), (name) => `Copy of ${name}`)

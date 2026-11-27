@@ -184,6 +184,10 @@ export function createKeyValueTripRepository(
           if (!result.success) throw new RepositoryError('invalid-trip', result.error.message)
           return result.data
         })
+        // Guards are checked against one read, so two writes for one id would both pass.
+        if (new Set(parsed.map((trip) => trip.id)).size !== parsed.length) {
+          throw new RepositoryError('invalid-trip', 'Duplicate trip ids in one import')
+        }
         const data = read()
         for (const { trip, expectedUpdatedAt } of writes) check(data, trip.id, expectedUpdatedAt)
         const trips = [...data.trips]

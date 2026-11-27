@@ -1,3 +1,4 @@
+import { stampNow } from './activityEdit'
 import { daysBetween, localIsoDate, type IsoDate } from './dates'
 import type { Id } from './ids'
 import { tripSchema, type Trip } from './schema'
@@ -35,7 +36,11 @@ export function planImport(
     const current = byId.get(trip.id)
     if (current === undefined) return { trip: tripSchema.parse(trip), expectedUpdatedAt: null }
     if (choices[trip.id] === 'replace') {
-      const replacement = tripSchema.parse({ ...trip, updatedAt: deps.now().toISOString() })
+      // Strictly later than the stored version, even if the clock is equal or behind it.
+      const replacement = tripSchema.parse({
+        ...trip,
+        updatedAt: stampNow(deps, current.updatedAt),
+      })
       return { trip: replacement, expectedUpdatedAt: current.updatedAt }
     }
     const stamp = deps.now().toISOString()

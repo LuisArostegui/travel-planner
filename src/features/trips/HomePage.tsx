@@ -163,7 +163,8 @@ export function HomePage() {
           </div>
         )}
         {/* The import result stays visible: a replacement can leave the list looking the same. */}
-        <p role="status" className="mt-2 text-meta text-pizarra empty:hidden">
+        {/* Always rendered (no `display: none` while empty), so screen readers announce the text. */}
+        <p role="status" className="mt-2 text-meta text-pizarra empty:mt-0">
           {ready && imported ? strings.backup.imported(imported.length) : ''}
         </p>
         {trips.status === 'success' &&
