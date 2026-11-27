@@ -19,6 +19,7 @@ import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
 import { ExportButton } from '../backup/ExportButton'
+import { ImportButton } from '../backup/ImportButton'
 import { LastBackup } from '../backup/LastBackup'
 import { StorageProblem } from './StorageProblem'
 import { UndoToast } from './recentlyDeleted'
@@ -47,6 +48,7 @@ export function HomePage() {
   const [refresh, setRefresh] = useState(0)
   const [backupKey, setBackupKey] = useState(0)
   const [restored, setRestored] = useState<Trip | null>(null)
+  const [imported, setImported] = useState<Trip[] | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const { trip: offered } = useRecentlyDeleted()
   const [toastCovers, setToastCovers] = useState<number | null>(null)
@@ -81,6 +83,21 @@ export function HomePage() {
     list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${restored.id}"]`)?.focus()
   }, [trips.status, restored])
 
+  // Same after an import: the first imported trip's link takes focus once the list is back.
+  const firstImported = imported?.[0]
+  useEffect(() => {
+    if (trips.status !== 'success' || !firstImported) return
+    list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${firstImported.id}"]`)?.focus()
+  }, [trips.status, firstImported])
+
+  function handleImported(written: Trip[]) {
+    // The list unmounts while it reloads: park focus on the heading until the link exists.
+    document.querySelector<HTMLElement>('main h1')?.focus()
+    setRestored(null)
+    setImported(written)
+    setRefresh((n) => n + 1)
+  }
+
   return (
     <>
       <PageTitle className="font-display text-section">{strings.home.title}</PageTitle>
@@ -97,6 +114,7 @@ export function HomePage() {
         onRestored={(trip) => {
           // The list unmounts while it reloads: park focus on the heading until the link exists.
           document.querySelector<HTMLElement>('main h1')?.focus()
+          setImported(null)
           setRestored(trip)
           setRefresh((n) => n + 1)
         }}
@@ -113,7 +131,7 @@ export function HomePage() {
       {trips.status === 'success' && (
         <div ref={list}>
           {trips.data.length === 0 ? (
-            <EmptyState />
+            <EmptyState onImported={handleImported} />
           ) : (
             <>
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -124,6 +142,7 @@ export function HomePage() {
                     setBackupKey((n) => n + 1)
                   }}
                 />
+                <ImportButton label={strings.backup.importOpen} onImported={handleImported} />
               </div>
               <TripGroupsView trips={trips.data} />
             </>
@@ -143,11 +162,13 @@ export function HomePage() {
       <p role="status" className="sr-only">
         {!ready
           ? ''
-          : restored
-            ? strings.undoDelete.restored(tripDisplayName(restored))
-            : wasReset && trips.status === 'success' && trips.data.length === 0
-              ? strings.storage.reset.done
-              : ''}
+          : imported
+            ? strings.backup.imported(imported.length)
+            : restored
+              ? strings.undoDelete.restored(tripDisplayName(restored))
+              : wasReset && trips.status === 'success' && trips.data.length === 0
+                ? strings.storage.reset.done
+                : ''}
       </p>
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link
@@ -172,7 +193,7 @@ function EmptyRoute() {
   )
 }
 
-function EmptyState() {
+function EmptyState({ onImported }: { onImported: (trips: Trip[]) => void }) {
   return (
     <section aria-labelledby="empty-title" className="mt-12 max-w-2xl">
       <EmptyRoute />
@@ -181,9 +202,12 @@ function EmptyState() {
       </h2>
       <p className="mt-4 text-body">{strings.home.emptyBody}</p>
       <p className="mt-2 text-meta text-pizarra">{strings.home.storageNote}</p>
-      <Link to="/trips/new" className={`${ui.primaryAction} mt-6 hidden md:inline-flex`}>
-        {strings.nav.newTrip}
-      </Link>
+      <div className="mt-6 flex flex-col items-start gap-3 md:flex-row md:items-center">
+        <Link to="/trips/new" className={`${ui.primaryAction} hidden md:inline-flex`}>
+          {strings.nav.newTrip}
+        </Link>
+        <ImportButton label={strings.backup.importEmpty} onImported={onImported} />
+      </div>
     </section>
   )
 }

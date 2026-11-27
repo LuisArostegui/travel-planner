@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
@@ -465,6 +465,16 @@ describe('backup', () => {
       'travel-planner-todos-2026-03-12.json',
       expect.any(String),
     )
+  })
+
+  it('offers Importar copia beside Exportar todo, and Importar una copia when empty', async () => {
+    await renderHome([lisboa])
+    expect(await screen.findByRole('button', { name: 'Importar copia' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Exportar todo' })).toBeVisible()
+    cleanup()
+
+    await renderHome([])
+    expect(await screen.findByRole('button', { name: 'Importar una copia' })).toBeVisible()
   })
 
   it('offers neither with no trips', async () => {
