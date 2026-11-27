@@ -108,7 +108,7 @@ describe('rejections', () => {
     },
   )
 
-  it('rejects a file over 5 MB without reading it', async () => {
+  it('rejects a file over the size limit without reading it', async () => {
     const { user, repository } = await setup([lisboa])
     const file = textFile('{}')
     Object.defineProperty(file, 'size', { value: MAX_BACKUP_BYTES + 1 })

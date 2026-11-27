@@ -73,10 +73,10 @@ Trips live only in this browser (`localStorage`). Clearing site data, a broken b
    - If no trip id exists already: the summary and "Importar" / "Cancelar".
    - For each trip whose id exists: a fieldset named with the trip's display name and dates, two radio options, "Importar como copia" (checked) and "Reemplazar el actual". Choosing replace shows, inside that fieldset, "Se perderán los datos actuales de «Lisboa» en este navegador." (text, not colour alone).
    - Initial focus on the dialog heading; Escape and "Cancelar" close without writing and return focus to the import button.
-4. **Plan** (pure, in `domain`): `planImport(existing: Trip[], incoming: Trip[], choices: Record<Id, 'copy' | 'replace'>, now: string, newId: () => Id)` returns the writes:
+4. **Plan** (pure, in `domain`): `planImport(existing, incoming, choices, deps, copyName)` returns the writes (`copyName` comes from `strings.ts`, so the domain holds no copy):
    - new trip: written as in the file, guarded with "must not exist";
-   - copy: new id from `newId`, `name` set to `"<display name> (copia)"`, `createdAt` and `updatedAt` set to `now`, guarded with "must not exist";
-   - replace: the file's trip as in the file, guarded with the current trip's `updatedAt`.
+   - copy: new id from `deps.createId`, `name` set to `copyName(display name)` ("Lisboa (copia)"), `createdAt` and `updatedAt` set to now, guarded with "must not exist";
+   - replace: the file's trip with a fresh `updatedAt` (the concurrency version), guarded with the current trip's `updatedAt`.
    Each result is parsed with `tripSchema`.
 5. **Write** with a new repository operation, `importTrips(writes: { trip: Trip; expectedUpdatedAt: string | null }[]): Promise<void>`. The key-value adapter reads the document once, validates every trip, checks every guard, applies all writes and stores the document once, in one synchronous block, like `saveTrip`. Any failure rejects with the existing `RepositoryError` codes and writes nothing. It joins `describeTripRepositoryContract`.
 6. **Result.**
@@ -151,7 +151,7 @@ Tasks 1, 2 and 3 touch disjoint files and can run in parallel (at most two at a 
 - Produces:
   - `type ImportChoice = 'copy' | 'replace'`
   - `interface ImportWrite { trip: Trip; expectedUpdatedAt: string | null }`
-  - `planImport(existing: readonly Trip[], incoming: readonly Trip[], choices: Readonly<Record<Id, ImportChoice>>, deps: Required<CreateDeps>): ImportWrite[]`: one write per incoming trip in file order; an existing id without a choice counts as `'copy'`.
+  - `planImport(existing: readonly Trip[], incoming: readonly Trip[], choices: Readonly<Record<Id, ImportChoice>>, deps: Required<CreateDeps>, copyName: (name: string) => string): ImportWrite[]`: one write per incoming trip in file order; an existing id without a choice counts as `'copy'`.
   - `conflictingTrips(existing: readonly Trip[], incoming: readonly Trip[]): Trip[]`: the incoming trips whose id exists, in file order.
   - `backupFileName(destination: string | null, today: IsoDate): string`: `null` means all trips.
   - `importSummary(trips: readonly Trip[]): { trips: number; activities: number; ideas: number; stays: number }`
@@ -277,7 +277,7 @@ Tasks 1, 2 and 3 touch disjoint files and can run in parallel (at most two at a 
   - after a rejection, uploading the same file again fires again (Review focus 4).
   - the empty state's "Importar una copia" opens the same flow.
 - [ ] **Step 2: Run** `npx vitest run src/features/backup/ImportDialog.test.tsx src/features/trips/HomePage.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Model `ImportDialog` on `StayDialog`: `showModal()` on mount, bottom sheet on phones, focus on the heading after opening, its own `role="alert"` region, closing returns focus to the opener. Choices state is a `Record<Id, ImportChoice>` defaulting to `'copy'`. On "Importar": `planImport(existing, trips, choices, { createId, now: () => new Date() })`, then `repository.importTrips(writes)`. The dialog reads `existing` from `listTrips()` when it opens, so its guards match the stored data. HomePage passes `onImported`, which reloads the list, sets the status, and focuses the first imported link (as the undo restore does).
+- [ ] **Step 3: Implement.** Model `ImportDialog` on `StayDialog`: `showModal()` on mount, bottom sheet on phones, focus on the heading after opening, its own `role="alert"` region, closing returns focus to the opener. Choices state is a `Record<Id, ImportChoice>` defaulting to `'copy'`. On "Importar": `planImport(existing, trips, choices, { createId, now: () => new Date() }, copy.copyName)`, then `repository.importTrips(writes)`. The dialog reads `existing` from `listTrips()` when it opens, so its guards match the stored data. HomePage passes `onImported`, which reloads the list, sets the status, and focuses the first imported link (as the undo restore does).
 - [ ] **Step 4: Run** the same tests. Expected: PASS.
 - [ ] **Step 5: Check in the browser** at 390 and 1280 px: export all, clear site data, import, reload; the trips are back. Also check the dialog's focus order, Escape, and the reduced-motion sheet.
 - [ ] **Step 6: Commit** `feat: import backups with per-trip copy or replace (TP-15)`.
