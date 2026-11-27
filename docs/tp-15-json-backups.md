@@ -1,6 +1,6 @@
 # TP-15 JSON backups: export and import
 
-Status: implemented on `feat/tp-15-json-backups` (2026-11-27) from `main` at `76b49b1` (PR #18); design approved by the owner the same day.
+Status: implemented on `feat/tp-15-json-backups` (2026-11-27) from `main` at `76b49b1` (PR #18); design approved by the owner the same day. Builds on [TP-10](tp-10-edit-delete-trips.md), [TP-11](tp-11-local-persistence-recovery.md), the [user journeys](user-journeys.md) (maintenance: export and import), the [domain model](domain-model.md) (stored format) and the [architecture](architecture.md). Decisions D-37, D-38, D-39 and D-59 apply.
 
 ## Why
 
