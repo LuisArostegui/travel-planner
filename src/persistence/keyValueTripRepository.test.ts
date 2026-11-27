@@ -6,6 +6,7 @@ import {
   createKeyValueTripRepository,
   DEFAULT_STORAGE_KEY,
   damagedDataKey,
+  lastExportKey,
   type KeyValueStore,
 } from './keyValueTripRepository'
 import { describeTripRepositoryContract } from './tripRepositoryContract'
@@ -109,6 +110,41 @@ describe('Key-value adapter storage details', () => {
         reason,
       })
     }
+  })
+
+  it('a quota error on import rejects write-failed quota and keeps the stored text', async () => {
+    const store = memoryStore()
+    await createKeyValueTripRepository(store).saveTrip(trip)
+    const before = store.entries.get(DEFAULT_STORAGE_KEY)
+    const full: KeyValueStore = {
+      getItem: (k) => store.getItem(k),
+      setItem: () => {
+        throw new DOMException('Full', 'QuotaExceededError')
+      },
+    }
+    const replaced = { ...trip, destination: 'Lisboa centro' }
+
+    await expect(
+      createKeyValueTripRepository(full).importTrips([
+        { trip: replaced, expectedUpdatedAt: trip.updatedAt },
+      ]),
+    ).rejects.toMatchObject({ code: 'write-failed', reason: 'quota' })
+    expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(before)
+  })
+
+  it('reads a garbage last-export value as none and ignores a refused record', async () => {
+    const store = memoryStore({ [lastExportKey(DEFAULT_STORAGE_KEY)]: 'garbage' })
+    await expect(createKeyValueTripRepository(store).lastExportAt()).resolves.toBeNull()
+
+    const blocked: KeyValueStore = {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException('Full', 'QuotaExceededError')
+      },
+    }
+    await expect(
+      createKeyValueTripRepository(blocked).recordExport('2026-11-27T10:00:00.000Z'),
+    ).resolves.toBeUndefined()
   })
 
   it('a second repository over the same store (another tab) cannot be overwritten by a stale save', async () => {

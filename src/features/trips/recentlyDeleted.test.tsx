@@ -35,6 +35,9 @@ function memoryRepository(overrides: Partial<TripRepository> = {}) {
       return Promise.resolve()
     },
     setAsideDamagedData: () => Promise.resolve(null),
+    importTrips: () => Promise.resolve(),
+    lastExportAt: () => Promise.resolve(null),
+    recordExport: () => Promise.resolve(),
     ...overrides,
   }
   return { repository, stored }

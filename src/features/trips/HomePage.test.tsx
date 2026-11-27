@@ -170,6 +170,9 @@ describe('My trips dashboard', () => {
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
       setAsideDamagedData: () => Promise.resolve(null),
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
     await renderHome([], failing)
 
@@ -313,6 +316,9 @@ describe('My trips dashboard', () => {
         damaged = false
         return Promise.resolve(null)
       },
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
     render(
       <RepositoryContext value={repository}>
@@ -363,6 +369,9 @@ describe('My trips dashboard', () => {
       saveTrip: () => Promise.resolve(),
       deleteTrip: () => Promise.resolve(),
       setAsideDamagedData: () => Promise.resolve(null),
+      importTrips: () => Promise.resolve(),
+      lastExportAt: () => Promise.resolve(null),
+      recordExport: () => Promise.resolve(),
     }
   }
 
