@@ -73,7 +73,13 @@ export function ImportDialog({
     setFailure(null)
     let written: Trip[] | null = null
     try {
-      const writes = planImport(existing, trips, choices, { createId, now: () => new Date() })
+      const writes = planImport(
+        existing,
+        trips,
+        choices,
+        { createId, now: () => new Date() },
+        copy.copyName,
+      )
       await repository.importTrips(writes)
       written = writes.map((write) => write.trip)
     } catch (error) {

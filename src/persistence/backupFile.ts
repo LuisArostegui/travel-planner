@@ -6,7 +6,8 @@ import {
   type StoredData,
 } from './storedData'
 
-export const MAX_BACKUP_BYTES = 5 * 1024 * 1024
+/** A sanity guard only: UTF-8 file size and browser storage quotas are counted differently. */
+export const MAX_BACKUP_BYTES = 20 * 1024 * 1024
 
 export type BackupRejection =
   | { kind: 'not-a-backup' }

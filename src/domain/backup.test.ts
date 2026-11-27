@@ -10,6 +10,8 @@ import {
 import { createTrip, localIsoDate } from '.'
 
 /** Deps whose ids cannot collide with the fixture trips' ids. */
+const copyName = (name: string) => `${name} (copia)`
+
 function freshDeps(start?: string) {
   const deps = testDeps(start)
   let counter = 0
@@ -22,7 +24,7 @@ function freshDeps(start?: string) {
 describe('planImport', () => {
   it('keeps a new trip as is', () => {
     const incoming = lisbonTrip()
-    expect(planImport([], [incoming], {}, testDeps())).toEqual([
+    expect(planImport([], [incoming], {}, testDeps(), copyName)).toEqual([
       { trip: incoming, expectedUpdatedAt: null },
     ])
   })
@@ -30,7 +32,7 @@ describe('planImport', () => {
   it('copies a conflicting trip with a new id, name and timestamps', () => {
     const original = lisbonTrip({ stays: true })
     const deps = freshDeps('2027-01-01T00:00:00.000Z')
-    const [write] = planImport([original], [original], { [original.id]: 'copy' }, deps)
+    const [write] = planImport([original], [original], { [original.id]: 'copy' }, deps, copyName)
     const copy = write?.trip
     expect(write?.expectedUpdatedAt).toBeNull()
     expect(copy?.id).not.toBe(original.id)
@@ -45,20 +47,30 @@ describe('planImport', () => {
 
   it('names the copy after the custom name', () => {
     const named = { ...lisbonTrip(), name: 'Mi escapada' }
-    const [write] = planImport([named], [named], { [named.id]: 'copy' }, testDeps())
+    const [write] = planImport([named], [named], { [named.id]: 'copy' }, testDeps(), copyName)
     expect(write?.trip.name).toBe('Mi escapada (copia)')
   })
 
-  it('replaces keeping the file trip and the existing updatedAt', () => {
+  it('replaces with a fresh updatedAt and the existing updatedAt as the guard', () => {
     const existing = { ...lisbonTrip(), updatedAt: '2026-05-05T10:00:00.000Z' }
     const incoming = lisbonTrip()
-    const [write] = planImport([existing], [incoming], { [incoming.id]: 'replace' }, testDeps())
-    expect(write).toEqual({ trip: incoming, expectedUpdatedAt: '2026-05-05T10:00:00.000Z' })
+    const deps = { ...testDeps(), now: () => new Date('2027-01-01T00:00:00.000Z') }
+    const [write] = planImport([existing], [incoming], { [incoming.id]: 'replace' }, deps, copyName)
+    expect(write?.expectedUpdatedAt).toBe('2026-05-05T10:00:00.000Z')
+    expect(write?.trip).toEqual({ ...incoming, updatedAt: '2027-01-01T00:00:00.000Z' })
+    expect(write?.trip.updatedAt).not.toBe(incoming.updatedAt)
+    expect(write?.trip.createdAt).toBe(incoming.createdAt)
+  })
+
+  it('names a copy with the given formatter', () => {
+    const trip = lisbonTrip()
+    const [write] = planImport([trip], [trip], {}, freshDeps(), (name) => `Copy of ${name}`)
+    expect(write?.trip.name).toBe('Copy of Lisboa')
   })
 
   it('plans a conflict without a choice as a copy', () => {
     const trip = lisbonTrip()
-    const [write] = planImport([trip], [trip], {}, freshDeps())
+    const [write] = planImport([trip], [trip], {}, freshDeps(), copyName)
     expect(write?.trip.id).not.toBe(trip.id)
     expect(write?.trip.name).toBe('Lisboa (copia)')
   })
@@ -66,8 +78,8 @@ describe('planImport', () => {
   it('gives different ids when the same trip is copied twice', () => {
     const trip = lisbonTrip()
     const deps = freshDeps()
-    const [first] = planImport([trip], [trip], {}, deps)
-    const [second] = planImport([trip], [trip], {}, deps)
+    const [first] = planImport([trip], [trip], {}, deps, copyName)
+    const [second] = planImport([trip], [trip], {}, deps, copyName)
     expect(first?.trip.id).not.toBe(second?.trip.id)
   })
 
@@ -79,6 +91,7 @@ describe('planImport', () => {
       [existing, fresh],
       { [existing.id]: 'replace' },
       testDeps(),
+      copyName,
     )
     expect(writes.map((w) => w.trip.id)).toEqual([existing.id, fresh.id])
   })

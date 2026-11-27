@@ -147,28 +147,32 @@ export function HomePage() {
           fallbackBody={strings.loadError.body}
         />
       )}
-      {trips.status === 'success' && (
-        <div ref={list}>
-          {trips.data.length === 0 ? (
+      {/* One wrapper for loading and loaded, so the import status stays mounted while the list reloads. */}
+      <div ref={list}>
+        {trips.status === 'success' && trips.data.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <LastBackup refreshKey={backupKey} />
+            <ExportButton
+              inRow
+              scope="all"
+              onExported={() => {
+                setBackupKey((n) => n + 1)
+              }}
+            />
+            <ImportButton label={strings.backup.importOpen} onImported={handleImported} />
+          </div>
+        )}
+        {/* The import result stays visible: a replacement can leave the list looking the same. */}
+        <p role="status" className="mt-2 text-meta text-pizarra empty:hidden">
+          {ready && imported ? strings.backup.imported(imported.length) : ''}
+        </p>
+        {trips.status === 'success' &&
+          (trips.data.length === 0 ? (
             <EmptyState onImported={handleImported} />
           ) : (
-            <>
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <LastBackup refreshKey={backupKey} />
-                <ExportButton
-                  inRow
-                  scope="all"
-                  onExported={() => {
-                    setBackupKey((n) => n + 1)
-                  }}
-                />
-                <ImportButton label={strings.backup.importOpen} onImported={handleImported} />
-              </div>
-              <TripGroupsView trips={trips.data} />
-            </>
-          )}
-        </div>
-      )}
+            <TripGroupsView trips={trips.data} />
+          ))}
+      </div>
 
       {/* The toast is fixed, so reserve its height after the list to keep the last card reachable. */}
       {offered && (
@@ -182,13 +186,11 @@ export function HomePage() {
       <p role="status" className="sr-only">
         {!ready
           ? ''
-          : imported
-            ? strings.backup.imported(imported.length)
-            : restored
-              ? strings.undoDelete.restored(tripDisplayName(restored))
-              : wasReset && trips.status === 'success' && trips.data.length === 0
-                ? strings.storage.reset.done
-                : ''}
+          : restored
+            ? strings.undoDelete.restored(tripDisplayName(restored))
+            : wasReset && trips.status === 'success' && trips.data.length === 0
+              ? strings.storage.reset.done
+              : ''}
       </p>
       {/* Mobile keeps "Nuevo viaje" as a fixed bottom button; desktop has it in the header. */}
       <Link

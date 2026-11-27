@@ -532,6 +532,7 @@ export const strings = {
     exportOne: 'Exportar copia',
     exportAll: 'Exportar todo',
     exported: 'Copia descargada',
+    nothingToExport: 'No hay viajes que exportar.',
     exportFailedTitle: 'No se ha podido exportar la copia',
     exportFailed: 'Vuelve a intentarlo. Si el viaje ya no existe, vuelve a Mis viajes.',
     lastBackup: (days: number | null) =>
@@ -563,6 +564,7 @@ export const strings = {
         .filter((part) => part !== null)
         .join(' · '),
     asCopy: 'Importar como copia',
+    copyName: (name: string) => `${name} (copia)`,
     replace: 'Reemplazar el actual',
     replaceWarning: (name: string) =>
       `Se perderán los datos actuales de «${name}» en este navegador.`,

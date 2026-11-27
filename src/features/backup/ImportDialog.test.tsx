@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -158,6 +158,22 @@ describe('importing', () => {
     })
   })
 
+  it('shows the result visibly under the actions and announces it once', async () => {
+    const { user } = await setup([lisboa])
+
+    await user.upload(fileInput(), backupFile([roma]))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: strings.backup.confirm,
+      }),
+    )
+
+    const message = await screen.findByText('1 viaje importado')
+    expect(message).toHaveAttribute('role', 'status')
+    expect(message).not.toHaveClass('sr-only')
+    expect(screen.getAllByText('1 viaje importado')).toHaveLength(1)
+  })
+
   it('announces each import, even when the count is the same', async () => {
     const { user } = await setup([lisboa])
 
@@ -257,7 +273,10 @@ describe('importing', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
-    expect(await repository.listTrips()).toEqual([edited])
+    // A replacement gets a fresh `updatedAt`; everything else is the file's.
+    expect(await repository.listTrips()).toEqual([
+      { ...edited, updatedAt: new Date(2026, 2, 12, 10, 0).toISOString() },
+    ])
   })
 
   it.each([
@@ -334,5 +353,33 @@ describe('importing', () => {
 
     expect(await screen.findByText('1 viaje importado')).toBeInTheDocument()
     expect(await repository.listTrips()).toEqual([roma])
+  })
+})
+
+describe('overlapping picks', () => {
+  it('ignores the result of a superseded pick', async () => {
+    const { user } = await setup([lisboa])
+    const slow = backupFile([roma, oporto])
+    let release: (text: string) => void = () => undefined
+    const original = serializeBackup([roma, oporto])
+    slow.text = () =>
+      new Promise<string>((resolve) => {
+        release = resolve
+      })
+
+    await user.upload(fileInput(), slow)
+    await user.upload(fileInput(), backupFile([roma]))
+    const dialog = await screen.findByRole('dialog', { name: strings.backup.dialogTitle })
+    expect(dialog).toHaveTextContent('1 viaje')
+
+    await act(async () => {
+      release(original)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByRole('dialog', { name: strings.backup.dialogTitle })).toHaveTextContent(
+      '1 viaje',
+    )
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('2 viajes')
   })
 })

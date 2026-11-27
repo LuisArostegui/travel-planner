@@ -45,22 +45,28 @@ export function ImportButton({
   const alert = useRef<HTMLDivElement>(null)
   // A fresh object per rejection, so the same message twice still moves focus again.
   const [rejected, setRejected] = useState<{ text: string } | null>(null)
-  const [review, setReview] = useState<{ trips: Trip[]; existing: Trip[] } | null>(null)
+  const [review, setReview] = useState<{ pick: number; trips: Trip[]; existing: Trip[] } | null>(
+    null,
+  )
+  // Counts picks: a result is used only if no newer pick started while it was pending.
+  const latestPick = useRef(0)
 
   useEffect(() => {
     if (rejected) alert.current?.focus()
   }, [rejected])
 
-  async function pick(event: ChangeEvent<HTMLInputElement>) {
+  async function handlePick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     // Reset so picking the same file again (after an error or Cancelar) fires `change` again.
     event.target.value = ''
     if (!file) return
     setRejected(null)
+    const pick = ++latestPick.current
     const reject = (text: string) => {
-      setRejected({ text })
+      if (pick === latestPick.current) setRejected({ text })
     }
-    // `localStorage` holds about 5 MB, so a bigger file could never be stored: do not read it.
+    // A sanity guard only: it keeps an arbitrary huge file from being read. Real lack of space
+    // shows up as the storage-full error when the import is written.
     if (file.size > MAX_BACKUP_BYTES) {
       reject(copy.tooLarge)
       return
@@ -72,13 +78,15 @@ export function ImportButton({
       reject(copy.notABackup)
       return
     }
+    if (pick !== latestPick.current) return
     const result = parseBackup(text)
     if (!result.ok) {
       reject(rejectionText(result.rejection))
       return
     }
     try {
-      setReview({ trips: result.trips, existing: await repository.listTrips() })
+      const existing = await repository.listTrips()
+      if (pick === latestPick.current) setReview({ pick, trips: result.trips, existing })
     } catch (error) {
       reject(writeFailureText(error, '', copy.invalid))
     }
@@ -104,7 +112,7 @@ export function ImportButton({
         tabIndex={-1}
         className="sr-only"
         onChange={(event) => {
-          void pick(event)
+          void handlePick(event)
         }}
       />
       {rejected && (
@@ -114,6 +122,7 @@ export function ImportButton({
       )}
       {review && (
         <ImportDialog
+          key={review.pick}
           trips={review.trips}
           existing={review.existing}
           onClose={() => {

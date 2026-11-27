@@ -107,4 +107,19 @@ describe('ExportButton for every trip', () => {
     expect(await repository.lastExportAt()).toBeNull()
     expect(onExported).not.toHaveBeenCalled()
   })
+
+  it('downloads and records nothing when there are no trips left', async () => {
+    const { user, repository, onExported } = await setup('all', (r) => ({
+      ...r,
+      listTrips: () => Promise.resolve([]),
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Exportar todo' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No hay viajes que exportar.')
+    expect(downloadText).not.toHaveBeenCalled()
+    expect(screen.queryByText('Copia descargada')).not.toBeInTheDocument()
+    expect(await repository.lastExportAt()).toBeNull()
+    expect(onExported).not.toHaveBeenCalled()
+  })
 })

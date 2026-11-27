@@ -119,7 +119,7 @@ All trips are stored as one versioned document:
 { "schemaVersion": 1, "trips": [ … ] }
 ```
 
-Reading runs: JSON parse → version check (newer versions are refused) → migrations from the stored version up to the current one → full schema validation. A missing value (nothing saved yet) is an empty collection. JSON backups (TP-15) are this envelope in a downloaded file: exporting serializes it, and importing runs the same parse, version check, migrations and validation, plus a check that trip ids and activity ids are unique. A file with no trips is refused (`empty`) and a zero-byte file is `not-a-backup`; the import button refuses files over 5 MB (`too-large`) before reading them.
+Reading runs: JSON parse → version check (newer versions are refused) → migrations from the stored version up to the current one → full schema validation. A missing value (nothing saved yet) is an empty collection. JSON backups (TP-15) are this envelope in a downloaded file: exporting serializes it, and importing runs the same parse, version check, migrations and validation, plus a check that trip ids and activity ids are unique. A file with no trips is refused (`empty`) and a zero-byte file is `not-a-backup`; the import button refuses files over 20 MB (`too-large`) before reading them.
 
 Damaged data that the person sets aside is copied unchanged to a side key, `<key>:damaged-<ISO timestamp>-<suffix>` (for example `travel-planner:data:damaged-2026-11-24T10:00:00.000Z-1a2b3c4d`; the suffix is 8 random hex characters, so copies never overwrite each other), and is never deleted. A marker key, `<key>:set-aside`, holds the name of the last side key.
 

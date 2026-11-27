@@ -28,7 +28,7 @@ export function ExportButton({
   inRow?: boolean
 }) {
   const repository = useTripRepository()
-  const [result, setResult] = useState<'done' | { error: unknown } | null>(null)
+  const [result, setResult] = useState<'done' | 'empty' | { error: unknown } | null>(null)
   const busy = useRef(false)
 
   async function exportNow() {
@@ -37,6 +37,11 @@ export function ExportButton({
     setResult(null)
     try {
       const trips = await readTrips()
+      if (scope === 'all' && trips.length === 0) {
+        // Another tab deleted the last trip: an empty file is no backup, so nothing is recorded.
+        setResult('empty')
+        return
+      }
       const today = localIsoDate(new Date())
       const destination = scope === 'all' ? null : (trips[0]?.destination ?? null)
       downloadText(backupFileName(destination, today), serializeBackup(trips))
@@ -82,6 +87,14 @@ export function ExportButton({
       >
         {result === 'done' ? strings.backup.exported : ''}
       </p>
+      {result === 'empty' && (
+        <ErrorMessage
+          title={strings.backup.exportFailedTitle}
+          className={inRow ? 'order-last basis-full' : 'basis-full'}
+        >
+          {strings.backup.nothingToExport}
+        </ErrorMessage>
+      )}
       {typeof result === 'object' && result && (
         <ErrorMessage
           title={strings.backup.exportFailedTitle}

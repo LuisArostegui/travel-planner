@@ -18,25 +18,31 @@ export function conflictingTrips(existing: readonly Trip[], incoming: readonly T
   return incoming.filter((trip) => ids.has(trip.id))
 }
 
-/** One write per incoming trip, in file order. A conflict without a choice is imported as a copy. */
+/**
+ * One write per incoming trip, in file order. A conflict without a choice is imported as a copy,
+ * named by `copyName` (interface copy is the caller's). A replacement gets a fresh `updatedAt`:
+ * it is the concurrency version, so an edit form opened before the restore cannot overwrite it.
+ */
 export function planImport(
   existing: readonly Trip[],
   incoming: readonly Trip[],
   choices: Readonly<Record<Id, ImportChoice>>,
   deps: Required<CreateDeps>,
+  copyName: (name: string) => string,
 ): ImportWrite[] {
   const byId = new Map(existing.map((trip) => [trip.id, trip]))
   return incoming.map((trip) => {
     const current = byId.get(trip.id)
     if (current === undefined) return { trip: tripSchema.parse(trip), expectedUpdatedAt: null }
     if (choices[trip.id] === 'replace') {
-      return { trip: tripSchema.parse(trip), expectedUpdatedAt: current.updatedAt }
+      const replacement = tripSchema.parse({ ...trip, updatedAt: deps.now().toISOString() })
+      return { trip: replacement, expectedUpdatedAt: current.updatedAt }
     }
     const stamp = deps.now().toISOString()
     const copy = tripSchema.parse({
       ...trip,
       id: deps.createId(),
-      name: `${tripDisplayName(trip)} (copia)`,
+      name: copyName(tripDisplayName(trip)),
       createdAt: stamp,
       updatedAt: stamp,
     })

@@ -67,7 +67,7 @@ Trips live only in this browser (`localStorage`). Clearing site data, a broken b
    - newer version: "Esta copia es de una versión más nueva de Travel Planner. Actualiza la app para importarla."
    - schema errors: "La copia tiene datos que no son válidos." plus, when the failing trip can be named from the raw data (`trips[i].name` or `destination`, if a string), "Revisa el viaje «Lisboa»."
    - no trips: "Esta copia no contiene viajes."
-   - larger than 5 MB (checked before reading): "Este archivo es demasiado grande para ser una copia de Travel Planner." (`localStorage` holds about 5 MB, so a bigger file could never be stored.)
+   - larger than 20 MB (checked before reading): "Este archivo es demasiado grande para ser una copia de Travel Planner." (A sanity guard against reading huge files; real lack of space shows as the storage-full error on write.)
 3. **Review.** A native modal dialog (bottom sheet on phones, like `StayDialog`), titled "Importar copia":
    - Summary: "2 viajes · 18 actividades · 4 ideas · 3 estancias", totals over the file using `tripContentCounts`.
    - If no trip id exists already: the summary and "Importar" / "Cancelar".
@@ -100,8 +100,8 @@ These are Claude's calls inside the approved approach:
 
 - Only "Exportar todo" updates "Última copia"; one-trip exports do not.
 - Schema errors name the trip, not the exact rule ("Revisa el viaje «Lisboa»" instead of "La fecha de fin de «Lisboa» es anterior a la de inicio"); per-rule messages would mean translating every Zod issue.
-- The 5 MB file limit.
-- A copy gets fresh `createdAt` and `updatedAt`; a replacement keeps the file's.
+- A 20 MB file limit (a sanity guard; UTF-8 file size and browser storage quotas are counted differently).
+- A copy gets fresh `createdAt` and `updatedAt`; a replacement gets a fresh `updatedAt` (the concurrency version, so an edit form opened before the restore cannot overwrite it) and keeps the file's other data.
 - The all-trips file is named `travel-planner-todos-<date>.json`.
 
 ---
@@ -160,7 +160,7 @@ Tasks 1, 2 and 3 touch disjoint files and can run in parallel (at most two at a 
 - [ ] **Step 1: Write the failing tests** in `src/domain/backup.test.ts` (use `testDeps()` and `lisbonTrip()` from `src/test/fixtures.ts`):
   - `planImport` keeps a new trip as is with `expectedUpdatedAt: null`.
   - `'copy'` gives a new id from `deps.createId()`, `name` `"Lisboa (copia)"` (from `tripDisplayName`, so a trip named "Mi escapada" becomes "Mi escapada (copia)"), and `createdAt` and `updatedAt` equal to `deps.now().toISOString()`, with `expectedUpdatedAt: null`; activities, stays, notes and contacts are deep-equal to the original.
-  - `'replace'` keeps the file's trip unchanged with `expectedUpdatedAt` equal to the existing trip's `updatedAt`.
+  - `'replace'` keeps the file's trip with a fresh `updatedAt` and `expectedUpdatedAt` equal to the existing trip's `updatedAt`.
   - an existing id with no choice is planned as a copy.
   - planning the same incoming trip as a copy twice (two calls) gives two different ids.
   - `conflictingTrips` returns only trips whose id exists, in file order.
@@ -209,7 +209,7 @@ Tasks 1, 2 and 3 touch disjoint files and can run in parallel (at most two at a 
 **Interfaces:**
 - Consumes: `parseStoredData`, `serializeStoredData`, `CURRENT_SCHEMA_VERSION`.
 - Produces:
-  - `MAX_BACKUP_BYTES = 5 * 1024 * 1024`
+  - `MAX_BACKUP_BYTES = 20 * 1024 * 1024`
   - `type BackupRejection = { kind: 'not-a-backup' } | { kind: 'newer-version' } | { kind: 'invalid'; tripName: string | null } | { kind: 'empty' } | { kind: 'too-large' }`
   - `parseBackup(text: string): { ok: true; trips: Trip[] } | { ok: false; rejection: BackupRejection }`
   - `serializeBackup(trips: readonly Trip[]): string`: the stored envelope at the current version.
@@ -267,7 +267,7 @@ Tasks 1, 2 and 3 touch disjoint files and can run in parallel (at most two at a 
   - Strings, exact: `importOpen` "Importar copia", `importEmpty` "Importar una copia", `dialogTitle` "Importar copia", `summary(s)` "2 viajes · 18 actividades · 4 ideas · 3 estancias" (singular forms, zero counts omitted except trips), `asCopy` "Importar como copia", `replace` "Reemplazar el actual", `replaceWarning(name)` "Se perderán los datos actuales de «Lisboa» en este navegador.", `confirm` "Importar", `cancel` "Cancelar", `imported(n)` "1 viaje importado" / "N viajes importados", `conflict` "Algún viaje ha cambiado mientras tanto. Cierra y vuelve a importar la copia.", and the rejections: `notABackup` "Este archivo no es una copia de Travel Planner.", `newerVersion` "Esta copia es de una versión más nueva de Travel Planner. Actualiza la app para importarla.", `invalid` "La copia tiene datos que no son válidos.", `invalidTrip(name)` "Revisa el viaje «Lisboa».", `empty` "Esta copia no contiene viajes.", `tooLarge` "Este archivo es demasiado grande para ser una copia de Travel Planner.".
 
 - [ ] **Step 1: Write the failing tests** with `userEvent.upload` on the input (labelled through the button's text) and `new File([text], 'copia.json', { type: 'application/json' })`:
-  - each rejection shows its alert, has focus, and `listTrips` is unchanged; a file over 5 MB (a `File` whose `size` is stubbed with `Object.defineProperty`) shows the too-large message without reading.
+  - each rejection shows its alert, has focus, and `listTrips` is unchanged; a file over 20 MB (a `File` whose `size` is stubbed with `Object.defineProperty`) shows the too-large message without reading.
   - a file with only new trips: the dialog shows the summary, "Importar" adds them, the dialog closes, the status says "2 viajes importados", and focus is on the first imported trip's link.
   - a repeated trip: its fieldset has "Importar como copia" checked; importing adds "Lisboa (copia)" and keeps the original.
   - choosing "Reemplazar el actual" shows the warning text; importing replaces the trip's content.
