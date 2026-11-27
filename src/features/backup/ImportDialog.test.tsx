@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { Link, MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
 import { createTrip, tripSchema, type Trip } from '../../domain'
@@ -156,6 +156,69 @@ describe('importing', () => {
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /Roma/ })).toHaveFocus()
     })
+  })
+
+  it('announces each import, even when the count is the same', async () => {
+    const { user } = await setup([lisboa])
+
+    await user.upload(fileInput(), backupFile([roma]))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: strings.backup.confirm,
+      }),
+    )
+    const status = (await screen.findByText('1 viaje importado')).closest('[role="status"]')
+    if (!status) throw new Error('Status region missing')
+
+    const texts: string[] = []
+    const observer = new MutationObserver(() => texts.push(status.textContent))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+
+    await user.upload(fileInput(), backupFile([oporto]))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: strings.backup.confirm,
+      }),
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Oporto/ })).toBeInTheDocument()
+    })
+    observer.disconnect()
+    expect(texts).toContain('1 viaje importado')
+  })
+
+  it('does not pull focus back to the imported trip when the list reloads later', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const repository = createKeyValueTripRepository(memoryStore())
+    await repository.saveTrip(lisboa)
+    render(
+      <RepositoryContext value={repository}>
+        <RecentlyDeletedProvider>
+          <MemoryRouter>
+            <Link to="/">Inicio</Link>
+            <main>
+              <HomePage />
+            </main>
+          </MemoryRouter>
+        </RecentlyDeletedProvider>
+      </RepositoryContext>,
+    )
+    await screen.findByRole('button', { name: strings.backup.importOpen })
+
+    await user.upload(fileInput(), backupFile([roma]))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: strings.backup.confirm,
+      }),
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Roma/ })).toHaveFocus()
+    })
+
+    const home = screen.getByRole('link', { name: 'Inicio' })
+    await user.click(home)
+    await screen.findByRole('link', { name: /Roma/ })
+    expect(home).toHaveFocus()
   })
 
   it('imports a repeated trip as a copy by default and keeps the original', async () => {

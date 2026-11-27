@@ -38,10 +38,14 @@ describe('parseBackup', () => {
   })
 
   it('names the first invalid trip', () => {
-    const bad = { ...lisbonTrip(), dates: { start: '2026-03-16', end: '2026-03-12' } }
+    const bad = {
+      ...lisbonTrip(),
+      destination: 'Oporto',
+      dates: { start: '2026-03-16', end: '2026-03-12' },
+    }
     expect(rejection(envelope([lisbonTrip(), bad]))).toEqual({
       kind: 'invalid',
-      tripName: bad.destination,
+      tripName: 'Oporto',
     })
   })
 
@@ -61,9 +65,9 @@ describe('parseBackup', () => {
     })
   })
 
-  it('rejects two trips with the same id, naming the first duplicate', () => {
+  it('rejects two trips with the same id, naming the first trip with that id', () => {
     const first = lisbonTrip()
-    const second = { ...lisbonTrip(), id: first.id }
+    const second = { ...lisbonTrip(), id: first.id, destination: 'Oporto' }
     expect(rejection(envelope([first, second]))).toEqual({
       kind: 'invalid',
       tripName: first.destination,

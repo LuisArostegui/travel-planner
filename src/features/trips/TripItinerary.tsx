@@ -492,7 +492,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
           >
             {strings.trip.edit} <span className="sr-only">{name}</span>
           </Link>
-          <ExportButton scope={{ tripId: trip.id }} />
+          <ExportButton scope={{ tripId: trip.id }} inRow />
           {trip.dates && (
             <button
               type="button"

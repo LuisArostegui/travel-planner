@@ -19,10 +19,13 @@ export function ExportButton({
   scope,
   onExported,
   className = '',
+  inRow = false,
 }: {
   scope: Scope
   onExported?: () => void
   className?: string
+  /** Lay the button, status and error out in the caller's flex-wrap row (no wrapper of its own). */
+  inRow?: boolean
 }) {
   const repository = useTripRepository()
   const [result, setResult] = useState<'done' | { error: unknown } | null>(null)
@@ -59,7 +62,9 @@ export function ExportButton({
   }
 
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${className}`}>
+    <div
+      className={inRow ? 'contents' : `flex flex-wrap items-center gap-x-3 gap-y-2 ${className}`}
+    >
       <button
         type="button"
         onClick={() => {
@@ -69,11 +74,19 @@ export function ExportButton({
       >
         {scope === 'all' ? strings.backup.exportAll : strings.backup.exportOne}
       </button>
-      <p role="status" className="text-meta text-pizarra">
+      {/* In a shared row the result goes on its own last line, so it never moves the actions;
+          the empty region stays rendered (announced reliably) and gives back its gap. */}
+      <p
+        role="status"
+        className={`text-meta text-pizarra ${inRow ? 'order-last basis-full empty:-mt-2' : ''}`}
+      >
         {result === 'done' ? strings.backup.exported : ''}
       </p>
       {typeof result === 'object' && result && (
-        <ErrorMessage title={strings.backup.exportFailedTitle} className="basis-full">
+        <ErrorMessage
+          title={strings.backup.exportFailedTitle}
+          className={inRow ? 'order-last basis-full' : 'basis-full'}
+        >
           {writeFailureText(result.error, '', strings.backup.exportFailed)}
         </ErrorMessage>
       )}

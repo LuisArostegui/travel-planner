@@ -49,6 +49,11 @@ export function HomePage() {
   const [backupKey, setBackupKey] = useState(0)
   const [restored, setRestored] = useState<Trip | null>(null)
   const [imported, setImported] = useState<Trip[] | null>(null)
+  // The trip whose link takes focus once after an import; cleared so later reloads leave focus alone.
+  const [focusImported, setFocusImported] = useState<string | null>(null)
+  // Written trips waiting one commit before they are announced, so a repeat import with the same
+  // count still changes the live region's text.
+  const [toAnnounce, setToAnnounce] = useState<Trip[] | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const { trip: offered } = useRecentlyDeleted()
   const [toastCovers, setToastCovers] = useState<number | null>(null)
@@ -83,18 +88,30 @@ export function HomePage() {
     list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${restored.id}"]`)?.focus()
   }, [trips.status, restored])
 
-  // Same after an import: the first imported trip's link takes focus once the list is back.
-  const firstImported = imported?.[0]
+  // Same after an import: the first imported trip's link takes focus once the list is back, and
+  // only once, so a later reload does not take focus back.
   useEffect(() => {
-    if (trips.status !== 'success' || !firstImported) return
-    list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${firstImported.id}"]`)?.focus()
-  }, [trips.status, firstImported])
+    if (trips.status !== 'success' || !focusImported) return
+    list.current?.querySelector<HTMLAnchorElement>(`a[href="/trips/${focusImported}"]`)?.focus()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot focus target
+    setFocusImported(null)
+  }, [trips.status, focusImported])
+
+  // Second commit of an import: the cleared region gets its text, so it is announced every time.
+  useEffect(() => {
+    if (!toAnnounce) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate second commit
+    setImported(toAnnounce)
+    setToAnnounce(null)
+  }, [toAnnounce])
 
   function handleImported(written: Trip[]) {
     // The list unmounts while it reloads: park focus on the heading until the link exists.
     document.querySelector<HTMLElement>('main h1')?.focus()
     setRestored(null)
-    setImported(written)
+    setImported(null)
+    setToAnnounce(written)
+    setFocusImported(written[0]?.id ?? null)
     setRefresh((n) => n + 1)
   }
 
@@ -115,6 +132,8 @@ export function HomePage() {
           // The list unmounts while it reloads: park focus on the heading until the link exists.
           document.querySelector<HTMLElement>('main h1')?.focus()
           setImported(null)
+          setToAnnounce(null)
+          setFocusImported(null)
           setRestored(trip)
           setRefresh((n) => n + 1)
         }}
@@ -137,6 +156,7 @@ export function HomePage() {
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <LastBackup refreshKey={backupKey} />
                 <ExportButton
+                  inRow
                   scope="all"
                   onExported={() => {
                     setBackupKey((n) => n + 1)

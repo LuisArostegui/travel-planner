@@ -157,7 +157,7 @@ export function ImportDialog({
                   {value === 'copy' ? copy.asCopy : copy.replace}
                 </label>
               ))}
-              <p role="status" className="font-bold wrap-anywhere empty:hidden">
+              <p role="status" className="font-bold wrap-anywhere empty:-mt-1">
                 {choice === 'replace' ? copy.replaceWarning(lostName) : ''}
               </p>
             </fieldset>
