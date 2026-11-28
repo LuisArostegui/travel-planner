@@ -1,6 +1,6 @@
 # TP-16, TP-17, TP-25, TP-18: MVP release
 
-Status: design written on `feat/tp-16-17-25-18-mvp` (2026-11-28) from `main` at `1d5f345` (PR #20). The owner asked for the four tickets in one session and to keep working after the plan; calls marked "(Claude)" are proposals the owner can still change. Builds on the [vision](vision.md) (success criteria 1–5), [user journeys](user-journeys.md) (offline requirements), [architecture](architecture.md) and [design foundations](design-foundations.md). Decisions D-34, D-53 and D-64 apply.
+Status: implemented on `feat/tp-16-17-25-18-mvp` (2026-11-28) from `main` at `1d5f345` (PR #20). The owner asked for the four tickets in one session and to keep working after the plan; calls marked "(Claude)" are proposals the owner can still change. Builds on the [vision](vision.md) (success criteria 1–5), [user journeys](user-journeys.md) (offline requirements), [architecture](architecture.md) and [design foundations](design-foundations.md). Decisions D-34, D-53 and D-64 apply.
 
 ## Why
 
@@ -91,7 +91,20 @@ Photos, PDFs, embedded maps, to-do lists and sync (later tickets). No backend, a
 
 ## Audit findings (TP-17)
 
-Filled in during the audit.
+Run on 2026-11-28 with `e2e/a11y.spec.ts` (Chromium desktop and WebKit with the iPhone 13 profile) plus scripted keyboard and screenshot passes. Automated evidence only; see "Not covered" below.
+
+| # | Finding | Where | Fix | Evidence |
+| --- | --- | --- | --- | --- |
+| 1 | After quick-add saves, leaving the cleared "Nombre" field showed "Escribe un nombre…", shifting the panel so a mouse click on "Cerrar" or another day's button was lost | `useActivityForm` | A field shows its blur error only after the person has changed it; submit still shows all errors | RTL tests in `ActivityManagement.test.tsx` (found by the TP-16 journeys) |
+| 2 | At 360 px with text at 200 %, "Añadir la primera actividad" was wider than its column (page 397 px wide) | `TripDaySection` | The pill may wrap (`max-w-full`, `wrap-anywhere`), icon keeps its size | `text at 200 % at 360 px` on both engines |
+| 3 | Tab reaches the calendar button inside a native date field; Chromium then matches only `:focus-within` and showed a thin native ring instead of D-44 | `index.css` | Date fields get the D-44 focus style on `:focus-within` | `keyboard` test checks an outline on every Tab stop |
+| 4 | The route line drawing itself (D-64) was pending | `TripDaySection`, `index.css` | CSS-only `scaleY` per day segment, staggered up to 12 days, only under `prefers-reduced-motion: no-preference` | `motion` tests: `route-draw` runs; with reduced motion no animation lasts over 1 ms |
+
+Passing without changes: axe (WCAG 2.0–2.2 A/AA tags) reports no serious or critical issue on My trips (empty and with a trip), New trip with errors, the trip page, quick-add open, an expanded stop, the delete dialog and the import dialog; no horizontal scroll at 360, 390, 768, 1024, 1280 and 1440 px on the three screens. When a modal dialog is open only the dialog is audited (the page behind is inert), after its entry transition ends.
+
+Kept as is (Claude): the "Hoy" heading focused by the app shows no ring, like every `h1` (architecture, "Layout and navigation").
+
+**Not covered without the owner:** VoiceOver and Safari on a real iPhone, Dynamic Type, Android TalkBack, Lighthouse on a real phone. WebKit in Playwright is the same engine as Safari but not Safari on iOS.
 
 ## Left to the builder
 
