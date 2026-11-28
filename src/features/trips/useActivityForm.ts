@@ -46,6 +46,10 @@ export function useActivityForm(
   const [values, setValues] = useState<ActivityFormValues>(initial)
   // Field names, plus `link:<id>` for each link row the person has left.
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
+  // Fields the person has changed since the form opened or was reset. Leaving a field they never
+  // touched shows no error (TP-17): after an add, "Nombre" is cleared and keeps focus, and a
+  // "required" error on blur would shift the panel under the pointer and swallow the click.
+  const changed = useRef(new Set<string>())
   const linkInputs = useRef(new Map<string, HTMLInputElement>())
   const title = useRef<HTMLInputElement>(null)
   const time = useRef<HTMLInputElement>(null)
@@ -77,10 +81,12 @@ export function useActivityForm(
       // What is being saved is what stays on screen: no edits until the save settles.
       if (lockedRef.current) return
       const { value } = event.target
+      changed.current.add(field)
       setValues((current) => ({ ...current, [field]: value }))
     }
 
   const blur = (field: ActivityField) => () => {
+    if (!changed.current.has(field)) return
     setShown((current) => new Set([...current, field]))
   }
 
@@ -100,6 +106,7 @@ export function useActivityForm(
   }
 
   function reset() {
+    changed.current.clear()
     setValues(initial)
     setShown(new Set())
   }
