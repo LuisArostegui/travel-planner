@@ -15,36 +15,39 @@ export function UpdatePrompt() {
     onRegisteredSW(_url, registration) {
       if (!registration) return
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') void registration.update()
+        // Offline the check can only fail, so skip it; any other failure waits for the next return.
+        if (document.visibilityState !== 'visible' || !navigator.onLine) return
+        registration.update().catch(() => undefined)
       })
     },
   })
 
-  if (!needRefresh) return null
+  // The live region stays mounted and only its content changes, so screen readers announce it.
   return (
-    <div
-      role="status"
-      className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-grava bg-papel p-3 text-meta text-abismo"
-    >
-      <p className="min-w-0 flex-1 basis-48 wrap-break-word">{strings.update.message}</p>
-      <div className="flex flex-wrap gap-1">
-        <button
-          type="button"
-          className={`${ui.secondaryAction} bg-abismo text-papel hover:no-underline`}
-          onClick={() => void updateServiceWorker(true)}
-        >
-          {strings.update.apply}
-        </button>
-        <button
-          type="button"
-          className={ui.secondaryAction}
-          onClick={() => {
-            setNeedRefresh(false)
-          }}
-        >
-          {strings.update.later}
-        </button>
-      </div>
+    <div role="status">
+      {needRefresh && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-grava bg-papel p-3 text-meta text-abismo">
+          <p className="min-w-0 flex-1 basis-48 wrap-break-word">{strings.update.message}</p>
+          <div className="flex flex-wrap gap-1">
+            <button
+              type="button"
+              className={`${ui.secondaryAction} bg-abismo text-papel hover:no-underline`}
+              onClick={() => void updateServiceWorker(true)}
+            >
+              {strings.update.apply}
+            </button>
+            <button
+              type="button"
+              className={ui.secondaryAction}
+              onClick={() => {
+                setNeedRefresh(false)
+              }}
+            >
+              {strings.update.later}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

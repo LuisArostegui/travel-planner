@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { strings } from '../shared/strings'
 import { pwaStub } from '../test/pwaRegisterStub'
 import { UpdatePrompt } from './UpdatePrompt'
@@ -8,12 +8,27 @@ import { UpdatePrompt } from './UpdatePrompt'
 describe('UpdatePrompt', () => {
   beforeEach(() => {
     pwaStub.needRefresh = false
+    pwaStub.registration = undefined
     pwaStub.updateServiceWorker.mockClear()
   })
 
-  it('is hidden when there is no new version', () => {
+  it('keeps an empty live region when there is no new version', () => {
     render(<UpdatePrompt />)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('checks for a new version on return to the app, only when online', () => {
+    const update = vi.fn().mockResolvedValue(undefined)
+    pwaStub.registration = { update } as unknown as ServiceWorkerRegistration
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(<UpdatePrompt />)
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(update).not.toHaveBeenCalled()
+
+    onLine.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(update).toHaveBeenCalledTimes(1)
   })
 
   it('offers the update when a new version is waiting', () => {
@@ -36,7 +51,7 @@ describe('UpdatePrompt', () => {
     pwaStub.needRefresh = true
     render(<UpdatePrompt />)
     await userEvent.click(screen.getByRole('button', { name: strings.update.later }))
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     expect(pwaStub.updateServiceWorker).not.toHaveBeenCalled()
   })
 })

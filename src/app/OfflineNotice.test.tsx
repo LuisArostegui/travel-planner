@@ -10,10 +10,12 @@ function setOnline(value: boolean) {
 describe('OfflineNotice', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('renders nothing while online', () => {
+  // The live region is always there and only its content changes, so screen readers (VoiceOver
+  // included) announce the notice; a region inserted already filled is often not read.
+  it('keeps an empty live region while online', () => {
     setOnline(true)
     render(<OfflineNotice />)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('shows the notice when the app starts offline', () => {
@@ -34,6 +36,6 @@ describe('OfflineNotice', () => {
       setOnline(true)
       window.dispatchEvent(new Event('online'))
     })
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 })

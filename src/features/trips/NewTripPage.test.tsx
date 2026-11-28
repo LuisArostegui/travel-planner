@@ -468,7 +468,7 @@ describe('New trip (/trips/new)', () => {
     const saving = screen.getByRole('button', { name: 'Guardando…' })
     expect(saving).toHaveAttribute('aria-disabled', 'true')
     expect(saving).not.toBeDisabled()
-    expect(screen.getByRole('status')).toHaveTextContent('Guardando…')
+    expect(screen.getAllByRole('status').some((el) => el.textContent === 'Guardando…')).toBe(true)
     const cancels = screen.getAllByRole('link', { name: 'Cancelar' })
     expect(cancels).toHaveLength(2)
     for (const cancel of cancels) {

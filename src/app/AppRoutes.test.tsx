@@ -146,7 +146,7 @@ describe('Trip (/trips/:tripId)', () => {
   it('shows a loading message, then the trip', async () => {
     renderAt(`/trips/${porto.id}`, await repositoryWith([porto]))
 
-    expect(screen.getByRole('status')).toHaveTextContent('Cargando el viaje…')
+    expect(screen.getByText('Cargando el viaje…')).toHaveAttribute('role', 'status')
     expect(await screen.findByRole('heading', { level: 1, name: 'Oporto' })).toBeVisible()
     expect(screen.getByText('Sin fechas')).toBeVisible()
   })

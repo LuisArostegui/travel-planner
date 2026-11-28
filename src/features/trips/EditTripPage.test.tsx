@@ -601,7 +601,7 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
     const { repository } = spiedRepository()
     renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')
 
-    expect(screen.getByRole('status')).toHaveTextContent('Cargando el viaje…')
+    expect(screen.getByText('Cargando el viaje…')).toHaveAttribute('role', 'status')
     expect(
       await screen.findByRole('heading', { level: 1, name: 'No encontramos este viaje' }),
     ).toBeVisible()
