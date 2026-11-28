@@ -127,6 +127,26 @@
     }
   }
 
+  /* The route draws itself when a trip opens (D-64): each day's segment grows downwards,
+     one day after the other. A transform only, so nothing moves and the jump to today is
+     unaffected. Under reduced motion the segments are simply there. */
+  @media (prefers-reduced-motion: no-preference) {
+    .route-segment {
+      transform-origin: top;
+      animation: route-draw 360ms ease-out both;
+      animation-delay: calc(var(--route-step, 0) * 90ms);
+    }
+  }
+
+  @keyframes route-draw {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
   @keyframes stop-attach {
     from {
       box-shadow: 0 0 0 6px var(--color-senal);
