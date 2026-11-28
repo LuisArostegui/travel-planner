@@ -39,9 +39,7 @@ export async function addActivity(
   if (activity.time) await day.getByRole('textbox', { name: /^Hora/ }).fill(activity.time)
   await day.getByRole('button', { name: 'Añadir', exact: true }).click()
   await expect(day.getByRole('heading', { level: 3, name: activity.title })).toBeVisible()
-  // Escape closes the panel. Clicking "Cerrar" or another day's button with a mouse right after a
-  // save fails: the empty, focused name field blurs, its error appears and shifts the layout
-  // under the pointer, so the click is lost (see the report; a real app bug).
+  // Escape closes the panel and returns focus to its opener (D-66).
   await name.press('Escape')
   await expect(name).toBeHidden()
 }
