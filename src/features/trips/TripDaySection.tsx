@@ -63,7 +63,7 @@ function PlusIcon({ className }: { className: string }) {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className={`size-5 fill-none stroke-3 ${className}`}
+      className={`size-5 shrink-0 fill-none stroke-3 ${className}`}
       strokeLinecap="round"
     >
       <path d="M12 5v14M5 12h14" />
@@ -264,7 +264,7 @@ export function TripDaySection({
                     onClick={(event) => {
                       openAdd(event.currentTarget)
                     }}
-                    className="mt-1 inline-flex min-h-11 items-center gap-2 self-start rounded-full bg-abismo px-4 font-bold text-papel aria-disabled:cursor-not-allowed aria-disabled:bg-pizarra"
+                    className="mt-1 inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-full bg-abismo px-4 text-left font-bold text-papel wrap-anywhere aria-disabled:cursor-not-allowed aria-disabled:bg-pizarra"
                   >
                     <PlusIcon className="stroke-senal" />
                     {strings.activity.addFirst}
