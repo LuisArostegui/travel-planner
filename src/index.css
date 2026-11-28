@@ -99,6 +99,18 @@
       0 0 0 11px var(--color-senal);
   }
 
+  /* Native date fields (TP-17): Tab moves through their day, month and year and their calendar
+     button inside the field. On that button Chromium matches neither :focus nor :focus-visible on
+     the field, only :focus-within, and draws a thin native ring. Text fields show focus on any
+     focus too, so this matches them. */
+  input[type='date']:focus-within {
+    outline: 3px solid var(--color-abismo);
+    outline-offset: 2px;
+    box-shadow:
+      0 0 0 2px var(--color-papel),
+      0 0 0 11px var(--color-senal);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
