@@ -16,6 +16,14 @@ export const strings = {
     home: 'Travel Planner, ir a Mis viajes',
     newTrip: 'Nuevo viaje',
   },
+  offline: {
+    notice: 'Sin conexión. Tus viajes están disponibles; los enlaces y mapas necesitan conexión.',
+  },
+  update: {
+    message: 'Hay una versión nueva de Travel Planner.',
+    apply: 'Actualizar',
+    later: 'Más tarde',
+  },
   home: {
     title: 'Mis viajes',
     intro: 'Organiza cada viaje día a día, como una ruta.',

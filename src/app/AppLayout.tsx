@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { strings } from '../shared/strings'
 import { ui } from '../shared/ui'
+import { OfflineNotice } from './OfflineNotice'
+import { UpdatePrompt } from './UpdatePrompt'
 
 function RouteMark() {
   return (
@@ -66,6 +68,10 @@ export function AppLayout() {
           </NavLink>
         </nav>
       </header>
+      <div className={ui.page}>
+        <OfflineNotice />
+        <UpdatePrompt />
+      </div>
       <main
         id="main"
         ref={mainRef}
