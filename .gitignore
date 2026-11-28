@@ -153,3 +153,9 @@ vite.config.ts.timestamp-*
 .claude/*
 !.claude/agents/
 !.claude/skills/
+
+# Playwright, PWA dev output and Wrangler local state
+playwright-report/
+test-results/
+dev-dist/
+.wrangler/
