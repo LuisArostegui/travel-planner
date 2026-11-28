@@ -108,7 +108,7 @@ export function ActivityFindBar({
         </div>
       </fieldset>
 
-      <div className="flex flex-col gap-1 md:w-48">
+      <div className="flex flex-col gap-1 md:w-fit md:min-w-48">
         <label htmlFor="activity-sort" className="text-meta font-bold">
           {copy.sortLabel}
         </label>

@@ -184,7 +184,8 @@ export function TripFormFields({
         {datesNotice?.children}
       </fieldset>
 
-      <div className="mt-6 md:max-w-xs">
+      {/* Grows with the longest currency name, so large text is never clipped. */}
+      <div className="mt-6 md:w-fit md:min-w-xs">
         <label htmlFor={ids.currency} className="font-bold">
           {copy.currencyLabel}
         </label>

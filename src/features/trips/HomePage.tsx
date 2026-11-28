@@ -160,7 +160,7 @@ export function HomePage() {
                 setBackupKey((n) => n + 1)
               }}
             />
-            <ImportButton label={strings.backup.importOpen} onImported={handleImported} />
+            <ImportButton inRow label={strings.backup.importOpen} onImported={handleImported} />
           </div>
         )}
         {/* The import result stays visible: a replacement can leave the list looking the same. */}

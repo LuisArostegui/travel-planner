@@ -35,9 +35,12 @@ function rejectionText(rejection: BackupRejection): string {
 export function ImportButton({
   label,
   onImported,
+  inRow = false,
 }: {
   label: string
   onImported: (trips: Trip[]) => void
+  /** Lay the button and alert out in the caller's flex-wrap row (no wrapper of its own). */
+  inRow?: boolean
 }) {
   const repository = useTripRepository()
   const input = useRef<HTMLInputElement>(null)
@@ -93,7 +96,7 @@ export function ImportButton({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div className={inRow ? 'contents' : 'flex flex-wrap items-center gap-x-3 gap-y-2'}>
       <button
         ref={button}
         type="button"
@@ -115,8 +118,9 @@ export function ImportButton({
           void handlePick(event)
         }}
       />
+      {/* In a shared row the alert goes on its own last line, so it never moves the actions. */}
       {rejected && (
-        <ImportAlert focusRef={alert} className="basis-full">
+        <ImportAlert focusRef={alert} className={inRow ? 'order-last basis-full' : 'basis-full'}>
           {rejected.text}
         </ImportAlert>
       )}
