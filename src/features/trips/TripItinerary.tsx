@@ -36,6 +36,7 @@ import { PageTitle } from '../../shared/PageTitle'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { StayDialog, type StayDialogMode } from './StayDialog'
@@ -48,6 +49,9 @@ import { ExportButton } from '../backup/ExportButton'
 import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
 import { useTripWrites, type WriteResult } from './useTripWrites'
+
+/** Longest route drawing: 360 ms per segment plus 12 staggered steps of 90 ms (index.css). */
+const ROUTE_DRAW_MS = 1500
 
 /** A trip can span millions of days; the route draws at most this many (TP-12). */
 export const ROUTE_DAY_LIMIT = 366
@@ -100,6 +104,18 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   const { find } = findControls
   // An undated trip has no route: it opens on Ideas (D-29).
   const [tab, setTab] = useState<TripTab>(loaded.dates ? 'route' : 'ideas')
+  // The route draws itself once, when the trip opens (D-64). Phone tabs hide the route with
+  // display: none, which would restart the CSS animation on every return to "Ruta", so the
+  // animation is switched off once the longest stagger has finished.
+  const [routeDrawn, setRouteDrawn] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setRouteDrawn(true)
+    }, ROUTE_DRAW_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [])
   // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
   const [placing, setPlacing] = useState<{
     idea: Activity
@@ -565,7 +581,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             onReload={onReload}
           />
         </div>
-        <div className={`min-w-0 ideas:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}>
+        <div
+          data-route={routeDrawn ? 'drawn' : 'drawing'}
+          className={`min-w-0 ideas:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}
+        >
           {trip.dates ? (
             <>
               <ol role="list" aria-label={strings.trip.routeLabel}>

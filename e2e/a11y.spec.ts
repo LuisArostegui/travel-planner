@@ -12,7 +12,7 @@ async function expectNoSeriousViolations(page: Page, screen: string): Promise<vo
   // With a modal dialog open the page behind it is inert and dimmed by the backdrop, so only the
   // dialog is audited (axe would otherwise measure contrast through the backdrop).
   // Let entry transitions (the dialog fades in on desktop) finish, so contrast is measured at rest.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
   const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS)
   if (await page.locator('dialog[open]').count()) builder.include('dialog[open]')
   const { violations } = await builder.analyze()
@@ -163,6 +163,30 @@ test.describe('motion', () => {
       document.getAnimations().map((a) => (a as CSSAnimation).animationName),
     )
     expect(names).toContain('route-draw')
+  })
+
+  test('switching tabs on a phone does not draw the route again', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const id = await planPorto(page)
+    await page.goto(`/trips/${id}`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Oporto')
+    // Let the opening animation finish, then go to Ideas and back to Ruta.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
+    await page.waitForTimeout(1600)
+    const tabs = page
+      .getByRole('navigation')
+      .filter({ has: page.getByRole('button', { name: 'Ideas' }) })
+    await tabs.getByRole('button', { name: 'Ideas' }).click()
+    await tabs.getByRole('button', { name: 'Ruta' }).click()
+    const running = await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (a) => (a as CSSAnimation).animationName === 'route-draw' && a.playState === 'running',
+          ).length,
+    )
+    expect(running).toBe(0)
   })
 
   test.describe('with reduced motion', () => {
