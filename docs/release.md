@@ -16,7 +16,7 @@ Status: written in TP-18 (2026-11-28). Hosting: Cloudflare Pages, direct upload 
 | URL | `https://travel-planner-<suffix>.pages.dev` (the exact name is assigned when the project is created; recorded below after the first deploy) |
 | HTTPS | Always on for `*.pages.dev` |
 | Deep links | No top-level `404.html`, so Pages serves `index.html` for any path that is not a file (its single-page-app default). `/trips/<id>` reloads into the app |
-| Headers | `public/_headers`: `no-cache` for `index.html`, `sw.js`, `registerSW.js` and the manifest so updates are found; `immutable` for `/assets/*` |
+| Headers | `public/_headers`: `no-cache` for `/` (Pages serves `index.html` there), `sw.js` and the manifest so updates are found; `immutable` for `/assets/*` |
 
 ## Deploy
 
@@ -32,7 +32,7 @@ npm run deploy
 ## Checks after each deploy
 
 1. `curl -sI <URL>` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: both `200`, `content-type: text/html`, served over HTTPS.
-2. `curl -sI <URL>/sw.js` and `<URL>/manifest.webmanifest`: `200` with `cache-control: no-cache`.
+2. `curl -sI <URL>/sw.js` and `<URL>/manifest.webmanifest`: `200` with `cache-control: no-cache`. Check once that the service worker installs although Pages redirects `/index.html` to `/` (the offline E2E with `BASE_URL`).
 3. End-to-end against the real URL: `BASE_URL=<URL> npx playwright test e2e/journeys.spec.ts --project=chromium` (create → save → reload → export).
 4. On the phone: the checks under "Install on iPhone".
 
@@ -49,13 +49,13 @@ A release is ready only when every line has evidence:
 
 ## Install on iPhone
 
-1. Open the URL in **Safari** (other iOS browsers can also add to the home screen from iOS 16.4, but Safari is the reference).
+1. Open the URL in **Safari** (the browser this was planned and will be checked with).
 2. Tap **Compartir** (square with an arrow), then **Añadir a pantalla de inicio**, keep the name "Viajes" and tap **Añadir**.
 3. Open the app from the new icon once **with a connection** and wait a few seconds, so it saves itself for offline use.
 4. To check: turn on **modo avión**, close the app from the app switcher, open it again from the icon. Your trips are there with "Sin conexión" at the top.
 5. When a new version is published, the app shows "Hay una versión nueva" the next time it opens online; tap **Actualizar** when you are not editing.
 
-Data lives only on that phone (in that app). The home-screen app and Safari keep **separate** storage on iOS, so export a backup ("Exportar todo") from one and import it in the other if you used both.
+Data lives only on that phone. On iOS the home-screen app may keep its storage apart from Safari's (to confirm on the device): if trips made in Safari do not appear in the app, export them with "Exportar todo" in Safari and import the file in the app.
 
 ## Deployments
 

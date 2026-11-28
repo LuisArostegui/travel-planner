@@ -84,7 +84,7 @@ Photos, PDFs, embedded maps, to-do lists and sync (later tickets). No backend, a
 
 ### TP-18 deployment
 
-- `public/_headers`: `sw.js`, `registerSW.js`, `manifest.webmanifest` and `index.html` with `Cache-Control: no-cache` so updates are found; `/assets/*` `immutable`. No `404.html`, so Pages serves `index.html` for unknown paths (its single-page-app default) and deep links load.
+- `public/_headers`: `/`, `index.html`, `sw.js` and `manifest.webmanifest` with `Cache-Control: no-cache` so updates are found; `/assets/*` `immutable`. No `404.html`, so Pages serves `index.html` for unknown paths (its single-page-app default) and deep links load.
 - `npm run deploy` = `npm run build && wrangler pages deploy dist --project-name travel-planner --branch main`. The build is reproducible from `npm ci` with the lockfile and Node from `.nvmrc`.
 - After the owner's go-ahead: `wrangler login` (the owner signs in), create the project, deploy, then check on the URL: HTTPS, `/trips/<id>` reload, `sw.js` and manifest served, and create → save → reload → export with Playwright pointed at the URL (`BASE_URL`).
 - Release checklist in `docs/release.md`: `npm run check`, `npm run test:e2e` from a clean checkout, CI green, axe and width checks, manual Safari and device checks, owner review of the success criteria.
@@ -98,7 +98,9 @@ Run on 2026-11-28 with `e2e/a11y.spec.ts` (Chromium desktop and WebKit with the 
 | 1 | After quick-add saves, leaving the cleared "Nombre" field showed "Escribe un nombre…", shifting the panel so a mouse click on "Cerrar" or another day's button was lost | `useActivityForm` | A field shows its blur error only after the person has changed it; submit still shows all errors | RTL tests in `ActivityManagement.test.tsx` (found by the TP-16 journeys) |
 | 2 | At 360 px with text at 200 %, "Añadir la primera actividad" was wider than its column (page 397 px wide) | `TripDaySection` | The pill may wrap (`max-w-full`, `wrap-anywhere`), icon keeps its size | `text at 200 % at 360 px` on both engines |
 | 3 | Tab reaches the calendar button inside a native date field; Chromium then matches only `:focus-within` and showed a thin native ring instead of D-44 | `index.css` | Date fields get the D-44 focus style on `:focus-within` | `keyboard` test checks an outline on every Tab stop |
-| 4 | The route line drawing itself (D-64) was pending | `TripDaySection`, `index.css` | CSS-only `scaleY` per day segment, staggered up to 12 days, only under `prefers-reduced-motion: no-preference` | `motion` tests: `route-draw` runs; with reduced motion no animation lasts over 1 ms |
+| 4 | The route line drawing itself (D-64) was pending | `TripDaySection`, `TripItinerary`, `index.css` | CSS-only `scaleY` per day segment, staggered up to 12 days, only under `prefers-reduced-motion: no-preference`, switched off after it plays once so phone tabs do not replay it (review finding) | `motion` tests: `route-draw` runs; with reduced motion no animation lasts over 1 ms |
+
+| 5 | The offline and update bars were inserted already filled, which VoiceOver often does not announce | `OfflineNotice`, `UpdatePrompt` | The `role="status"` region is always mounted and only its content changes | RTL tests (review finding) |
 
 Passing without changes: axe (WCAG 2.0–2.2 A/AA tags) reports no serious or critical issue on My trips (empty and with a trip), New trip with errors, the trip page, quick-add open, an expanded stop, the delete dialog and the import dialog; no horizontal scroll at 360, 390, 768, 1024, 1280 and 1440 px on the three screens. When a modal dialog is open only the dialog is audited (the page behind is inert), after its entry transition ends.
 

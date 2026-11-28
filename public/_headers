@@ -1,5 +1,5 @@
 # Cloudflare Pages response headers (TP-18). Vite copies this file to dist/.
-# The service worker, its registration script, the manifest and the HTML must be
+# The service worker, the manifest and the HTML must be
 # revalidated on every visit so a new version is found (TP-25). Hashed assets never change.
 
 /*
@@ -13,9 +13,6 @@
   Cache-Control: no-cache
 
 /sw.js
-  Cache-Control: no-cache
-
-/registerSW.js
   Cache-Control: no-cache
 
 /manifest.webmanifest
