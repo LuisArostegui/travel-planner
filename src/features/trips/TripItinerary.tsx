@@ -485,10 +485,11 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             {strings.stays.nightsToCover(uncoveredCount)}
           </p>
         )}
-        <div className="mt-4 flex flex-wrap gap-2">
+        {/* Phones: two equal columns with the stay action on its own full row, never a ragged wrap. */}
+        <div className="mt-4 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
           <Link
             to={`/trips/${trip.id}/edit`}
-            className={`${ui.secondaryAction} border-2 border-grava`}
+            className={`${ui.secondaryAction} justify-center border-2 border-grava`}
           >
             {strings.trip.edit} <span className="sr-only">{name}</span>
           </Link>
@@ -501,7 +502,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
               onClick={(event) => {
                 openStay({ kind: 'new' }, event.currentTarget)
               }}
-              className={`${ui.secondaryAction} border-2 border-estancia aria-disabled:cursor-not-allowed`}
+              className={`${ui.secondaryAction} col-span-2 justify-center border-2 border-estancia aria-disabled:cursor-not-allowed`}
             >
               {strings.stays.add}
             </button>

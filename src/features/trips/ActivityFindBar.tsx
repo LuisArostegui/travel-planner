@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { ACTIVITY_CATEGORIES, ACTIVITY_SORTS, isFindActive, type ActivitySort } from '../../domain'
+import { Select } from '../../shared/Select'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import type { ActivityFindControls } from './useActivityFind'
@@ -107,11 +108,11 @@ export function ActivityFindBar({
         </div>
       </fieldset>
 
-      <div className="flex flex-col gap-1 md:w-48">
+      <div className="flex flex-col gap-1 md:w-fit md:min-w-48">
         <label htmlFor="activity-sort" className="text-meta font-bold">
           {copy.sortLabel}
         </label>
-        <select
+        <Select
           id="activity-sort"
           value={find.sort}
           onChange={(event) => {
@@ -124,7 +125,7 @@ export function ActivityFindBar({
               {copy.sorts[sort]}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div
