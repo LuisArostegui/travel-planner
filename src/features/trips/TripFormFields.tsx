@@ -1,6 +1,7 @@
 import { useId, type ReactNode, type Ref } from 'react'
 import { formatShortDate } from '../../shared/format'
 import { AlertIcon } from '../../shared/StatusMessage'
+import { Select } from '../../shared/Select'
 import { strings } from '../../shared/strings'
 import {
   isTripCurrency,
@@ -13,8 +14,9 @@ import type { TripForm } from './useTripForm'
 const copy = strings.newTrip
 
 /** Shared look of text, date and select controls; the error state is driven by `aria-invalid`. */
-const controlClass =
-  'mt-2 block min-h-13 w-full min-w-0 rounded-xl border-2 border-grava bg-papel px-4 text-body placeholder:text-pizarra aria-invalid:border-3 aria-invalid:border-alerta'
+const controlLook =
+  'block min-h-13 w-full min-w-0 rounded-xl border-2 border-grava bg-papel px-4 text-body placeholder:text-pizarra aria-invalid:border-3 aria-invalid:border-alerta'
+const controlClass = `mt-2 ${controlLook}`
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
   const present = ids.filter(Boolean)
@@ -186,7 +188,7 @@ export function TripFormFields({
         <label htmlFor={ids.currency} className="font-bold">
           {copy.currencyLabel}
         </label>
-        <select
+        <Select
           ref={currencyRef}
           id={ids.currency}
           value={values.currency}
@@ -194,14 +196,15 @@ export function TripFormFields({
           aria-disabled={locked || undefined}
           aria-invalid={currencyError ? true : undefined}
           aria-describedby={currencyError ? ids.currencyError : undefined}
-          className={controlClass}
+          className={controlLook}
+          wrapperClassName="mt-2"
         >
           {currencies.map((code) => (
             <option key={code} value={code}>
               {isTripCurrency(code) ? copy.currencies[code] : code}
             </option>
           ))}
-        </select>
+        </Select>
         {currencyError && <FieldError id={ids.currencyError}>{currencyError}</FieldError>}
       </div>
     </>

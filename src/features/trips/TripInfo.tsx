@@ -530,7 +530,7 @@ export function TripInfo({ trip, pending, write, announce, onNotice, onReload }:
       <div
         id={contentId}
         hidden={!expanded}
-        className="flex flex-col gap-6 md:flex-row md:items-start md:gap-12"
+        className="flex flex-col gap-6 md:flex-row md:flex-wrap md:items-start md:gap-x-12"
       >
         {empty && editing === null && <p className="text-pizarra md:basis-full">{copy.empty}</p>}
         <div className="flex min-w-0 flex-col gap-3 md:flex-1">

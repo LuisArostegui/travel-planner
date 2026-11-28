@@ -11,6 +11,7 @@ import {
   type TripDay,
 } from '../../domain'
 import { currencySymbol, formatMoney } from '../../shared/format'
+import { Select } from '../../shared/Select'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { activityValues } from './activityForm'
@@ -190,7 +191,7 @@ function EditFields({
         <label htmlFor={ids.category} className="text-meta font-bold">
           {copy.categoryLabel} {optional}
         </label>
-        <select
+        <Select
           id={ids.category}
           value={values.category}
           onChange={change('category')}
@@ -203,7 +204,7 @@ function EditFields({
               {strings.categories[category]}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor={ids.location} className="text-meta font-bold">

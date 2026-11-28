@@ -151,7 +151,8 @@ export function HomePage() {
       <div ref={list}>
         {trips.status === 'success' && trips.data.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <LastBackup refreshKey={backupKey} />
+            {/* Own line on phones, so both backup buttons stay side by side. */}
+            <LastBackup refreshKey={backupKey} className="max-md:basis-full" />
             <ExportButton
               inRow
               scope="all"

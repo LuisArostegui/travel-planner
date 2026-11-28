@@ -24,7 +24,7 @@ export function ExportButton({
   scope: Scope
   onExported?: () => void
   className?: string
-  /** Lay the button, status and error out in the caller's flex-wrap row (no wrapper of its own). */
+  /** Lay the button, status and error out in the caller's flex-wrap row (no wrapper of its own); the row may be a flex-wrap or a grid. */
   inRow?: boolean
 }) {
   const repository = useTripRepository()
@@ -75,7 +75,7 @@ export function ExportButton({
         onClick={() => {
           void exportNow()
         }}
-        className={`${ui.secondaryAction} border-2 border-grava`}
+        className={`${ui.secondaryAction} justify-center border-2 border-grava`}
       >
         {scope === 'all' ? strings.backup.exportAll : strings.backup.exportOne}
       </button>
@@ -83,14 +83,14 @@ export function ExportButton({
           the empty region stays rendered (announced reliably) and gives back its gap. */}
       <p
         role="status"
-        className={`text-meta text-pizarra ${inRow ? 'order-last basis-full empty:-mt-2' : ''}`}
+        className={`text-meta text-pizarra ${inRow ? 'order-last col-span-full basis-full empty:-mt-2' : ''}`}
       >
         {result === 'done' ? strings.backup.exported : ''}
       </p>
       {result === 'empty' && (
         <ErrorMessage
           title={strings.backup.exportFailedTitle}
-          className={inRow ? 'order-last basis-full' : 'basis-full'}
+          className={inRow ? 'order-last col-span-full basis-full' : 'basis-full'}
         >
           {strings.backup.nothingToExport}
         </ErrorMessage>
@@ -98,7 +98,7 @@ export function ExportButton({
       {typeof result === 'object' && result && (
         <ErrorMessage
           title={strings.backup.exportFailedTitle}
-          className={inRow ? 'order-last basis-full' : 'basis-full'}
+          className={inRow ? 'order-last col-span-full basis-full' : 'basis-full'}
         >
           {writeFailureText(result.error, '', strings.backup.exportFailed)}
         </ErrorMessage>
