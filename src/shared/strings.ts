@@ -246,6 +246,19 @@ export const strings = {
       nameRequired: 'Escribe un nombre para el contacto.',
     },
   },
+  checklist: {
+    title: 'Tareas',
+    label: 'Nueva tarea',
+    placeholder: 'Ej.: Reservar entradas',
+    add: 'Añadir tarea',
+    adding: 'Guardando…',
+    added: 'Tarea añadida.',
+    empty: 'Apunta lo que quieras dejar hecho antes de salir: reservas, seguros, documentos.',
+    required: 'Escribe una tarea.',
+    saveErrorTitle: 'No se ha podido guardar la tarea',
+    saveErrorKept: 'La lista sigue como estaba.',
+    saveErrorBody: 'La lista sigue como estaba. Vuelve a intentarlo.',
+  },
   contactActions: {
     call: 'Llamar',
     whatsApp: 'WhatsApp',
@@ -461,6 +474,7 @@ export const strings = {
       ideas: (n: number) => (n === 1 ? '1 idea' : `${String(n)} ideas`),
       notes: (n: number) => (n === 1 ? '1 nota' : `${String(n)} notas`),
       contacts: (n: number) => (n === 1 ? '1 contacto' : `${String(n)} contactos`),
+      checklist: (n: number) => (n === 1 ? '1 tarea' : `${String(n)} tareas`),
     },
     summary: (list: string, total: number) =>
       `${total === 1 ? 'Se borrará' : 'Se borrarán'} ${list}.`,

@@ -77,7 +77,7 @@ export function formatRangeEnds(dates: TripDates): readonly [from: string, to: s
   return [dateRange.format(start), dateRange.format(end)]
 }
 
-const deleteKinds = ['activities', 'stays', 'ideas', 'notes', 'contacts'] as const
+const deleteKinds = ['activities', 'stays', 'ideas', 'notes', 'contacts', 'checklist'] as const
 
 /** "Se borrarán 9 actividades, 2 estancias y 4 ideas."; zero counts are left out. */
 export function formatDeleteSummary(

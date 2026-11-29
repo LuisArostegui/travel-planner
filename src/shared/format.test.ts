@@ -87,15 +87,23 @@ describe('formatRangeEnds', () => {
 })
 
 describe('formatDeleteSummary', () => {
-  const none = { activities: 0, stays: 0, ideas: 0, notes: 0, contacts: 0 }
+  const none = { activities: 0, stays: 0, ideas: 0, notes: 0, contacts: 0, checklist: 0 }
 
   it('lists non-zero counts in order', () => {
     expect(formatDeleteSummary({ ...none, activities: 9, stays: 2, ideas: 4 })).toBe(
       'Se borrarán 9 actividades, 2 estancias y 4 ideas.',
     )
-    expect(formatDeleteSummary({ activities: 9, stays: 2, ideas: 4, notes: 2, contacts: 1 })).toBe(
-      'Se borrarán 9 actividades, 2 estancias, 4 ideas, 2 notas y 1 contacto.',
-    )
+    expect(
+      formatDeleteSummary({
+        ...none,
+        activities: 9,
+        stays: 2,
+        ideas: 4,
+        notes: 2,
+        contacts: 1,
+        checklist: 3,
+      }),
+    ).toBe('Se borrarán 9 actividades, 2 estancias, 4 ideas, 2 notas, 1 contacto y 3 tareas.')
   })
 
   it('uses singular forms and leaves zeros out', () => {
@@ -103,6 +111,7 @@ describe('formatDeleteSummary', () => {
       'Se borrarán 1 actividad, 1 estancia y 1 idea.',
     )
     expect(formatDeleteSummary({ ...none, ideas: 1 })).toBe('Se borrará 1 idea.')
+    expect(formatDeleteSummary({ ...none, checklist: 1 })).toBe('Se borrará 1 tarea.')
   })
 
   it('says when the trip has nothing inside', () => {
