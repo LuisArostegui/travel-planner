@@ -37,6 +37,7 @@ export function createTrip(input: NewTripInput, deps: CreateDeps = {}): Trip {
     notes: [],
     contacts: [],
     dismissedNights: [],
+    checklist: [],
     createdAt: now,
     updatedAt: now,
   })

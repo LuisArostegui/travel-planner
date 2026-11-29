@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lisbonTrip } from '../test/fixtures'
+import { lisbonTrip, withoutChecklist } from '../test/fixtures'
 import { parseBackup, serializeBackup } from './backupFile'
 import { CURRENT_SCHEMA_VERSION } from './storedData'
 
@@ -31,6 +31,43 @@ describe('parseBackup', () => {
 
   it('rejects a newer schema version', () => {
     expect(rejection('{"schemaVersion": 99, "trips": []}')).toEqual({ kind: 'newer-version' })
+    expect(
+      rejection(`{"schemaVersion": ${String(CURRENT_SCHEMA_VERSION + 1)}, "trips": []}`),
+    ).toEqual({
+      kind: 'newer-version',
+    })
+  })
+
+  it('reads a valid version 1 backup with an empty checklist for each trip', () => {
+    const lisbon = lisbonTrip()
+    const text = JSON.stringify({ schemaVersion: 1, trips: [withoutChecklist(lisbon)] })
+    expect(parseBackup(text)).toEqual({ ok: true, trips: [{ ...lisbon, checklist: [] }] })
+  })
+
+  it('names Oporto when a version 1 backup has a valid Lisboa before an invalid Oporto', () => {
+    const bad = {
+      ...withoutChecklist(lisbonTrip()),
+      destination: 'Oporto',
+      dates: { start: '2026-03-16', end: '2026-03-12' },
+    }
+    const text = JSON.stringify({ schemaVersion: 1, trips: [withoutChecklist(lisbonTrip()), bad] })
+    expect(rejection(text)).toEqual({ kind: 'invalid', tripName: 'Oporto' })
+  })
+
+  it('rejects a version 2 trip without a checklist, naming it', () => {
+    const text = JSON.stringify({ schemaVersion: 2, trips: [withoutChecklist(lisbonTrip())] })
+    expect(rejection(text)).toEqual({ kind: 'invalid', tripName: 'Lisboa' })
+  })
+
+  it('round-trips the tasks and their completion states', () => {
+    const trip = {
+      ...lisbonTrip(),
+      checklist: [
+        { id: '00000000-0000-4000-8000-000000000101', text: 'Reservar entradas', completed: true },
+        { id: '00000000-0000-4000-8000-000000000102', text: 'Pasaporte', completed: false },
+      ],
+    }
+    expect(parseBackup(serializeBackup([trip]))).toEqual({ ok: true, trips: [trip] })
   })
 
   it('rejects a file without trips as empty', () => {

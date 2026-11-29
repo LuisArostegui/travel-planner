@@ -1,5 +1,12 @@
 import { tripSchema, type CreateDeps, type Trip } from '../domain'
 
+/** The shape a version 1 trip had: the same trip without the `checklist` field. */
+export function withoutChecklist(trip: Trip): Omit<Trip, 'checklist'> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { checklist, ...rest } = trip
+  return rest
+}
+
 /** Deterministic ids and clock for domain tests. */
 export function testDeps(start = '2026-03-01T10:00:00.000Z'): Required<CreateDeps> {
   let counter = 0
@@ -63,6 +70,7 @@ export function lisbonTrip(options: { stays?: boolean } = {}): Trip {
     notes: [{ id: createId(), text: 'Llevar adaptador', createdAt: stamp() }],
     contacts: [{ id: createId(), name: 'Ana', phone: '+351 600 000 000', createdAt: stamp() }],
     dismissedNights: ['2026-03-12', '2026-03-13', '2026-03-15'],
+    checklist: [],
     createdAt,
     updatedAt: createdAt,
   })

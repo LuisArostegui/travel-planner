@@ -40,6 +40,8 @@ export interface TripContentCounts {
   stays: number
   notes: number
   contacts: number
+  /** Trip tasks, pending and completed alike. */
+  checklist: number
 }
 
 function sameDates(a: TripDates | null, b: TripDates | null): boolean {
@@ -125,6 +127,7 @@ export function planTripEdit(
     stays,
     notes: trip.notes,
     contacts: trip.contacts,
+    checklist: trip.checklist,
     createdAt: trip.createdAt,
     updatedAt: now().toISOString(),
   })
@@ -139,6 +142,7 @@ export function tripContentCounts(trip: Trip): TripContentCounts {
     stays: trip.stays.length,
     notes: trip.notes.length,
     contacts: trip.contacts.length,
+    checklist: trip.checklist.length,
   }
 }
 

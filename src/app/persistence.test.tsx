@@ -3,17 +3,22 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { lisbonTrip } from '../test/fixtures'
 import { memoryStore } from '../test/memoryStore'
-import { createKeyValueTripRepository, DEFAULT_STORAGE_KEY } from '../persistence'
+import {
+  createKeyValueTripRepository,
+  CURRENT_SCHEMA_VERSION,
+  DEFAULT_STORAGE_KEY,
+} from '../persistence'
 import { strings } from '../shared/strings'
 import { App } from './App'
 
 type Store = ReturnType<typeof memoryStore>
 
 const CORRUPT = '{"schemaVersion":1,"trips":[{'
-const NEWER = '{"schemaVersion":2,"trips":[]}'
+const NEWER = `{"schemaVersion":${String(CURRENT_SCHEMA_VERSION + 1)},"trips":[]}`
 
+/** A stored document at the current version, holding the given trips. */
 function document1(...trips: unknown[]) {
-  return JSON.stringify({ schemaVersion: 1, trips })
+  return JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, trips })
 }
 
 /** Mounts the real App at `path` over `store`; unmounting and mounting again is a reload. */

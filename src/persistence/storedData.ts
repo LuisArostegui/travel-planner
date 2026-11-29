@@ -5,7 +5,7 @@ import { tripSchema, type Trip } from '../domain'
  * Versioned envelope for persisted trips. The same shape will serve JSON backups (TP-15).
  * Bump `CURRENT_SCHEMA_VERSION` and add a migration whenever the stored shape changes.
  */
-export const CURRENT_SCHEMA_VERSION = 1
+export const CURRENT_SCHEMA_VERSION = 2
 
 export interface StoredData {
   schemaVersion: typeof CURRENT_SCHEMA_VERSION
@@ -23,10 +23,31 @@ const storedDataSchema = z
   })
 
 /**
- * Migrations from version N to N + 1, keyed by N. Empty while only version 1 exists.
- * Each one receives unvalidated data and returns the next version's shape.
+ * A version 1 trip had no checklist (TP-26): a missing one reads as an empty list. Anything
+ * else is returned as it is, so validation still rejects a malformed trip.
  */
-const migrations: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {}
+function withEmptyChecklist(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'checklist' in raw) {
+    return raw
+  }
+  return { ...raw, checklist: [] }
+}
+
+/**
+ * Migrations from version N to N + 1, keyed by N. Each one receives unvalidated data and
+ * returns the next version's shape, including its `schemaVersion`. A future version 2 → 3
+ * migration (for example an explicit activity position, see docs/domain-model.md) is added
+ * here the same way.
+ */
+const migrations: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {
+  1: (data) => ({
+    ...data,
+    schemaVersion: 2,
+    trips: Array.isArray(data.trips)
+      ? (data.trips as unknown[]).map(withEmptyChecklist)
+      : data.trips,
+  }),
+}
 
 export type ParseResult =
   | { ok: true; data: StoredData }

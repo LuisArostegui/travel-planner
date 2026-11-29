@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createActivity, createTrip } from '../domain'
-import { testDeps } from '../test/fixtures'
+import { testDeps, withoutChecklist } from '../test/fixtures'
 import {
   CURRENT_SCHEMA_VERSION,
   parseStoredData,
@@ -53,9 +53,42 @@ describe('parseStoredData', () => {
       'invalid-data',
     ],
     ['data from a newer app version', '{"schemaVersion": 99, "trips": []}', 'unsupported-version'],
+    [
+      'a version 2 trip without a checklist',
+      JSON.stringify({ schemaVersion: 2, trips: [withoutChecklist(validTrip())] }),
+      'invalid-data',
+    ],
+    [
+      'a version 3 envelope from a newer app version',
+      '{"schemaVersion": 3, "trips": []}',
+      'unsupported-version',
+    ],
   ])('reports %s as corrupt instead of using it', (_label, raw, reason) => {
     const result = parseStoredData(raw)
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.reason).toBe(reason)
+  })
+
+  it('reads a version 1 envelope with an empty checklist and keeps the other fields', () => {
+    const trip = validTrip()
+    const raw = JSON.stringify({ schemaVersion: 1, trips: [withoutChecklist(trip)] })
+    expect(parseStoredData(raw)).toEqual({
+      ok: true,
+      data: { schemaVersion: 2, trips: [{ ...trip, checklist: [] }] },
+    })
+  })
+
+  it('round-trips a checked and an unchecked task in version 2', () => {
+    const trip = validTrip()
+    const ids = testDeps()
+    const checklist = [
+      { id: ids.createId(), text: 'Reservar entradas', completed: true },
+      { id: ids.createId(), text: 'Pasaporte', completed: false },
+    ]
+    const data: StoredData = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      trips: [{ ...trip, checklist }],
+    }
+    expect(parseStoredData(serializeStoredData(data))).toEqual({ ok: true, data })
   })
 })
