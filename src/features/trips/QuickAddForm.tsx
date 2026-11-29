@@ -142,7 +142,7 @@ export function QuickAddForm({
       // `validateForSubmit` focused the first invalid field, in this order.
       const field = validated.errors.title ? 'title' : validated.errors.time ? 'time' : undefined
       if (field && focusStayedOn(focusedBefore, form.refs[field].current)) {
-        // Cleared first, so the same error is read again on a repeated Enter.
+        // Cleared first, so the same error is read again on a repeated Enter (as the page announce).
         flushSync(() => {
           setAnnounced(undefined)
         })
@@ -160,6 +160,7 @@ export function QuickAddForm({
       if (!mountedRef.current) return
       if (result.ok) {
         form.reset()
+        setAnnounced(undefined)
         titleInput.current?.focus()
         const text = day ? copy.added(day.number) : strings.ideas.added
         announce(added && !matchesRef.current(added) ? strings.find.withHidden(text) : text)
@@ -182,6 +183,10 @@ export function QuickAddForm({
       noValidate
       aria-labelledby={ids.title}
       onSubmit={onSubmit}
+      // Any edit settles what an Enter announced: the field and its error are read as usual.
+      onChange={() => {
+        setAnnounced(undefined)
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !savingRef.current) {
           event.preventDefault()

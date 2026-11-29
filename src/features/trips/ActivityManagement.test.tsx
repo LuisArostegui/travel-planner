@@ -220,6 +220,23 @@ describe('Quick-add activity', () => {
     expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
   })
 
+  it('reads the name error once per Enter, not again on a later blur', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+
+    await user.type(name, '{Enter}')
+    await user.type(name, 'Belém{Enter}')
+    await within(region).findByRole('heading', { name: 'Belém' })
+    const next = await readyName(region)
+    await user.type(next, 'B')
+    await user.clear(next)
+    await user.tab()
+
+    expect(next).toHaveAccessibleDescription('Escribe un nombre para la actividad.')
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+  })
+
   it('announces the time error when Enter is pressed in an incomplete time field', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
     const region = await openFirstOfDay2(user)
