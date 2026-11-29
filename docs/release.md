@@ -14,7 +14,7 @@ Status: written in TP-18 (2026-11-28), moved from Cloudflare Pages to Cloudflare
 | --- | --- |
 | Host | Cloudflare Workers, Worker `travel-planner`, assets only (no Worker script). Config: `wrangler.jsonc` |
 | Deploys | Workers Builds, production branch `main` only. Preview builds and preview URLs are off |
-| URL | None on the first deploy (`workers_dev: false`). After Access protects the Worker, a later change turns on `https://travel-planner.<subdomain>.workers.dev` (recorded below) |
+| URL | `https://travel-planner.<subdomain>.workers.dev` (`workers_dev: true`), behind Access. The account's workers.dev subdomain is in the dashboard (Workers & Pages → Overview) |
 | HTTPS | Always on for `*.workers.dev` |
 | Deep links | `assets.not_found_handling: "single-page-application"`: any path that is not a file gets `index.html` with `200`, so `/trips/<id>` reloads into the app |
 | Headers | `public/_headers` (Workers reads it from `dist/` and does not serve it): `no-cache` for `/`, `/index.html`, `sw.js` and the manifest so PWA updates are found; `no-store` for `/sign-in`; `immutable` for `/assets/*`. SPA-fallback responses (such as `/trips/<id>`) get Workers' default `public, max-age=0, must-revalidate` |
@@ -24,7 +24,9 @@ Workers serves `/index.html` with a `307` to `/` (default `html_handling`). The 
 
 ## Protect it before any URL exists
 
-The rule: no public route exists until Access applies to the Worker with the owner-only policy. `wrangler.jsonc` starts with `"workers_dev": false` and `"preview_urls": false`, so the first deploy creates the Worker without any address.
+The rule: no public route exists until Access applies to the Worker with the owner-only policy. For a new setup, start `wrangler.jsonc` with `"workers_dev": false` and `"preview_urls": false`, so a deploy from the repository creates the Worker without any address.
+
+> **What happened on 2026-11-29.** The dashboard's "Import a repository" flow first created the Worker from a template with the workers.dev route **on**, before Access existed and regardless of `wrangler.jsonc`. Access was applied 7 seconds later and the app itself was deployed after that, so the app was never reachable without Access; only the template's sample page was, for those seconds. The deploy from `main` (with `"workers_dev": false`) did not turn the route off ("No targets deployed"), so `wrangler.jsonc` now says `true` to match it. For a new setup, enable "Protect all Workers" (step 3) **before** importing, or expect that window.
 
 1. **Owner-only policy.** In Cloudflare One (Zero Trust) → Access controls → Policies, add a reusable policy: action **Allow**, include selector **Emails**, value: the owner's exact email address. No other include rules. Make sure a login method that can prove that address is enabled (for example the One-time PIN under Settings → Authentication).
 2. **"Cloudflare account" is not enough on its own.** That selector lets in every member of the Cloudflare account. Use it as the only rule only after checking in Manage account → Members that the owner is the sole member, and check again whenever a member is added: a new member gets in without any change to the Worker. The exact-email policy has no such gap and is the default.
@@ -55,7 +57,7 @@ The rule: no public route exists until Access applies to the Worker with the own
    | Build variables and secrets | none |
 
    Node comes from `.nvmrc`; do not set `NODE_VERSION`. Dependencies install with npm from `package-lock.json`, so that must stay the only lockfile in the repository (no `pnpm-lock.yaml` or `yarn.lock`). `npx wrangler deploy` uses the Wrangler version pinned in `package.json`.
-3. Before pressing **Deploy**, check that `wrangler.jsonc` on `main` has `"workers_dev": false` and `"preview_urls": false`. Then deploy. The first deploy has no URL.
+3. Before pressing **Deploy**, check that `wrangler.jsonc` on `main` has `"preview_urls": false`, and that Access already protects all Workers (see the note in the previous section: the import creates the Worker from a template with the workers.dev route on). Then deploy.
 4. Settings → Build → Branch control: production branch `main`, **Enable Preview Builds** unchecked. Other branches and PRs then build nothing and get no URL.
 5. Apply Access (previous section, step 3) and record the date below.
 
@@ -130,4 +132,4 @@ Data lives only on that phone. On iOS the home-screen app may keep its storage a
 
 | Date | Commit | URL | Access applied | Verified |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| 2026-11-29 | `main` at `157f4f7` (#22, Workers Builds) | `https://travel-planner.<subdomain>.workers.dev` | 13:22:17 UTC, Worker-level application, one Allow policy "Cloudflare account members" (the account has one member, checked through the API) | Through the Cloudflare API: route on, previews off, Builds on `main` only. Unauthenticated `curl` and the iPhone checks still to do (the network used could not reach workers.dev) |

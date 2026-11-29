@@ -1,6 +1,6 @@
 // Cloudflare Workers static assets (TP-18). Workers Builds runs `npx wrangler deploy` on main.
-// See docs/release.md before changing workers_dev or preview_urls: no public URL until
-// Cloudflare Access protects the Worker.
+// See docs/release.md before changing workers_dev or preview_urls: no public URL unless
+// Cloudflare Access protects the Worker (All traffic, owner-only policy).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "travel-planner",
@@ -11,7 +11,7 @@
     // Paths that are not files (such as /trips/:tripId) get index.html, so reloads work.
     "not_found_handling": "single-page-application",
   },
-  // First deploy has no public route. Turn workers_dev on in a later change, once Access applies.
-  "workers_dev": false,
+  // On since 2026-11-29, after Access was applied and checked. Turning it off removes the URL.
+  "workers_dev": true,
   "preview_urls": false,
 }
