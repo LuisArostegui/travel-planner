@@ -78,7 +78,7 @@ async function planExtras(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Guardar contacto' }).click()
   await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
 
-  // One task done and one open, added in this order so position is also covered.
+  // One task done and one open; entry order is asserted in expectExtras.
   const taskBox = page.getByRole('textbox', { name: 'Nueva tarea' })
   for (const task of [EXTRAS.tasks.done, EXTRAS.tasks.open]) {
     await taskBox.fill(task)
@@ -114,7 +114,17 @@ async function expectExtras(page: Page): Promise<void> {
   await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('checkbox', { name: EXTRAS.tasks.done })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: EXTRAS.tasks.open })).not.toBeChecked()
-  await expect(page.getByRole('checkbox')).toHaveCount(2)
+  const list = page.getByRole('region', { name: 'Tareas' }).getByRole('listitem')
+  await expect(list).toHaveText([EXTRAS.tasks.done, EXTRAS.tasks.open])
+  // The completed task keeps its position and is struck through; the open one is not.
+  await expect(page.getByText(EXTRAS.tasks.done, { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  )
+  await expect(page.getByText(EXTRAS.tasks.open, { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'none',
+  )
   await openSection(page, 'Ruta')
 }
 
@@ -208,4 +218,82 @@ test('backup: an invalid file is rejected and changes nothing', async ({ page })
   await expect(page.getByRole('link', { name: /Lisboa/ })).toHaveCount(1)
   await page.reload()
   await expect(page.getByRole('link', { name: /Lisboa/ })).toHaveCount(1)
+})
+
+test('checklist: each trip, dated or not, keeps its own tasks in entry order', async ({ page }) => {
+  const dated = await createTrip(page, TRIP)
+  const addTasks = async (tasks: string[]) => {
+    await openSection(page, 'Info')
+    for (const task of tasks) {
+      await page.getByRole('textbox', { name: 'Nueva tarea' }).fill(task)
+      await page.getByRole('button', { name: 'Añadir tarea' }).click()
+      await expect(page.getByRole('checkbox', { name: task })).toBeVisible()
+    }
+  }
+  const expectTasks = async (tasks: string[]) => {
+    await openSection(page, 'Info')
+    await expect(page.getByRole('region', { name: 'Tareas' }).getByRole('listitem')).toHaveText(
+      tasks,
+    )
+  }
+  const datedTasks = ['Renovar el DNI', 'Contratar seguro', 'Hacer la maleta']
+  const undatedTasks = ['Mirar vuelos', 'Pedir vacaciones']
+  await addTasks(datedTasks)
+
+  const undated = await createTrip(page, { destination: 'Granada' })
+  await addTasks(undatedTasks)
+
+  await page.reload()
+  await expectTasks(undatedTasks)
+  await page.goto(`/trips/${dated}`)
+  await expectTasks(datedTasks)
+  await page.goto(`/trips/${undated}`)
+  await expectTasks(undatedTasks)
+})
+
+test('backup: restoring an MVP (v1) backup shows an empty checklist and keeps the trip', async ({
+  page,
+}) => {
+  const id = '6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f'
+  await page.goto('/')
+  await page.getByLabel('Importar una copia').setInputFiles({
+    name: 'mvp.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        schemaVersion: 1,
+        trips: [
+          {
+            id,
+            destination: 'Sevilla',
+            dates: null,
+            currency: 'EUR',
+            activities: [],
+            stays: [],
+            notes: [],
+            contacts: [
+              {
+                id: '7a1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f',
+                name: EXTRAS.contact.name,
+                createdAt: '2026-05-01T10:00:00.000Z',
+              },
+            ],
+            dismissedNights: [],
+            createdAt: '2026-05-01T10:00:00.000Z',
+            updatedAt: '2026-05-01T10:00:00.000Z',
+          },
+        ],
+      }),
+    ),
+  })
+  const dialog = page.getByRole('dialog', { name: 'Importar copia' })
+  await dialog.getByRole('button', { name: 'Importar', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '1 viaje importado' })).toBeVisible()
+
+  await page.locator(`a[href="/trips/${id}"]`).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Sevilla')
+  await openSection(page, 'Info')
+  await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Tareas' })).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
 })

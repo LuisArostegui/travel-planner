@@ -133,7 +133,13 @@ test.describe('axe: no serious or critical issues', () => {
     // The ring shows once the keyboard is used on it (WebKit ignores a programmatic focus).
     expect(await box.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none')
     await expect(box).toBeFocused()
+    await expect(page.getByText(LONG_TASK)).toHaveCSS('text-decoration-line', 'line-through')
     await expectNoSeriousViolations(page, 'Trip info (task done)')
+
+    await page.keyboard.press('Space')
+    await expect(box).not.toBeChecked()
+    await expect(box).toBeFocused()
+    await expect(page.getByText(LONG_TASK)).toHaveCSS('text-decoration-line', 'none')
   })
 
   test('Import dialog', async ({ page }) => {
