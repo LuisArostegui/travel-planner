@@ -24,6 +24,9 @@ async function expectNoSeriousViolations(page: Page, screen: string): Promise<vo
   expect(serious, `axe on ${screen}`).toEqual([])
 }
 
+const LONG_TASK =
+  'Reservar mesa para la cena de despedida en el restaurante del barrio de la Ribeira con vistas al río'
+
 async function planPorto(page: Page): Promise<string> {
   const id = await createTrip(page, {
     destination: 'Oporto',
@@ -105,6 +108,34 @@ test.describe('axe: no serious or critical issues', () => {
     await expect(dialog).toBeHidden()
   })
 
+  test('Trip info with the checklist', async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await planPorto(page)
+    await page
+      .getByRole('navigation', { name: 'Secciones del viaje' })
+      .getByRole('button', { name: 'Info' })
+      .click()
+    await page.getByRole('textbox', { name: 'Nueva tarea' }).fill(LONG_TASK)
+    await page.getByRole('button', { name: 'Añadir tarea' }).click()
+    const box = page.getByRole('checkbox', { name: LONG_TASK })
+    await expect(box).toBeVisible()
+    await expectNoSeriousViolations(page, 'Trip info (checklist)')
+
+    // Keyboard: the list sits above the form, so Shift+Tab from the field reaches the checkbox.
+    await page.getByRole('textbox', { name: 'Nueva tarea' }).focus()
+    await page.keyboard.press('Shift+Tab')
+    // WebKit's Tab order skips checkboxes unless a system setting is on, so there the checkbox is
+    // focused directly; Space and the focus ring are still exercised by the keyboard.
+    if (browserName === 'webkit') await box.focus()
+    await expect(box).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(box).toBeChecked()
+    // The ring shows once the keyboard is used on it (WebKit ignores a programmatic focus).
+    expect(await box.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none')
+    await expect(box).toBeFocused()
+    await expectNoSeriousViolations(page, 'Trip info (task done)')
+  })
+
   test('Import dialog', async ({ page }) => {
     await page.goto('/')
     await page.getByLabel('Importar una copia').setInputFiles({
@@ -157,6 +188,27 @@ test.describe('responsive', () => {
       })
     })
     await eachScreen(page, id, (label) => expectNoHorizontalScroll(page, `${label} at 200 %`))
+  })
+
+  test('checklist with a long task at 360 px and 200 % text: no horizontal scroll', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+    const id = await planPorto(page)
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.fontSize = '200%'
+      })
+    })
+    await page.goto(`/trips/${id}`)
+    await page
+      .getByRole('navigation', { name: 'Secciones del viaje' })
+      .getByRole('button', { name: 'Info' })
+      .click()
+    await page.getByRole('textbox', { name: 'Nueva tarea' }).fill(LONG_TASK)
+    await page.getByRole('button', { name: 'Añadir tarea' }).click()
+    await expect(page.getByRole('checkbox', { name: LONG_TASK })).toBeVisible()
+    await expectNoHorizontalScroll(page, 'Checklist at 360 px and 200 %')
   })
 })
 
