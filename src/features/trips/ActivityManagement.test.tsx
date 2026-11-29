@@ -190,6 +190,33 @@ describe('Quick-add activity', () => {
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
+  // Enter in the blank "Nombre" leaves focus where it is, so focusing it again is silent: the
+  // error is read through the page status instead.
+  it('announces the name error when Enter is pressed in the blank name field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+
+    await user.type(name, '{Enter}')
+
+    expect(name).toHaveFocus()
+    expect(name).toHaveAccessibleDescription('Escribe un nombre para la actividad.')
+    expect(statusTexts()).toContain('Escribe un nombre para la actividad.')
+  })
+
+  it('does not announce the name error when focus moves to the field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+
+    await user.click(within(region).getByRole('button', { name: 'Añadir' }))
+
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+    await waitFor(() => {
+      expect(name).toHaveFocus()
+    })
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+  })
+
   it('rejects an incomplete time and focuses it', async () => {
     const repository = await repositoryWith([trip])
     const { user } = renderAt(`/trips/${trip.id}`, repository)

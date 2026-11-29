@@ -3,6 +3,7 @@ import { addActivity, type Activity, type Trip, type TripDay } from '../../domai
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { emptyActivityValues } from './activityForm'
+import { announceInvalidSubmit } from './announceInvalidSubmit'
 import { FieldError } from './TripFormFields'
 import { useActivityForm, type ActivityForm } from './useActivityForm'
 import type { ShownFailure, WriteResult } from './useTripWrites'
@@ -131,8 +132,14 @@ export function QuickAddForm({
     // Checked before anything else: a second Enter while the first save is pending is ignored.
     if (savingRef.current) return
     setFailure(undefined)
+    const focusedBefore = document.activeElement
     const validated = form.validateForSubmit()
-    if (!validated.ok) return
+    if (!validated.ok) {
+      // Same order as the fields, the first of which `validateForSubmit` focused.
+      const first = validated.errors.title ?? validated.errors.time
+      if (first) announceInvalidSubmit(focusedBefore, copy.errors[first], announce)
+      return
+    }
     savingRef.current = true
     setSaving(true)
     try {
