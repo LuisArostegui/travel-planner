@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { addActivity, type Activity, type Trip, type TripDay } from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { emptyActivityValues } from './activityForm'
+import { focusStayedOn } from './focusStayedOn'
 import { FieldError } from './TripFormFields'
 import { useActivityForm, type ActivityForm } from './useActivityForm'
 import type { ShownFailure, WriteResult } from './useTripWrites'
@@ -117,6 +119,9 @@ export function QuickAddForm({
   const form = useActivityForm(emptyActivityValues, savingRef, trip.currency)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
+  // The field whose error an Enter left unread (focus already on it); read while it still applies.
+  const [announced, setAnnounced] = useState<'title' | 'time'>()
+  const announcedError = announced && form.errors[announced]
   const titleInput = form.refs.title
 
   useEffect(() => {
@@ -131,8 +136,20 @@ export function QuickAddForm({
     // Checked before anything else: a second Enter while the first save is pending is ignored.
     if (savingRef.current) return
     setFailure(undefined)
+    const focusedBefore = document.activeElement
     const validated = form.validateForSubmit()
-    if (!validated.ok) return
+    if (!validated.ok) {
+      // `validateForSubmit` focused the first invalid field, in this order.
+      const field = validated.errors.title ? 'title' : validated.errors.time ? 'time' : undefined
+      if (field && focusStayedOn(focusedBefore, form.refs[field].current)) {
+        // Cleared first, so the same error is read again on a repeated Enter (as the page announce).
+        flushSync(() => {
+          setAnnounced(undefined)
+        })
+        setAnnounced(field)
+      }
+      return
+    }
     savingRef.current = true
     setSaving(true)
     try {
@@ -143,6 +160,7 @@ export function QuickAddForm({
       if (!mountedRef.current) return
       if (result.ok) {
         form.reset()
+        setAnnounced(undefined)
         titleInput.current?.focus()
         const text = day ? copy.added(day.number) : strings.ideas.added
         announce(added && !matchesRef.current(added) ? strings.find.withHidden(text) : text)
@@ -165,6 +183,10 @@ export function QuickAddForm({
       noValidate
       aria-labelledby={ids.title}
       onSubmit={onSubmit}
+      // Any edit settles what an Enter announced: the field and its error are read as usual.
+      onChange={() => {
+        setAnnounced(undefined)
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !savingRef.current) {
           event.preventDefault()
@@ -198,9 +220,10 @@ export function QuickAddForm({
           {copy.close}
         </button>
       </div>
-      {/* The button keeps focus, and a name change on it is not reliably announced. */}
+      {/* "Añadiendo…": the button keeps focus, and a name change on it is not reliably announced.
+          An error Enter left unread: local, so it goes when fixed or when the panel closes. */}
       <p role="status" className="sr-only">
-        {saving ? copy.adding : ''}
+        {saving ? copy.adding : announcedError ? copy.errors[announcedError] : ''}
       </p>
 
       {failure && <WriteFailureMessage failure={failure} onReload={onReload} />}

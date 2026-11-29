@@ -190,6 +190,103 @@ describe('Quick-add activity', () => {
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
+  // Enter in the blank "Nombre" leaves focus where it is, so focusing it again is silent: the
+  // error is read through the page status instead.
+  it('announces the name error when Enter is pressed in the blank name field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+
+    await user.type(name, '{Enter}')
+
+    expect(name).toHaveFocus()
+    expect(name).toHaveAccessibleDescription('Escribe un nombre para la actividad.')
+    expect(statusTexts()).toContain('Escribe un nombre para la actividad.')
+  })
+
+  it('stops announcing the name error once it is fixed or the panel closes', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+
+    await user.type(name, '{Enter}')
+    await user.type(name, 'B')
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+
+    await user.clear(name)
+    await user.type(name, '{Enter}')
+    expect(statusTexts()).toContain('Escribe un nombre para la actividad.')
+    await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+  })
+
+  // The same text set twice is no change to a live region: it must be emptied and refilled.
+  it('reads the name error again on a second Enter in the blank field', async () => {
+    const error = 'Escribe un nombre para la actividad.'
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+    await user.type(name, '{Enter}')
+    const status = within(region)
+      .getAllByRole('status')
+      .find((el) => el.textContent === error)
+    if (!status) throw new Error('No status reads the error')
+
+    const records: MutationRecord[] = []
+    const observer = new MutationObserver((batch) => records.push(...batch))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+    await user.type(name, '{Enter}')
+    records.push(...observer.takeRecords())
+    observer.disconnect()
+
+    const texts = (nodes: NodeList) => [...nodes].map((node) => node.textContent)
+    expect(records.flatMap((r) => texts(r.removedNodes))).toContain(error)
+    expect(records.flatMap((r) => texts(r.addedNodes))).toContain(error)
+    expect(status).toHaveTextContent(error)
+  })
+
+  it('reads the name error once per Enter, not again on a later blur', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+
+    await user.type(name, '{Enter}')
+    await user.type(name, 'Belém{Enter}')
+    await within(region).findByRole('heading', { name: 'Belém' })
+    const next = await readyName(region)
+    await user.type(next, 'B')
+    await user.clear(next)
+    await user.tab()
+
+    expect(next).toHaveAccessibleDescription('Escribe un nombre para la actividad.')
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+  })
+
+  it('announces the time error when Enter is pressed in an incomplete time field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
+    const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
+
+    await user.type(time, '1{Enter}')
+
+    expect(time).toHaveFocus()
+    expect(statusTexts()).toContain('Esta hora no es válida. Corrígela o bórrala.')
+  })
+
+  it('does not announce the name error when focus moves to the field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+
+    await user.click(within(region).getByRole('button', { name: 'Añadir' }))
+
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+    await waitFor(() => {
+      expect(name).toHaveFocus()
+    })
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+  })
+
   it('rejects an incomplete time and focuses it', async () => {
     const repository = await repositoryWith([trip])
     const { user } = renderAt(`/trips/${trip.id}`, repository)
@@ -198,8 +295,8 @@ describe('Quick-add activity', () => {
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
     await user.type(within(region).getByRole('textbox', { name: 'Hora (opcional)' }), '1{Enter}')
 
-    expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
     const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
+    expect(time).toHaveAccessibleDescription(/Esta hora no es válida\. Corrígela o bórrala\./)
     expect(time).toHaveAttribute('aria-invalid', 'true')
     await waitFor(() => {
       expect(time).toHaveFocus()
@@ -818,7 +915,7 @@ describe('Codex fixes', () => {
 
     await user.keyboard('{Enter}')
 
-    expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
+    expect(time).toHaveAccessibleDescription(/Esta hora no es válida\. Corrígela o bórrala\./)
     expect(time).toHaveAttribute('aria-invalid', 'true')
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
