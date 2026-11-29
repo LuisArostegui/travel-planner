@@ -204,6 +204,22 @@ describe('Quick-add activity', () => {
     expect(statusTexts()).toContain('Escribe un nombre para la actividad.')
   })
 
+  it('stops announcing the name error once it is fixed or the panel closes', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+
+    await user.type(name, '{Enter}')
+    await user.type(name, 'B')
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+
+    await user.clear(name)
+    await user.type(name, '{Enter}')
+    expect(statusTexts()).toContain('Escribe un nombre para la actividad.')
+    await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
+    expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
+  })
+
   it('announces the time error when Enter is pressed in an incomplete time field', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
     const region = await openFirstOfDay2(user)
@@ -237,8 +253,8 @@ describe('Quick-add activity', () => {
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
     await user.type(within(region).getByRole('textbox', { name: 'Hora (opcional)' }), '1{Enter}')
 
-    expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
     const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
+    expect(time).toHaveAccessibleDescription(/Esta hora no es válida\. Corrígela o bórrala\./)
     expect(time).toHaveAttribute('aria-invalid', 'true')
     await waitFor(() => {
       expect(time).toHaveFocus()
@@ -857,7 +873,7 @@ describe('Codex fixes', () => {
 
     await user.keyboard('{Enter}')
 
-    expect(within(region).getByText('Esta hora no es válida. Corrígela o bórrala.')).toBeVisible()
+    expect(time).toHaveAccessibleDescription(/Esta hora no es válida\. Corrígela o bórrala\./)
     expect(time).toHaveAttribute('aria-invalid', 'true')
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
