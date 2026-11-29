@@ -1,6 +1,6 @@
 # Release and deployment
 
-Status: written in TP-18 (2026-11-28). Hosting: Cloudflare Pages, direct upload with `wrangler` (decision in [the MVP release design](tp-16-17-25-18-mvp-release.md)).
+Status: written in TP-18 (2026-11-28), moved from Cloudflare Pages to Cloudflare Workers on 2026-11-29. Hosting: Cloudflare Workers static assets, deployed by Workers Builds on every push to `main` and protected by Cloudflare Access so only the owner can open it. Nothing is published until the owner follows the steps below.
 
 ## Reproducible build
 
@@ -12,29 +12,93 @@ Status: written in TP-18 (2026-11-28). Hosting: Cloudflare Pages, direct upload 
 
 | Item | Value |
 | --- | --- |
-| Host | Cloudflare Pages, project `travel-planner` |
-| URL | `https://travel-planner-<suffix>.pages.dev` (the exact name is assigned when the project is created; recorded below after the first deploy) |
-| HTTPS | Always on for `*.pages.dev` |
-| Deep links | No top-level `404.html`, so Pages serves `index.html` for any path that is not a file (its single-page-app default). `/trips/<id>` reloads into the app |
-| Headers | `public/_headers`: `no-cache` for `/` (Pages serves `index.html` there), `sw.js` and the manifest so updates are found; `immutable` for `/assets/*` |
+| Host | Cloudflare Workers, Worker `travel-planner`, assets only (no Worker script). Config: `wrangler.jsonc` |
+| Deploys | Workers Builds, production branch `main` only. Preview builds and preview URLs are off |
+| URL | None on the first deploy (`workers_dev: false`). After Access protects the Worker, a later change turns on `https://travel-planner.<subdomain>.workers.dev` (recorded below) |
+| HTTPS | Always on for `*.workers.dev` |
+| Deep links | `assets.not_found_handling: "single-page-application"`: any path that is not a file gets `index.html` with `200`, so `/trips/<id>` reloads into the app |
+| Headers | `public/_headers` (Workers reads it from `dist/` and does not serve it): `no-cache` for `/`, `/index.html`, `sw.js` and the manifest so PWA updates are found; `no-store` for `/sign-in`; `immutable` for `/assets/*`. SPA-fallback responses (such as `/trips/<id>`) get Workers' default `public, max-age=0, must-revalidate` |
+| Access | Cloudflare Access on the Worker, **All traffic**, one Allow policy for the owner's exact email address (not stored in this repository) |
 
-## Deploy
+Workers serves `/index.html` with a `307` to `/` (default `html_handling`). The service worker still precaches it; the offline E2E checks this against Wrangler's runtime (below).
 
-One-time, by the owner: `npx wrangler login` (opens Cloudflare in the browser).
+## Protect it before any URL exists
+
+The rule: no public route exists until Access applies to the Worker with the owner-only policy. `wrangler.jsonc` starts with `"workers_dev": false` and `"preview_urls": false`, so the first deploy creates the Worker without any address.
+
+1. **Owner-only policy.** In Cloudflare One (Zero Trust) → Access controls → Policies, add a reusable policy: action **Allow**, include selector **Emails**, value: the owner's exact email address. No other include rules. Make sure a login method that can prove that address is enabled (for example the One-time PIN under Settings → Authentication).
+2. **"Cloudflare account" is not enough on its own.** That selector lets in every member of the Cloudflare account. Use it as the only rule only after checking in Manage account → Members that the owner is the sole member, and check again whenever a member is added: a new member gets in without any change to the Worker. The exact-email policy has no such gap and is the default.
+3. **Apply Access to the Worker** (after the first deploy, step 3 of the next section): Workers & Pages → `travel-planner` → Access → **Protect this Worker behind Access** → scope **All traffic** (not "Previews only") → Authentication policy: select the owner-only policy → apply. Alternative before the first deploy: the "Protect all Workers" card on the Workers & Pages overview, with the same scope and policy, covers every Worker in the account.
+   Then check the Worker's Access tab shows **All traffic** with that policy as the only one.
+4. **If the dialog only offers "Cloudflare account" and "Email domain".** Both are wider than one address, but while `workers_dev` and `preview_urls` are off the Worker has no route, so nothing can be reached yet. Create the application there and narrow it in Zero Trust before any route exists:
+   1. In the Worker's Access dialog keep scope **All traffic**, choose **Cloudflare account** (never an email domain) and apply. This creates the Worker's Access application with that one policy.
+   2. Zero Trust → Access controls → Applications → open the application that now protects the Worker `travel-planner` (its exact name in the list is not documented; it is the one listing this Worker).
+   3. Policies: add the reusable owner-only policy from step 1, then remove the "Cloudflare account" policy. Save.
+   4. Check the result: exactly one policy, action **Allow**, include **Emails** with the owner's exact address and nothing else; no Bypass or Service Auth policy; no email domain or "Everyone" rule. Back on the Worker's Access tab the scope is still **All traffic**.
+   5. Only then go on to step 5. If any of this cannot be done, leave both routes off and stop.
+5. **Then enable the URL in a separate change:** a PR that sets `"workers_dev": true` in `wrangler.jsonc` (keep `"preview_urls": false`). Merging it to `main` deploys with the URL. Check it straight away (next sections). For a second layer, a self-hosted Access application in Zero Trust for `travel-planner.<subdomain>.workers.dev` with the same policy can be created before merging.
+
+**Rollback.** If an unauthenticated request ever gets `200`, turn off the workers.dev route in the Worker's Settings → Domains & Routes at once, then merge a PR that sets `"workers_dev": false` again: `wrangler.jsonc` is the source of truth, so the next deploy would otherwise turn the route back on.
+
+## Workers Builds setup (dashboard, one-time, by the owner)
+
+1. Workers & Pages → Create → Import a repository → GitHub → `LuisArostegui/travel-planner`. The Worker name must be `travel-planner`, the same as `name` in `wrangler.jsonc`.
+2. Build settings:
+
+   | Field | Value |
+   | --- | --- |
+   | Production branch (Git branch) | `main` |
+   | Root directory | repository root (leave empty or `/`) |
+   | Build command | `npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+   | API token | the default one the dashboard creates |
+   | Build variables and secrets | none |
+
+   Node comes from `.nvmrc`; do not set `NODE_VERSION`. Dependencies install with npm from `package-lock.json`, so that must stay the only lockfile in the repository (no `pnpm-lock.yaml` or `yarn.lock`). `npx wrangler deploy` uses the Wrangler version pinned in `package.json`.
+3. Before pressing **Deploy**, check that `wrangler.jsonc` on `main` has `"workers_dev": false` and `"preview_urls": false`. Then deploy. The first deploy has no URL.
+4. Settings → Build → Branch control: production branch `main`, **Enable Preview Builds** unchecked. Other branches and PRs then build nothing and get no URL.
+5. Apply Access (previous section, step 3) and record the date below.
+
+There is no manual deploy script: production changes only through `main`. CI (`.github/workflows/ci.yml`) still checks every PR and deploys nothing.
+
+## Local checks before merging to main
 
 ```bash
 npm ci
-npm run deploy
 ```
 
-`npm run deploy` builds and runs `wrangler pages deploy dist --project-name travel-planner --branch main`. The first run asks to create the project (production branch `main`).
+```bash
+npm run check
+```
+
+```bash
+npm run test:e2e
+```
+
+```bash
+npx wrangler deploy --dry-run
+```
+
+The dry run packages `dist/` with `wrangler.jsonc` and uploads nothing (`npm run deploy:dry-run` builds first). To try the production routing and headers locally, `npm run preview:worker` serves `dist/` through Wrangler at `http://localhost:8787`, and the same E2E specs run against it:
+
+```bash
+BASE_URL=http://localhost:8787 npx playwright test --project=chromium
+```
 
 ## Checks after each deploy
 
-1. `curl -sI <URL>` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: both `200`, `content-type: text/html`, served over HTTPS.
-2. `curl -sI <URL>/sw.js` and `<URL>/manifest.webmanifest`: `200` with `cache-control: no-cache`. Check once that the service worker installs although Pages redirects `/index.html` to `/` (the offline E2E with `BASE_URL`).
-3. End-to-end against the real URL: `BASE_URL=<URL> npx playwright test e2e/journeys.spec.ts --project=chromium` (create → save → reload → export).
-4. On the phone: the checks under "Install on iPhone".
+Unauthenticated (from a terminal, no Access cookie):
+
+1. `curl -sI <URL>` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: a redirect (`302`) to `*.cloudflareaccess.com`, never `200`. Same for `<URL>/sw.js`, `<URL>/manifest.webmanifest` and `<URL>/sign-in`. A `200` here means Access is not applied: follow **Rollback** above.
+2. A version URL or preview URL must not exist (`preview_urls: false`).
+
+Signed in as the owner, in the browser:
+
+3. The app loads over HTTPS. In a fresh private window (no service worker yet), sign in and open `<URL>/trips/00000000-0000-4000-8000-000000000000`: DevTools → Network shows the document `200` with `text/html` from the network, not from the service worker. Then reloading a real `/trips/<id>` opens that trip.
+4. In DevTools → Network: `sw.js` and `manifest.webmanifest` answer `200` with `cache-control: no-cache` (the manifest, not the Access sign-in page: the `<link rel="manifest">` carries `crossorigin="use-credentials"` so the Access cookie is sent); Application → Service workers shows `sw.js` activated.
+5. Create → save → reload → export works. (The Playwright journeys need an Access service token to run against the protected URL, so this check is by hand.)
+6. Open `<URL>/sign-in` from the installed app's origin: DevTools → Network shows it from the network (not the service worker) with `cache-control: no-store`, and it returns to `/`.
+7. On the phone: the checks under "Install on iPhone".
 
 ## Release checklist
 
@@ -42,23 +106,28 @@ A release is ready only when every line has evidence:
 
 - [ ] `npm run check` passes (typecheck, lint, format, unit and component tests, build).
 - [ ] `npm run test:e2e` passes from a clean checkout (`git clone`, `npm ci`, `npx playwright install chromium webkit`).
+- [ ] `npx wrangler deploy --dry-run` passes.
 - [ ] CI is green on the PR (jobs `check` and `e2e`).
 - [ ] axe reports no serious or critical issue and no screen scrolls sideways from 360 to 1440 px (`e2e/a11y.spec.ts`).
+- [ ] Access: unauthenticated requests are redirected to Cloudflare Access; only the owner's address can sign in.
 - [ ] Owner checks on a real iPhone in Safari: add to home screen, open in airplane mode, reload a trip.
 - [ ] The vision's success criteria are reviewed with the owner, noting any still open (for example "plan one real trip").
 
 ## Install on iPhone
 
-1. Open the URL in **Safari** (the browser this was planned and will be checked with).
+1. Open the URL in **Safari** (the browser this was planned and will be checked with) and sign in through Cloudflare Access with the owner's address.
 2. Tap **Compartir** (square with an arrow), then **Añadir a pantalla de inicio**, keep the name "Viajes" and tap **Añadir**.
-3. Open the app from the new icon once **with a connection** and wait a few seconds, so it saves itself for offline use.
+3. Open the app from the new icon once **with a connection**. It may ask to sign in to Access again (the home-screen app can keep its own cookies). Wait a few seconds, so it saves itself for offline use.
 4. To check: turn on **modo avión**, close the app from the app switcher, open it again from the icon. Your trips are there with "Sin conexión" at the top.
 5. When a new version is published, the app shows "Hay una versión nueva" the next time it opens online; tap **Actualizar** when you are not editing.
+6. **When the Access session expires.** The installed app keeps opening from its cache, so nothing asks to sign in; only the update check fails. Online, the app then shows "No se ha podido buscar una versión nueva…" with **Iniciar sesión de nuevo**. The notice asks to save any open edit first, because the link leaves the page. That link opens `/sign-in`, a page the service worker never serves (not precached, excluded from its navigation fallback, `no-store`), so it reaches the network and Access asks to sign in. Access then completes the sign-in on the app's own `/cdn-cgi/access/authorized`, which the service worker also leaves to the network (every `/cdn-cgi/` navigation), so the cookie is set. Then `/sign-in` returns to the app, the check works and "Hay una versión nueva" appears if there is one; nothing updates until **Actualizar**. Trips stay on the device throughout. Offline the notice does not appear, and it hides if the connection drops.
+
+   Checked locally (`e2e/session.spec.ts`, Chromium, with `e2e/fake-access.ts` standing in for Access, including the same-origin `/cdn-cgi/access/authorized` step). **Still to check on a real iPhone**: the home-screen app opens the Access sign-in and comes back to the app (iOS may open it inside the app or hand it to Safari, which has its own cookies), the update is then offered and the trips are still there. A longer Access application session duration (up to one month) makes this rarer.
 
 Data lives only on that phone. On iOS the home-screen app may keep its storage apart from Safari's (to confirm on the device): if trips made in Safari do not appear in the app, export them with "Exportar todo" in Safari and import the file in the app.
 
 ## Deployments
 
-| Date | Commit | URL | Verified |
-| --- | --- | --- | --- |
-| — | — | — | — |
+| Date | Commit | URL | Access applied | Verified |
+| --- | --- | --- | --- | --- |
+| — | — | — | — | — |

@@ -18,7 +18,8 @@
     "preview": "vite preview",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build",
     "test:e2e": "playwright test",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name travel-planner --branch main"
+    "deploy:dry-run": "npm run build && wrangler deploy --dry-run",
+    "preview:worker": "npm run build && wrangler dev"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",

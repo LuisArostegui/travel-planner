@@ -47,6 +47,8 @@ Photos, PDFs, embedded maps, to-do lists and sync (later tickets). No backend, a
 
 ### Hosting
 
+> Update 2026-11-29: superseded by Cloudflare Workers static assets deployed by Workers Builds and protected by Cloudflare Access. The current setup is in [release](release.md).
+
 - **A. Cloudflare Pages with direct upload from a pinned `wrangler` (`npm run deploy`) (chosen, Claude; Pages is the owner's first option).** Reproducible from the repository, no build settings to keep in a dashboard, HTTPS on `*.pages.dev`. Needs a one-time `wrangler login` by the owner.
 - B. Pages connected to the GitHub repository: automatic deploys on `main` and preview URLs per PR, but configured in the dashboard by the owner and it deploys on every merge without a release check. Can be switched on later.
 - C. Cloudflare Workers static assets: Cloudflare's newer path, but the owner asked for Pages and the app needs nothing a Worker adds.

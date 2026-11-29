@@ -1,4 +1,4 @@
-# Cloudflare Pages response headers (TP-18). Vite copies this file to dist/.
+# Cloudflare Workers static assets response headers (TP-18). Vite copies this file to dist/.
 # The service worker, the manifest and the HTML must be
 # revalidated on every visit so a new version is found (TP-25). Hashed assets never change.
 
@@ -17,6 +17,13 @@
 
 /manifest.webmanifest
   Cache-Control: no-cache
+
+# Always from the network, so Cloudflare Access sees it (TP-18).
+/sign-in
+  Cache-Control: no-store
+
+/sign-in.html
+  Cache-Control: no-store
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

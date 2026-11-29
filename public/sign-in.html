@@ -1,0 +1,14 @@
+<!doctype html>
+<!--
+  TP-18: the way back through Cloudflare Access when its session has expired. The service worker
+  never serves this page (see vite.config.ts), so opening /sign-in reaches the network, where Access
+  asks to sign in. Once signed in, this page sends the person back to the app. It has no copy.
+-->
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="refresh" content="0; url=/" />
+    <title>Travel Planner</title>
+  </head>
+  <body></body>
+</html>

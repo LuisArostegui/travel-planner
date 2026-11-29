@@ -27,6 +27,10 @@ export const strings = {
     message: 'Hay una versión nueva de Travel Planner.',
     apply: 'Actualizar',
     later: 'Más tarde',
+    /** The update check failed while online: most likely the Cloudflare Access session expired (TP-18). */
+    checkFailed:
+      'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes guardados siguen en este dispositivo; guarda antes lo que estés editando.',
+    signIn: 'Iniciar sesión de nuevo',
   },
   home: {
     title: 'Mis viajes',

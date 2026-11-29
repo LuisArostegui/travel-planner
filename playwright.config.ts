@@ -21,10 +21,18 @@ export default defineConfig({
   ],
   webServer: process.env.BASE_URL
     ? undefined
-    : {
-        command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-        timeout: 180_000,
-      },
+    : [
+        {
+          command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 180_000,
+        },
+        // Simulated Cloudflare Access in front of the preview, for e2e/session.spec.ts (TP-18).
+        {
+          command: 'node e2e/fake-access.ts',
+          url: 'http://localhost:4174/__access/reset',
+          reuseExistingServer: !process.env.CI,
+        },
+      ],
 })

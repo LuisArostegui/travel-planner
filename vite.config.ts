@@ -12,6 +12,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
+      // crossorigin="use-credentials": Cloudflare Access only serves the manifest with its cookie.
+      useCredentials: true,
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon-180.png'],
       manifest: {
         name: 'Travel Planner',
@@ -37,6 +39,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
         navigateFallback: '/index.html',
+        // Always from the network (TP-18): /sign-in, so Cloudflare Access can ask to sign in, and
+        // Cloudflare's own /cdn-cgi/ paths, where Access completes the sign-in and sets its cookie.
+        navigateFallbackDenylist: [/^\/sign-in(\.html)?$/, /^\/cdn-cgi\//],
+        globIgnores: ['**/node_modules/**', 'sign-in.html'],
         cleanupOutdatedCaches: true,
       },
     }),
