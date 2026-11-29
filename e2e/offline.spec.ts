@@ -53,3 +53,13 @@ test('offline: after one online visit, saved trips open from My trips and a deep
   await context.setOffline(false)
   await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeHidden()
 })
+
+// Behind Cloudflare Access the manifest must be fetched with the Access cookie, or the browser
+// gets the sign-in page instead and does not offer to install the app (TP-18).
+test('the web app manifest is requested with credentials', async ({ page, request }) => {
+  await page.goto('/')
+  const manifest = page.locator('link[rel="manifest"]')
+  await expect(manifest).toHaveAttribute('crossorigin', 'use-credentials')
+  const response = await request.get((await manifest.getAttribute('href')) ?? '')
+  expect(response.ok()).toBe(true)
+})

@@ -27,10 +27,13 @@ Workers serves `/index.html` with a `307` to `/` (default `html_handling`). The 
 The rule: no public route exists until Access applies to the Worker with the owner-only policy. `wrangler.jsonc` starts with `"workers_dev": false` and `"preview_urls": false`, so the first deploy creates the Worker without any address.
 
 1. **Owner-only policy.** In Cloudflare One (Zero Trust) → Access controls → Policies, add a reusable policy: action **Allow**, include selector **Emails**, value: the owner's exact email address. No other include rules. Make sure a login method that can prove that address is enabled (for example the One-time PIN under Settings → Authentication).
-2. **"Cloudflare account" is not enough on its own.** That selector lets in every member of the Cloudflare account. Use it as the only rule only after checking in Manage account → Members that the owner is the sole member; otherwise use the email policy.
+2. **"Cloudflare account" is not enough on its own.** That selector lets in every member of the Cloudflare account. Use it as the only rule only after checking in Manage account → Members that the owner is the sole member, and check again whenever a member is added: a new member gets in without any change to the Worker. The exact-email policy has no such gap and is the default.
 3. **Apply Access to the Worker** (after the first deploy, step 3 of the next section): Workers & Pages → `travel-planner` → Access → **Protect this Worker behind Access** → scope **All traffic** (not "Previews only") → Authentication policy: select the owner-only policy → apply. Alternative before the first deploy: the "Protect all Workers" card on the Workers & Pages overview, with the same scope and policy, covers every Worker in the account.
+   Then check the Worker's Access tab shows **All traffic** with that policy as the only one.
 4. **If the dialog does not offer the email policy** (it only offers "Cloudflare account" or an email domain), do not enable any URL. Keep `workers_dev` off, add the email policy to the Worker's Access application in Zero Trust → Access controls → Applications, and continue only once it is the only policy.
-5. **Then enable the URL in a separate change:** a PR that sets `"workers_dev": true` in `wrangler.jsonc` (keep `"preview_urls": false`). Merging it to `main` deploys with the URL. Check it straight away (next sections).
+5. **Then enable the URL in a separate change:** a PR that sets `"workers_dev": true` in `wrangler.jsonc` (keep `"preview_urls": false`). Merging it to `main` deploys with the URL. Check it straight away (next sections). For a second layer, a self-hosted Access application in Zero Trust for `travel-planner.<subdomain>.workers.dev` with the same policy can be created before merging.
+
+**Rollback.** If an unauthenticated request ever gets `200`, turn off the workers.dev route in the Worker's Settings → Domains & Routes at once, then merge a PR that sets `"workers_dev": false` again: `wrangler.jsonc` is the source of truth, so the next deploy would otherwise turn the route back on.
 
 ## Workers Builds setup (dashboard, one-time, by the owner)
 
@@ -81,13 +84,13 @@ BASE_URL=http://localhost:8787 npx playwright test --project=chromium
 
 Unauthenticated (from a terminal, no Access cookie):
 
-1. `curl -sI <URL>` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: a redirect (`302`) to `*.cloudflareaccess.com`, never `200`. Same for `<URL>/sw.js` and `<URL>/manifest.webmanifest`. A `200` here means Access is not applied: turn `workers_dev` off again at once.
+1. `curl -sI <URL>` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: a redirect (`302`) to `*.cloudflareaccess.com`, never `200`. Same for `<URL>/sw.js` and `<URL>/manifest.webmanifest`. A `200` here means Access is not applied: follow **Rollback** above.
 2. A version URL or preview URL must not exist (`preview_urls: false`).
 
 Signed in as the owner, in the browser:
 
-3. The app loads over HTTPS; reloading `/trips/<id>` opens that trip.
-4. In DevTools → Network: `sw.js` and `manifest.webmanifest` answer `200` with `cache-control: no-cache`; Application → Service workers shows `sw.js` activated.
+3. The app loads over HTTPS. In a fresh private window (no service worker yet), sign in and open `<URL>/trips/00000000-0000-4000-8000-000000000000`: DevTools → Network shows the document `200` with `text/html` from the network, not from the service worker. Then reloading a real `/trips/<id>` opens that trip.
+4. In DevTools → Network: `sw.js` and `manifest.webmanifest` answer `200` with `cache-control: no-cache` (the manifest, not the Access sign-in page: the `<link rel="manifest">` carries `crossorigin="use-credentials"` so the Access cookie is sent); Application → Service workers shows `sw.js` activated.
 5. Create → save → reload → export works. (The Playwright journeys need an Access service token to run against the protected URL, so this check is by hand.)
 6. On the phone: the checks under "Install on iPhone".
 
@@ -110,7 +113,9 @@ A release is ready only when every line has evidence:
 2. Tap **Compartir** (square with an arrow), then **Añadir a pantalla de inicio**, keep the name "Viajes" and tap **Añadir**.
 3. Open the app from the new icon once **with a connection**. It may ask to sign in to Access again (the home-screen app can keep its own cookies). Wait a few seconds, so it saves itself for offline use.
 4. To check: turn on **modo avión**, close the app from the app switcher, open it again from the icon. Your trips are there with "Sin conexión" at the top.
-5. When a new version is published, the app shows "Hay una versión nueva" the next time it opens online; tap **Actualizar** when you are not editing. If the Access session has expired, the update check cannot reach `sw.js` and the installed version keeps working; open the app online and sign in again to get the update.
+5. When a new version is published, the app shows "Hay una versión nueva" the next time it opens online; tap **Actualizar** when you are not editing.
+
+**Open risk: expired Access session in the installed app.** Once the service worker controls the app, it answers every navigation from its cache, so an expired Access session never shows the sign-in page: the app keeps working offline-style but the update check for `sw.js` fails silently and no new version arrives. To keep this rare, set the Access application session duration to the longest that is acceptable (Access allows up to one month). Recovery that keeps the data, until a sign-in path that bypasses the service worker is designed and checked on the device: "Exportar todo", remove the home-screen app, add it again from Safari after signing in, and import the file.
 
 Data lives only on that phone. On iOS the home-screen app may keep its storage apart from Safari's (to confirm on the device): if trips made in Safari do not appear in the app, export them with "Exportar todo" in Safari and import the file in the app.
 

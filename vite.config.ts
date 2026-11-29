@@ -12,6 +12,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
+      // crossorigin="use-credentials": Cloudflare Access only serves the manifest with its cookie.
+      useCredentials: true,
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon-180.png'],
       manifest: {
         name: 'Travel Planner',
