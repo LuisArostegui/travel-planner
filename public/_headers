@@ -1,4 +1,4 @@
-# Cloudflare Pages response headers (TP-18). Vite copies this file to dist/.
+# Cloudflare Workers static assets response headers (TP-18). Vite copies this file to dist/.
 # The service worker, the manifest and the HTML must be
 # revalidated on every visit so a new version is found (TP-25). Hashed assets never change.
 
