@@ -36,11 +36,16 @@ async function planPorto(page: Page): Promise<string> {
 }
 
 async function expectNoHorizontalScroll(page: Page, label: string): Promise<void> {
-  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+  // clientWidth leaves out a classic vertical scrollbar, so a page that scrolls sideways by up to
+  // the scrollbar's width still fails; it can never exceed the configured viewport.
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
+    clientWidth: document.documentElement.clientWidth,
   }))
-  expect(scrollWidth, `horizontal scroll on ${label}`).toBeLessThanOrEqual(innerWidth)
+  const viewport = page.viewportSize()?.width ?? clientWidth
+  expect(scrollWidth, `horizontal scroll on ${label}`).toBeLessThanOrEqual(
+    Math.min(clientWidth, viewport),
+  )
 }
 
 /** The three audited screens, each reached in a fresh state, with a trip already saved. */

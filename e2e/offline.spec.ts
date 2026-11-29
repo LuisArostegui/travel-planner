@@ -8,34 +8,48 @@ test.skip(({ browserName }) => browserName !== 'chromium', 'Service workers: Chr
 const OFFLINE =
   'Sin conexión. Tus viajes están disponibles; los enlaces y mapas necesitan conexión.'
 
-test('offline: saved trips open from My trips and from a deep link', async ({ page, context }) => {
+test('offline: after one online visit, saved trips open from My trips and a deep link', async ({
+  page,
+  context,
+}) => {
   await fixClock(page)
+  const documents: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document') documents.push(request.url())
+  })
+
+  // The one online visit: it installs the service worker, which precaches the app. It does not
+  // take over this page (prompt mode never claims clients); later navigations go through it.
   await page.goto('/')
-  // The first visit online installs the service worker and precaches the app. It does not take
-  // over this page (prompt mode never claims clients), but every later navigation goes through it.
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
   })
 
-  const id = await createTrip(page, {
-    destination: 'Oporto',
-    start: '2026-06-10',
-    end: '2026-06-11',
-  })
+  // Plan the trip inside the same page load (client-side navigation only).
+  const id = await createTrip(
+    page,
+    { destination: 'Oporto', start: '2026-06-10', end: '2026-06-11' },
+    { fromCurrentPage: true },
+  )
   await addActivity(page, 'Día 1', { title: 'Librería Lello', time: '10:00' })
+  expect(documents, 'exactly one online page load').toHaveLength(1)
 
+  // Airplane mode, then open the app again in a new page, as from the home screen.
   await context.setOffline(true)
+  await page.close()
+  const offline = await context.newPage()
+  await fixClock(offline)
 
-  await page.goto('/')
-  await expect(page.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
-  await expect(page.locator(`a[href="/trips/${id}"]`).first()).toContainText('Oporto')
+  await offline.goto('/')
+  await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
+  await expect(offline.locator(`a[href="/trips/${id}"]`).first()).toContainText('Oporto')
 
-  await page.goto(`/trips/${id}`)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Oporto')
-  await expect(page.getByRole('heading', { level: 3, name: 'Librería Lello' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
+  await offline.goto(`/trips/${id}`)
+  await expect(offline.getByRole('heading', { level: 1 })).toContainText('Oporto')
+  await expect(offline.getByRole('heading', { level: 3, name: 'Librería Lello' })).toBeVisible()
+  await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
 
   // Back online, the notice goes away without a reload.
   await context.setOffline(false)
-  await expect(page.getByRole('status').filter({ hasText: OFFLINE })).toBeHidden()
+  await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeHidden()
 })

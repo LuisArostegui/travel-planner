@@ -12,8 +12,10 @@ export async function fixClock(page: Page): Promise<void> {
 export async function createTrip(
   page: Page,
   trip: { destination: string; start?: string; end?: string },
+  { fromCurrentPage = false }: { fromCurrentPage?: boolean } = {},
 ): Promise<string> {
-  await page.goto('/')
+  // `fromCurrentPage` stays inside the loaded app (client-side navigation, no new document).
+  if (!fromCurrentPage) await page.goto('/')
   await page.getByRole('link', { name: 'Nuevo viaje' }).filter({ visible: true }).first().click()
   await page.getByLabel('Destino').fill(trip.destination)
   if (trip.start) await page.getByLabel('Ida').fill(trip.start)
