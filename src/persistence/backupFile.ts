@@ -2,6 +2,7 @@ import type { Trip } from '../domain'
 import {
   CURRENT_SCHEMA_VERSION,
   parseStoredData,
+  parseStoredJson,
   serializeStoredData,
   type StoredData,
 } from './storedData'
@@ -37,11 +38,12 @@ function labelOf(rawTrip: unknown): string | null {
 }
 
 /**
- * Whether one raw trip is valid at its source `version`. Each trip goes through the same parse
- * as a whole file, so a version 1 trip is migrated before it is judged (TP-26).
+ * Whether one raw trip is valid at its source `version`. It goes through the same parse as a
+ * whole file, so a version 1 trip is migrated before it is judged (TP-26). The value is checked
+ * as parsed, not re-serialized, so the verdict matches the real parse.
  */
 function isValidTrip(version: number, raw: unknown): boolean {
-  return parseStoredData(JSON.stringify({ schemaVersion: version, trips: [raw] })).ok
+  return parseStoredJson({ schemaVersion: version, trips: [raw] }).ok
 }
 
 /** Names the trip that makes an otherwise well-formed envelope invalid. */

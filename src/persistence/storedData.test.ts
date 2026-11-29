@@ -78,6 +78,28 @@ describe('parseStoredData', () => {
     })
   })
 
+  it('reads a version 1 trip with a null checklist as an empty checklist', () => {
+    const trip = validTrip()
+    const raw = JSON.stringify({ schemaVersion: 1, trips: [{ ...trip, checklist: null }] })
+    expect(parseStoredData(raw)).toEqual({
+      ok: true,
+      data: { schemaVersion: 2, trips: [{ ...trip, checklist: [] }] },
+    })
+  })
+
+  it('drops a checklist carried by a version 1 trip, since version 1 had none', () => {
+    const trip = validTrip()
+    const id = testDeps().createId()
+    const raw = JSON.stringify({
+      schemaVersion: 1,
+      trips: [{ ...trip, checklist: [{ id, text: 'x', completed: true }] }],
+    })
+    expect(parseStoredData(raw)).toEqual({
+      ok: true,
+      data: { schemaVersion: 2, trips: [{ ...trip, checklist: [] }] },
+    })
+  })
+
   it('round-trips a checked and an unchecked task in version 2', () => {
     const trip = validTrip()
     const ids = testDeps()

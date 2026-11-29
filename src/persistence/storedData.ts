@@ -23,13 +23,12 @@ const storedDataSchema = z
   })
 
 /**
- * A version 1 trip had no checklist (TP-26): a missing one reads as an empty list. Anything
- * else is returned as it is, so validation still rejects a malformed trip.
+ * A version 1 trip had no checklist (TP-26), so every version 1 trip reads with an empty one,
+ * whatever its `checklist` key held. Anything that is not a plain object is returned as it is,
+ * so validation still rejects a malformed trip.
  */
 function withEmptyChecklist(raw: unknown): unknown {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'checklist' in raw) {
-    return raw
-  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw
   return { ...raw, checklist: [] }
 }
 
@@ -67,7 +66,14 @@ export function parseStoredData(raw: string | null): ParseResult {
   } catch (error) {
     return { ok: false, reason: 'invalid-json', detail: String(error) }
   }
+  return parseStoredJson(json)
+}
 
+/**
+ * Validates an already-parsed JSON value at its own schema version, migrating it first. Use it
+ * instead of re-serializing, which can change values (`Infinity` becomes `null`).
+ */
+export function parseStoredJson(json: unknown): ParseResult {
   if (typeof json !== 'object' || json === null || Array.isArray(json)) {
     return { ok: false, reason: 'invalid-data', detail: 'Expected an object' }
   }

@@ -70,6 +70,23 @@ describe('parseBackup', () => {
     expect(parseBackup(serializeBackup([trip]))).toEqual({ ok: true, trips: [trip] })
   })
 
+  it('names Oporto when its dates overflow in the JSON text, even though re-serializing would hide it', () => {
+    // `1e999` parses to Infinity, which JSON.stringify turns into null: a valid undated trip.
+    const oporto = {
+      ...lisbonTrip(),
+      id: '00000000-0000-4000-8000-000000000999',
+      destination: 'Oporto',
+      activities: [],
+      stays: [],
+      dismissedNights: [],
+    }
+    const text = envelope([lisbonTrip(), { ...oporto, dates: 'OVERFLOW' }]).replace(
+      '"OVERFLOW"',
+      '1e999',
+    )
+    expect(rejection(text)).toEqual({ kind: 'invalid', tripName: 'Oporto' })
+  })
+
   it('rejects a file without trips as empty', () => {
     expect(rejection(envelope([]))).toEqual({ kind: 'empty' })
   })
