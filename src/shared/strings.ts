@@ -18,6 +18,9 @@ export const strings = {
   },
   offline: {
     notice: 'Sin conexión. Tus viajes están disponibles; los enlaces y mapas necesitan conexión.',
+    /** Next to saved links and "Abrir en…" while offline (TP-25). */
+    linksNeedConnection: 'Sin conexión: estos enlaces se abrirán cuando vuelvas a tener conexión.',
+    mapsNeedConnection: 'Sin conexión: los mapas necesitan conexión para abrirse.',
   },
   update: {
     message: 'Hay una versión nueva de Travel Planner.',
