@@ -72,6 +72,7 @@ export function TripChecklist({ trip, pending, write, announce, onReload }: Trip
       setText('')
       setShown(false)
       announce(copy.added)
+      input.current?.focus()
     })
   }
 

@@ -132,6 +132,45 @@ describe('Trip checklist (TP-26)', () => {
     expect(saveTrip).toHaveBeenCalledTimes(1)
   })
 
+  it('returns focus to the empty field after adding with a click', async () => {
+    const { repository } = controlled(await repositoryWith([trip]))
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await checklist()
+    await user.type(field(), 'Pasaporte')
+    await user.click(screen.getByRole('button', { name: 'Añadir tarea' }))
+    await screen.findByRole('checkbox', { name: 'Pasaporte' })
+    await waitFor(() => {
+      expect(field()).toHaveFocus()
+    })
+    expect(field()).toHaveValue('')
+    expect(statusTexts()).toContain('Tarea añadida.')
+  })
+
+  it('runs one toggle save at a time and keeps focus on the checkbox', async () => {
+    const { repository, control, saveTrip } = controlled(await repositoryWith([trip]))
+    const { user } = renderAt(`/trips/${trip.id}`, repository)
+    await checklist()
+    await addTask(user, 'Reservar entradas')
+    saveTrip.mockClear()
+
+    let release = () => {}
+    control.hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    box('Reservar entradas').focus()
+    await user.keyboard(' ')
+    await user.keyboard(' ')
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    expect(box('Reservar entradas')).toHaveFocus()
+
+    release()
+    await waitFor(() => {
+      expect(box('Reservar entradas')).toBeChecked()
+    })
+    expect(saveTrip).toHaveBeenCalledTimes(1)
+    expect(box('Reservar entradas')).toHaveFocus()
+  })
+
   it('keeps the draft when adding fails and succeeds on retry', async () => {
     const { repository, control } = controlled(await repositoryWith([trip]))
     const { user } = renderAt(`/trips/${trip.id}`, repository)

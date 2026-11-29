@@ -272,6 +272,20 @@ describe('planTripEdit keeps the checklist', () => {
     const redated = planTripEdit(undated.trip ?? trip, input(), { now })
     expect(redated.trip?.checklist).toStrictEqual(trip.checklist)
   })
+
+  it('keeps checked and unchecked tasks when only the destination changes', () => {
+    const d = testDeps()
+    const withTwo = addChecklistItem(
+      addChecklistItem(lisbonTrip(), 'Reservar entradas', d),
+      'Pasaporte',
+      d,
+    )
+    const trip = setChecklistItemCompleted(withTwo, withTwo.checklist[1]?.id ?? '', true, d)
+
+    const renamed = planTripEdit(trip, input({ destination: 'Oporto', name: 'Escapada' }), { now })
+    expect(renamed.trip?.destination).toBe('Oporto')
+    expect(renamed.trip?.checklist).toStrictEqual(trip.checklist)
+  })
 })
 
 describe('staysSpan', () => {
