@@ -175,9 +175,8 @@ test.describe('motion', () => {
     const id = await planPorto(page)
     await page.goto(`/trips/${id}`)
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Oporto')
-    // Let the opening animation finish, then go to Ideas and back to Ruta.
+    // Right after the segments finish (well within any fixed timer), go to Ideas and back.
     await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
-    await page.waitForTimeout(1600)
     const tabs = page
       .getByRole('navigation')
       .filter({ has: page.getByRole('button', { name: 'Ideas' }) })
