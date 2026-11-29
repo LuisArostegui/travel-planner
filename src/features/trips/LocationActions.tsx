@@ -7,6 +7,7 @@ import {
   type MapsLinks,
 } from '../../domain'
 import { strings } from '../../shared/strings'
+import { useOnlineStatus } from '../../shared/useOnlineStatus'
 import { ui } from '../../shared/ui'
 
 const copy = strings.location
@@ -30,6 +31,8 @@ export function LocationActions({
   const labelId = useId()
   const listId = useId()
   const toggleId = useId()
+  const offlineId = useId()
+  const online = useOnlineStatus()
   const toggle = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [copyNote, setCopyNote] = useState('')
@@ -80,7 +83,7 @@ export function LocationActions({
           type="button"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          aria-describedby={labelId}
+          aria-describedby={online ? labelId : `${labelId} ${offlineId}`}
           onClick={() => {
             setOpen((current) => !current)
           }}
@@ -99,11 +102,22 @@ export function LocationActions({
           </button>
         )}
       </div>
+      {!online && (
+        <p id={offlineId} className="text-meta text-pizarra">
+          {strings.offline.mapsNeedConnection}
+        </p>
+      )}
       {open && (
         <ul id={listId} role="list" aria-labelledby={toggleId} className="flex flex-wrap gap-2">
           {APPS.map((app) => (
             <li key={app}>
-              <a href={links[app]} target="_blank" rel="noopener noreferrer" className={pill}>
+              <a
+                href={links[app]}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-describedby={online ? undefined : offlineId}
+                className={pill}
+              >
                 {copy.apps[app]} <span className="sr-only">{strings.newTab}</span>
               </a>
             </li>

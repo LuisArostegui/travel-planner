@@ -1,0 +1,197 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type Page } from '@playwright/test'
+import { addActivity, createTrip, exportTrip, fixClock } from './helpers.ts'
+
+const TRIP = { destination: 'Lisboa', start: '2026-06-10', end: '2026-06-12' }
+
+const DAYS = [
+  {
+    heading: 'Día 1',
+    activities: [
+      { title: 'Castillo de San Jorge', time: '10:00' },
+      { title: 'Cena en Alfama', time: '20:30' },
+    ],
+  },
+  {
+    heading: 'Día 2',
+    activities: [{ title: 'Tranvía 28', time: '09:15' }, { title: 'Museo del Azulejo' }],
+  },
+  { heading: 'Día 3', activities: [{ title: 'Belém', time: '11:00' }] },
+]
+
+/** Adds the activities in an order that is not the expected one, so sorting is what is tested. */
+async function planLisbon(page: Page): Promise<string> {
+  const id = await createTrip(page, TRIP)
+  for (const day of DAYS) {
+    for (const activity of [...day.activities].reverse()) {
+      await addActivity(page, day.heading, activity)
+    }
+  }
+  return id
+}
+
+/** Each day's stops in order; with the stay, its untimed check-in ends day 1 and check-out starts day 3 (D-32). */
+async function expectItinerary(page: Page, { withStay = false } = {}): Promise<void> {
+  for (const [index, day] of DAYS.entries()) {
+    const titles = day.activities.map((activity) => activity.title)
+    if (withStay && index === 0) titles.push(`Entrada · ${EXTRAS.stay.name}`)
+    if (withStay && index === DAYS.length - 1) titles.unshift(`Salida · ${EXTRAS.stay.name}`)
+    const region = page.getByRole('region', { name: new RegExp(`^${day.heading}\\b`) })
+    await expect(region.getByRole('heading', { level: 3 })).toHaveText(titles)
+  }
+}
+
+const EXTRAS = {
+  idea: 'Pastéis de Belém',
+  stay: { name: 'Hotel Baixa', checkIn: '2026-06-10', checkOut: '2026-06-12' },
+  note: 'Seguro de viaje: póliza 0000 (ficticia)',
+  contact: { name: 'Anfitrión Rui', phone: '+351 000 000 000' },
+}
+
+/** Phones show one trip section at a time from a bottom tab bar; desktop shows them all. */
+async function openSection(page: Page, name: 'Ruta' | 'Ideas' | 'Info'): Promise<void> {
+  const tab = page.getByRole('navigation', { name: 'Secciones del viaje' }).getByRole('button', {
+    name,
+  })
+  if (await tab.isVisible()) await tab.click()
+}
+
+/** One idea, one stay, one pinned note and one contact, so round trips cover every kind of data. */
+async function planExtras(page: Page): Promise<void> {
+  await openSection(page, 'Ideas')
+  await page.getByRole('button', { name: 'Nueva idea' }).filter({ visible: true }).first().click()
+  const name = page.getByRole('textbox', { name: 'Nombre', exact: true })
+  await name.fill(EXTRAS.idea)
+  await name.press('Enter')
+  await expect(page.getByText(EXTRAS.idea).filter({ visible: true }).first()).toBeVisible()
+  await name.press('Escape')
+
+  await openSection(page, 'Info')
+  await page.getByRole('button', { name: 'Añadir nota' }).click()
+  await page.getByLabel('Texto de la nota').fill(EXTRAS.note)
+  await page.getByRole('button', { name: 'Guardar nota' }).click()
+  await expect(page.getByText(EXTRAS.note)).toBeVisible()
+  await page.getByRole('button', { name: 'Añadir contacto' }).click()
+  await page.getByRole('textbox', { name: 'Nombre', exact: true }).fill(EXTRAS.contact.name)
+  await page.getByLabel('Teléfono').fill(EXTRAS.contact.phone)
+  await page.getByRole('button', { name: 'Guardar contacto' }).click()
+  await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
+
+  await openSection(page, 'Ruta')
+  await page
+    .getByRole('button', { name: 'Añadir estancia' })
+    .filter({ visible: true })
+    .first()
+    .click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Nombre', exact: true }).fill(EXTRAS.stay.name)
+  await dialog.getByLabel('Entrada', { exact: true }).fill(EXTRAS.stay.checkIn)
+  await dialog.getByLabel('Salida', { exact: true }).fill(EXTRAS.stay.checkOut)
+  await dialog.getByRole('button', { name: 'Guardar estancia' }).click()
+  // Saving shows the stay's own view in the same dialog.
+  await expect(dialog.getByRole('button', { name: 'Editar estancia' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(dialog).toBeHidden()
+}
+
+async function expectExtras(page: Page): Promise<void> {
+  await openSection(page, 'Ruta')
+  await expect(page.getByText(EXTRAS.stay.name).filter({ visible: true }).first()).toBeVisible()
+  await openSection(page, 'Ideas')
+  await expect(page.getByText(EXTRAS.idea).filter({ visible: true }).first()).toBeVisible()
+  await openSection(page, 'Info')
+  await expect(page.getByText(EXTRAS.note)).toBeVisible()
+  await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
+  await openSection(page, 'Ruta')
+}
+
+test.beforeEach(async ({ page }) => {
+  await fixClock(page)
+})
+
+test('first trip: three days with five activities in time order', async ({ page }) => {
+  await planLisbon(page)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Lisboa')
+  await expectItinerary(page)
+})
+
+test('persistence: activities, ideas, stays and trip info survive a reload', async ({ page }) => {
+  const id = await planLisbon(page)
+  await planExtras(page)
+
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Lisboa')
+  await expectItinerary(page, { withStay: true })
+  await expectExtras(page)
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 2, name: 'Próximos' })).toBeVisible()
+  await expect(page.locator(`a[href="/trips/${id}"]`)).toContainText('Lisboa')
+  await page.reload()
+  await expect(page.locator(`a[href="/trips/${id}"]`)).toContainText('Lisboa')
+})
+
+test('backup: export then import into clean storage reproduces the trip', async ({
+  page,
+  browser,
+}) => {
+  const id = await planLisbon(page)
+  await planExtras(page)
+  const before = await readFile(await exportTrip(page), 'utf8')
+  // The file must hold every kind of data, or deep equality below would prove little.
+  const [saved] = (JSON.parse(before) as { trips: Record<string, unknown[]>[] }).trips
+  expect(saved.activities.length).toBe(6)
+  for (const key of ['stays', 'notes', 'contacts']) expect(saved[key]).toHaveLength(1)
+
+  // A new context starts with empty storage, as a second device or a cleared browser would.
+  const fresh = await browser.newContext(test.info().project.use)
+  try {
+    const other = await fresh.newPage()
+    await fixClock(other)
+    await other.goto('/')
+    await expect(
+      other.getByRole('heading', { level: 2, name: 'Tu primera ruta empieza aquí' }),
+    ).toBeVisible()
+    await other.getByLabel('Importar una copia').setInputFiles({
+      name: 'lisboa.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(before),
+    })
+    const dialog = other.getByRole('dialog', { name: 'Importar copia' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Importar', exact: true }).click()
+    await expect(other.getByRole('status').filter({ hasText: '1 viaje importado' })).toBeVisible()
+
+    await other.locator(`a[href="/trips/${id}"]`).click()
+    await expect(other.getByRole('heading', { level: 1 })).toContainText('Lisboa')
+    await expectExtras(other)
+    const after = await readFile(await exportTrip(other), 'utf8')
+
+    // With no existing trip the import keeps ids, order and timestamps, so nothing is excluded.
+    const trips = (text: string) => (JSON.parse(text) as { trips: unknown[] }).trips
+    expect(trips(after)).toEqual(trips(before))
+  } finally {
+    await fresh.close()
+  }
+})
+
+test('backup: an invalid file is rejected and changes nothing', async ({ page }) => {
+  await createTrip(page, TRIP)
+  await page.goto('/')
+  const card = page.getByRole('link', { name: /Lisboa/ })
+  await expect(card).toBeVisible()
+
+  await page.getByLabel('Importar copia', { exact: true }).setInputFiles({
+    name: 'roto.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"foo":1}'),
+  })
+
+  await expect(page.getByRole('alert')).toContainText(
+    'Este archivo no es una copia de Travel Planner.',
+  )
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /Lisboa/ })).toHaveCount(1)
+  await page.reload()
+  await expect(page.getByRole('link', { name: /Lisboa/ })).toHaveCount(1)
+})

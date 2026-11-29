@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { CSSProperties, Ref } from 'react'
 import {
   activitiesOnDay,
   dayCost,
@@ -63,7 +63,7 @@ function PlusIcon({ className }: { className: string }) {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className={`size-5 fill-none stroke-3 ${className}`}
+      className={`size-5 shrink-0 fill-none stroke-3 ${className}`}
       strokeLinecap="round"
     >
       <path d="M12 5v14M5 12h14" />
@@ -143,8 +143,11 @@ export function TripDaySection({
           aria-hidden="true"
           className="absolute inset-y-0 left-0 w-6 md:relative md:order-2 md:w-10 md:shrink-0"
         >
+          {/* The segment draws itself when the route appears, one day after another (D-64);
+              the stagger stops growing after 12 days so long trips finish quickly. */}
           <span
-            className={`absolute top-3.5 -bottom-0.5 left-2.5 w-1 rounded-sm md:top-3 md:-bottom-12 md:left-4.5 ${segment}`}
+            className={`route-segment absolute top-3.5 -bottom-0.5 left-2.5 w-1 rounded-sm md:top-3 md:-bottom-12 md:left-4.5 ${segment}`}
+            style={{ '--route-step': Math.min(day.number - 1, 12) } as CSSProperties}
           />
           <span className={`absolute rounded-full border-4 border-abismo ${station}`} />
         </div>
@@ -261,7 +264,7 @@ export function TripDaySection({
                     onClick={(event) => {
                       openAdd(event.currentTarget)
                     }}
-                    className="mt-1 inline-flex min-h-11 items-center gap-2 self-start rounded-full bg-abismo px-4 font-bold text-papel aria-disabled:cursor-not-allowed aria-disabled:bg-pizarra"
+                    className="mt-1 inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-full bg-abismo px-4 text-left font-bold text-papel wrap-anywhere aria-disabled:cursor-not-allowed aria-disabled:bg-pizarra"
                   >
                     <PlusIcon className="stroke-senal" />
                     {strings.activity.addFirst}

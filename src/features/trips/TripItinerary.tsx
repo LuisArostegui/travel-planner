@@ -36,6 +36,7 @@ import { PageTitle } from '../../shared/PageTitle'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { StayDialog, type StayDialogMode } from './StayDialog'
@@ -48,6 +49,9 @@ import { ExportButton } from '../backup/ExportButton'
 import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
 import { useTripWrites, type WriteResult } from './useTripWrites'
+
+/** Longest route drawing: 360 ms per segment plus 12 staggered steps of 90 ms (index.css). */
+const ROUTE_DRAW_MS = 1500
 
 /** A trip can span millions of days; the route draws at most this many (TP-12). */
 export const ROUTE_DAY_LIMIT = 366
@@ -100,6 +104,23 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   const { find } = findControls
   // An undated trip has no route: it opens on Ideas (D-29).
   const [tab, setTab] = useState<TripTab>(loaded.dates ? 'route' : 'ideas')
+  // The route draws itself once, when the trip opens (D-64). Phone tabs hide the route with
+  // display: none, which would restart the CSS animation on every return to "Ruta", so the
+  // animation is switched off as soon as the tab changes, or once the longest stagger is over.
+  const [routeDrawn, setRouteDrawn] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setRouteDrawn(true)
+    }, ROUTE_DRAW_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [])
+  /** Every tab change goes through here, so leaving "Ruta" ends the opening animation for good. */
+  function selectTab(next: TripTab) {
+    setRouteDrawn(true)
+    setTab(next)
+  }
   // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
   const [placing, setPlacing] = useState<{
     idea: Activity
@@ -337,7 +358,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       setHighlightedId(undefined)
       setNotice({ text: strings.notice.undone, returnFocus: back ?? null })
       // On phones the restored item may live in another tab: show it before focusing it.
-      if (home) setTab(home)
+      if (home) selectTab(home)
     })
     if (focus) focus()
     else focusBack(back)
@@ -405,7 +426,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
 
   function showOnRoute(id: Id) {
     flushSync(() => {
-      setTab('route')
+      selectTab('route')
       setHighlightedId(undefined)
     })
     // A fresh highlight, so the animation runs again.
@@ -420,14 +441,14 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   /** "Ver en Ideas" / "Ver en Ruta" from the find bar on phones: switch tab, focus its start. */
   function showIn(where: 'route' | 'ideas') {
     flushSync(() => {
-      setTab(where)
+      selectTab(where)
     })
     document.getElementById(where === 'ideas' ? IDEAS_HEADING_ID : 'day-1')?.focus()
   }
 
   function goToToday() {
     flushSync(() => {
-      setTab('route')
+      selectTab('route')
     })
     const heading = todayRef.current
     if (!heading) return
@@ -565,7 +586,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
             onReload={onReload}
           />
         </div>
-        <div className={`min-w-0 ideas:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}>
+        <div
+          data-route={routeDrawn ? 'drawn' : 'drawing'}
+          className={`min-w-0 ideas:flex-1 ${tab === 'route' ? '' : 'max-md:hidden'}`}
+        >
           {trip.dates ? (
             <>
               <ol role="list" aria-label={strings.trip.routeLabel}>
@@ -701,7 +725,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
                   type="button"
                   aria-current={tab === key ? 'page' : undefined}
                   onClick={() => {
-                    setTab(key)
+                    selectTab(key)
                     window.scrollTo(0, 0)
                   }}
                   className="min-h-14 w-full border-t-4 border-transparent font-bold aria-[current=page]:border-abismo aria-[current=page]:bg-senal-clara"

@@ -4,3 +4,7 @@ package-lock.json
 *.md
 .claude
 skills-lock.json
+playwright-report
+test-results
+dev-dist
+.wrangler

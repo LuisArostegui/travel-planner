@@ -207,6 +207,33 @@ describe('Quick-add activity', () => {
     expect(await repository.getTrip(trip.id)).toEqual(trip)
   })
 
+  // TP-17: after an add, leaving the cleared "Nombre" field must not show "required", or the
+  // error shifts the layout under the pointer and a click on "Cerrar" is lost.
+  it('shows no error when leaving the cleared name field after an add', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém{Enter}')
+    await readyName(region)
+    await user.tab()
+
+    expect(within(region).queryByText('Escribe un nombre para la actividad.')).toBeNull()
+    await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('textbox', { name: 'Nombre' })).not.toBeInTheDocument()
+  })
+
+  it('still shows the name error on blur once the person has typed and cleared it', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+    await user.type(name, 'B')
+    await user.clear(name)
+    await user.tab()
+
+    expect(within(region).getByText('Escribe un nombre para la actividad.')).toBeVisible()
+  })
+
   it('opens one panel at a time and returns focus on close', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
     const first = await day(1)

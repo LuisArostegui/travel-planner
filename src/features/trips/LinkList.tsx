@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { linkDomain, type Link } from '../../domain'
 import { strings } from '../../shared/strings'
+import { useOnlineStatus } from '../../shared/useOnlineStatus'
 
 function ExternalIcon() {
   return (
@@ -22,12 +23,19 @@ function ExternalIcon() {
  */
 export function LinkList({ links }: { links: readonly Link[] }) {
   const titleId = useId()
+  const offlineId = useId()
+  const online = useOnlineStatus()
   if (links.length === 0) return null
   return (
     <div>
       <p id={titleId} className="text-meta font-bold">
         {strings.links.savedTitle}
       </p>
+      {!online && (
+        <p id={offlineId} className="text-meta text-pizarra">
+          {strings.offline.linksNeedConnection}
+        </p>
+      )}
       <ul role="list" aria-labelledby={titleId} className="flex flex-col">
         {links.map((link) => (
           <li key={link.id}>
@@ -35,6 +43,7 @@ export function LinkList({ links }: { links: readonly Link[] }) {
               href={link.url}
               target="_blank"
               rel="noopener noreferrer"
+              aria-describedby={online ? undefined : offlineId}
               className="inline-flex min-h-11 items-center gap-2 font-bold underline underline-offset-4 wrap-anywhere"
             >
               <span>

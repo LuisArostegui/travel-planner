@@ -21,10 +21,12 @@ npm run dev    # start the dev server at http://localhost:5173
 | `npm run build` | Type-check, then build for production into `dist/`. |
 | `npm run preview` | Serve the production build locally. |
 | `npm run check` | Run every CI step in order: typecheck, lint, formatting, tests, build. |
+| `npm run test:e2e` | Build, serve the production build and run the Playwright end-to-end tests (Chromium and mobile WebKit). Run `npx playwright install chromium webkit` once first. |
+| `npm run deploy` | Build and publish `dist/` to Cloudflare Pages (needs `npx wrangler login` once). See [docs/release.md](docs/release.md). |
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` and then typecheck, lint, formatting, tests and build on every pull request and on pushes to `main`. It only checks: it publishes and deploys nothing. End-to-end tests (TP-16) and deployment (TP-18) come later.
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` and then typecheck, lint, formatting, tests and build on every pull request and on pushes to `main`. A second job runs the Playwright end-to-end tests and uploads the report and traces when they fail. CI only checks: it publishes and deploys nothing. Deployment is a manual `npm run deploy` (TP-18).
 
 Tests describe what the person sees and does (queries by role and visible text), not component internals.
 
