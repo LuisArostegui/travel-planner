@@ -101,6 +101,13 @@ export const contactSchema = z.object({
   createdAt: timestamp,
 })
 
+/** A task on the trip checklist. Tasks keep their order; `completed` is the saved state. */
+export const checklistItemSchema = z.object({
+  id,
+  text,
+  completed: z.boolean(),
+})
+
 export const tripDatesSchema = z
   .object({ start: isoDate, end: isoDate })
   .refine((d) => d.end >= d.start, { error: 'End date cannot be before start date', path: ['end'] })
@@ -124,6 +131,8 @@ export const tripSchema = z
     contacts: z.array(contactSchema),
     /** Nights whose "Where are you sleeping tonight?" hint was dismissed (D-33). */
     dismissedNights: z.array(isoDate),
+    /** Trip tasks in the order they were added (TP-26). */
+    checklist: z.array(checklistItemSchema),
     createdAt: timestamp,
     updatedAt: timestamp,
   })
@@ -158,7 +167,7 @@ export const tripSchema = z
         })
       }
     })
-    const collections = ['activities', 'stays', 'notes', 'contacts'] as const
+    const collections = ['activities', 'stays', 'notes', 'contacts', 'checklist'] as const
     for (const key of collections) {
       if (!hasUniqueIds(trip[key])) {
         ctx.addIssue({ code: 'custom', message: `Duplicate ids in ${key}`, path: [key] })
@@ -174,5 +183,6 @@ export type Activity = z.infer<typeof activitySchema>
 export type Stay = z.infer<typeof staySchema>
 export type PinnedNote = z.infer<typeof pinnedNoteSchema>
 export type Contact = z.infer<typeof contactSchema>
+export type ChecklistItem = z.infer<typeof checklistItemSchema>
 export type TripDates = z.infer<typeof tripDatesSchema>
 export type Trip = z.infer<typeof tripSchema>

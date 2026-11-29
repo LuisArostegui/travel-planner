@@ -1,7 +1,8 @@
-import { tripSchema, type Trip } from '../domain'
+import type { Trip } from '../domain'
 import {
   CURRENT_SCHEMA_VERSION,
   parseStoredData,
+  parseStoredJson,
   serializeStoredData,
   type StoredData,
 } from './storedData'
@@ -36,9 +37,18 @@ function labelOf(rawTrip: unknown): string | null {
   return null
 }
 
+/**
+ * Whether one raw trip is valid at its source `version`. It goes through the same parse as a
+ * whole file, so a version 1 trip is migrated before it is judged (TP-26). The value is checked
+ * as parsed, not re-serialized, so the verdict matches the real parse.
+ */
+function isValidTrip(version: number, raw: unknown): boolean {
+  return parseStoredJson({ schemaVersion: version, trips: [raw] }).ok
+}
+
 /** Names the trip that makes an otherwise well-formed envelope invalid. */
-function findFailingTripName(rawTrips: readonly unknown[]): string | null {
-  const failing = rawTrips.find((raw) => !tripSchema.safeParse(raw).success)
+function findFailingTripName(version: number, rawTrips: readonly unknown[]): string | null {
+  const failing = rawTrips.find((raw) => !isValidTrip(version, raw))
   if (failing !== undefined) return labelOf(failing)
 
   const seen = new Set<unknown>()
@@ -53,8 +63,8 @@ function findFailingTripName(rawTrips: readonly unknown[]): string | null {
   return null
 }
 
-/** The raw trips of a well-formed envelope (integer version, trips array), else `null`. */
-function readRawTrips(text: string): readonly unknown[] | null {
+/** The raw trips and source version of a well-formed envelope (integer version, trips array), else `null`. */
+function readRawTrips(text: string): { version: number; trips: unknown[] } | null {
   let json: unknown
   try {
     json = JSON.parse(text)
@@ -64,7 +74,7 @@ function readRawTrips(text: string): readonly unknown[] | null {
   if (!isRecord(json) || !Array.isArray(json.trips)) return null
   const version = json.schemaVersion
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return null
-  return json.trips as unknown[]
+  return { version, trips: json.trips as unknown[] }
 }
 
 /** Turns backup file text into validated trips, or says why it was rejected. */
@@ -78,9 +88,9 @@ export function parseBackup(text: string): BackupParseResult {
   if (parsed.reason === 'invalid-json') return reject({ kind: 'not-a-backup' })
   if (parsed.reason === 'unsupported-version') return reject({ kind: 'newer-version' })
 
-  const rawTrips = readRawTrips(text)
-  if (rawTrips === null) return reject({ kind: 'not-a-backup' })
-  return reject({ kind: 'invalid', tripName: findFailingTripName(rawTrips) })
+  const raw = readRawTrips(text)
+  if (raw === null) return reject({ kind: 'not-a-backup' })
+  return reject({ kind: 'invalid', tripName: findFailingTripName(raw.version, raw.trips) })
 }
 
 /** The stored envelope at the current version, ready to download. */

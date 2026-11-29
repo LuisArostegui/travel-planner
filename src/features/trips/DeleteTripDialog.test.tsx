@@ -72,6 +72,18 @@ describe('delete trip section', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('counts a single task as the only content of the trip', async () => {
+    const empty = createTrip({ destination: 'Oporto' }, testDeps())
+    const { user } = await renderSection({
+      ...empty,
+      checklist: [
+        { id: '00000000-0000-4000-8000-0000000000bb', text: 'Reservar', completed: true },
+      ],
+    })
+    const dialog = await openDialog(user, 'Oporto')
+    expect(dialog).toHaveAccessibleDescription('Se borrará 1 tarea.')
+  })
+
   it('opens a dialog that names the trip, its dates and what will be deleted', async () => {
     const { user } = await renderSection(lisbonTrip({ stays: true }))
     const dialog = await openDialog(user)

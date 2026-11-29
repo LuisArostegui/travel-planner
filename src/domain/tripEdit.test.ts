@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lisbonTrip, testDeps } from '../test/fixtures'
 import { createActivity, createTrip } from './trip'
+import { addChecklistItem, setChecklistItemCompleted } from './tripChecklist'
 import { planTripEdit, staysSpan, tripContentCounts, type TripEditInput } from './tripEdit'
 
 const now = () => new Date('2026-11-24T10:00:00.000Z')
@@ -229,6 +230,7 @@ describe('tripContentCounts', () => {
       stays: 2,
       notes: 1,
       contacts: 1,
+      checklist: 0,
     })
     expect(tripContentCounts(createTrip({ destination: 'Oporto' }, testDeps()))).toStrictEqual({
       activities: 0,
@@ -236,7 +238,53 @@ describe('tripContentCounts', () => {
       stays: 0,
       notes: 0,
       contacts: 0,
+      checklist: 0,
     })
+  })
+
+  it('counts pending and completed checklist tasks', () => {
+    const d = testDeps()
+    const withTwo = addChecklistItem(
+      addChecklistItem(lisbonTrip(), 'Reservar entradas', d),
+      'Pasaporte',
+      d,
+    )
+    const doneId = withTwo.checklist[1]?.id ?? ''
+    const trip = setChecklistItemCompleted(withTwo, doneId, true, d)
+    expect(tripContentCounts(trip).checklist).toBe(2)
+  })
+})
+
+describe('planTripEdit keeps the checklist', () => {
+  it('keeps checked and unchecked tasks when dates are removed and added again', () => {
+    const d = testDeps()
+    const withTwo = addChecklistItem(
+      addChecklistItem(lisbonTrip(), 'Reservar entradas', d),
+      'Pasaporte',
+      d,
+    )
+    const doneId = withTwo.checklist[1]?.id ?? ''
+    const trip = setChecklistItemCompleted(withTwo, doneId, true, d)
+
+    const undated = planTripEdit(trip, input({ dates: null }), { now })
+    expect(undated.trip?.checklist).toStrictEqual(trip.checklist)
+
+    const redated = planTripEdit(undated.trip ?? trip, input(), { now })
+    expect(redated.trip?.checklist).toStrictEqual(trip.checklist)
+  })
+
+  it('keeps checked and unchecked tasks when only the destination changes', () => {
+    const d = testDeps()
+    const withTwo = addChecklistItem(
+      addChecklistItem(lisbonTrip(), 'Reservar entradas', d),
+      'Pasaporte',
+      d,
+    )
+    const trip = setChecklistItemCompleted(withTwo, withTwo.checklist[1]?.id ?? '', true, d)
+
+    const renamed = planTripEdit(trip, input({ destination: 'Oporto', name: 'Escapada' }), { now })
+    expect(renamed.trip?.destination).toBe('Oporto')
+    expect(renamed.trip?.checklist).toStrictEqual(trip.checklist)
   })
 })
 

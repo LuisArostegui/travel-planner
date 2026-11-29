@@ -44,6 +44,7 @@ import { stayRangeEnds } from './stayForm'
 import { writeFailureNotice } from './storageCopy'
 import { TripDaySection } from './TripDaySection'
 import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
+import { TripChecklist } from './TripChecklist'
 import { TripInfo } from './TripInfo'
 import { ExportButton } from '../backup/ExportButton'
 import { TripNotice, type Notice } from './TripNotice'
@@ -536,13 +537,22 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       </p>
 
       {/* Trip info belongs to the trip, not its dates (D-40): always rendered, Info tab on phones. */}
-      <div className={`mt-8 md:order-6 md:basis-full ${tab === 'info' ? '' : 'max-md:hidden'}`}>
+      <div
+        className={`mt-8 flex flex-col gap-8 md:order-6 md:basis-full ${tab === 'info' ? '' : 'max-md:hidden'}`}
+      >
         <TripInfo
           trip={trip}
           pending={pending}
           write={writeChange}
           announce={announce}
           onNotice={showNotice}
+          onReload={onReload}
+        />
+        <TripChecklist
+          trip={trip}
+          pending={pending}
+          write={writeChange}
+          announce={announce}
           onReload={onReload}
         />
       </div>

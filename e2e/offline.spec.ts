@@ -49,6 +49,18 @@ test('offline: after one online visit, saved trips open from My trips and a deep
   await expect(offline.getByRole('heading', { level: 3, name: 'Librería Lello' })).toBeVisible()
   await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
 
+  // Writing works offline: a task added and checked is still checked after a reload.
+  const info = offline
+    .getByRole('navigation', { name: 'Secciones del viaje' })
+    .getByRole('button', { name: 'Info' })
+  if (await info.isVisible()) await info.click()
+  await offline.getByRole('textbox', { name: 'Nueva tarea' }).fill('Llevar el pasaporte')
+  await offline.getByRole('button', { name: 'Añadir tarea' }).click()
+  await offline.getByRole('checkbox', { name: 'Llevar el pasaporte' }).check()
+  await offline.reload()
+  if (await info.isVisible()) await info.click()
+  await expect(offline.getByRole('checkbox', { name: 'Llevar el pasaporte' })).toBeChecked()
+
   // Back online, the notice goes away without a reload.
   await context.setOffline(false)
   await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeHidden()
