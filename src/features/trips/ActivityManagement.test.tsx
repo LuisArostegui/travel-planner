@@ -204,6 +204,18 @@ describe('Quick-add activity', () => {
     expect(statusTexts()).toContain('Escribe un nombre para la actividad.')
   })
 
+  it('announces the time error when Enter is pressed in an incomplete time field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém')
+    const time = within(region).getByRole('textbox', { name: 'Hora (opcional)' })
+
+    await user.type(time, '1{Enter}')
+
+    expect(time).toHaveFocus()
+    expect(statusTexts()).toContain('Esta hora no es válida. Corrígela o bórrala.')
+  })
+
   it('does not announce the name error when focus moves to the field', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
     const region = await openFirstOfDay2(user)

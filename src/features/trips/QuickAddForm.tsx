@@ -135,9 +135,12 @@ export function QuickAddForm({
     const focusedBefore = document.activeElement
     const validated = form.validateForSubmit()
     if (!validated.ok) {
-      // Same order as the fields, the first of which `validateForSubmit` focused.
-      const first = validated.errors.title ?? validated.errors.time
-      if (first) announceInvalidSubmit(focusedBefore, copy.errors[first], announce)
+      // `validateForSubmit` focused the first invalid field, in this order.
+      const { title, time } = validated.errors
+      if (title)
+        announceInvalidSubmit(focusedBefore, titleInput.current, copy.errors[title], announce)
+      else if (time)
+        announceInvalidSubmit(focusedBefore, form.refs.time.current, copy.errors[time], announce)
       return
     }
     savingRef.current = true
