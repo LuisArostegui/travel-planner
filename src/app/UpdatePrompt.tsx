@@ -30,15 +30,21 @@ export function UpdatePrompt({
     onRegisteredSW(_url, registration) {
       if (!registration) return
       registrationRef.current = registration
+      // A version found by a check installs in the background; offer it once it is installed
+      // and waiting (update() resolves earlier, while it is still installing).
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && registration.waiting === worker)
+            offerUnlessDismissed()
+        })
+      })
       document.addEventListener('visibilitychange', () => {
         // Offline the check can only fail, so skip it; any other failure waits for the next return.
         if (document.visibilityState !== 'visible' || !navigator.onLine) return
         registration
           .update()
-          .then(() => {
-            const { waiting } = registration
-            if (waiting && waiting !== dismissedRef.current) offer()
-          })
+          .then(offerUnlessDismissed)
           .catch(() => undefined)
       })
     },
@@ -53,6 +59,11 @@ export function UpdatePrompt({
     setNeedRefresh(true)
   }
 
+  function offerUnlessDismissed() {
+    const waiting = registrationRef.current?.waiting
+    if (waiting && waiting !== dismissedRef.current) offer()
+  }
+
   // Remember where focus was when the bar appeared, however it was raised.
   useEffect(() => {
     if (needRefresh) returnFocusRef.current = document.activeElement
@@ -60,9 +71,21 @@ export function UpdatePrompt({
 
   function apply() {
     acceptedRef.current = true
+    const registration = registrationRef.current
     // Another tab may already have activated the new version: nothing is waiting, just reload.
-    if (registrationRef.current && !registrationRef.current.waiting) reload()
-    else void updateServiceWorker(true)
+    if (registration && !registration.waiting) {
+      reload()
+      return
+    }
+    // A tab from the first visit is not controlled by the service worker, so it never sees the
+    // controller change that reloads the others (onNeedReload): reload once the version is active.
+    const waiting = registration?.waiting
+    if (waiting && !navigator.serviceWorker.controller) {
+      waiting.addEventListener('statechange', () => {
+        if (waiting.state === 'activated') reload()
+      })
+    }
+    void updateServiceWorker(true)
   }
 
   function later() {
