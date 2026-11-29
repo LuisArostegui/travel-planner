@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { addChecklistItem, setChecklistItemCompleted, type Trip } from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
+import { focusStayedOn } from './focusStayedOn'
 import { FieldError } from './TripFormFields'
 import type { ShownFailure, WriteResult } from './useTripWrites'
 import { WriteFailureMessage } from './WriteFailureMessage'
@@ -31,6 +32,7 @@ export function TripChecklist({ trip, pending, write, announce, onReload }: Trip
   const mounted = useRef(true)
   const [text, setText] = useState('')
   const [shown, setShown] = useState(false)
+  const [announced, setAnnounced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ShownFailure>()
   const error = shown && text.trim() === ''
@@ -61,16 +63,26 @@ export function TripChecklist({ trip, pending, write, announce, onReload }: Trip
 
   function submit() {
     if (saving.current || pending) return
+    const focusedBefore = document.activeElement
     if (text.trim() === '') {
       flushSync(() => {
         setShown(true)
       })
       input.current?.focus()
+      if (focusStayedOn(focusedBefore, input.current)) {
+        // Enter kept focus on the field, so focusing it fired nothing: read the error here.
+        // Cleared first, so the same text is read again on a repeated Enter.
+        flushSync(() => {
+          setAnnounced(false)
+        })
+        setAnnounced(true)
+      }
       return
     }
     void save(addChecklistItem(trip, text), () => {
       setText('')
       setShown(false)
+      setAnnounced(false)
       announce(copy.added)
       input.current?.focus()
     })
@@ -131,6 +143,7 @@ export function TripChecklist({ trip, pending, write, announce, onReload }: Trip
             placeholder={copy.placeholder}
             onChange={(event) => {
               setText(event.target.value)
+              setAnnounced(false)
             }}
             aria-invalid={error || undefined}
             aria-describedby={error ? `${id}-error` : undefined}
@@ -145,6 +158,9 @@ export function TripChecklist({ trip, pending, write, announce, onReload }: Trip
           </button>
         </div>
         {error && <FieldError id={`${id}-error`}>{copy.required}</FieldError>}
+        <p role="status" className="sr-only">
+          {announced ? copy.required : ''}
+        </p>
       </form>
       {failure && (
         <WriteFailureMessage

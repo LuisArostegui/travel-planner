@@ -106,8 +106,78 @@ describe('Trip checklist (TP-26)', () => {
     expect(saveTrip).not.toHaveBeenCalled()
     expect(field()).toHaveAttribute('aria-invalid', 'true')
     expect(field()).toHaveFocus()
-    expect(screen.getByText('Escribe una tarea.')).toBeVisible()
+    expect(screen.getAllByText('Escribe una tarea.')[0]).toBeVisible()
     expect(field()).toHaveAccessibleDescription('Escribe una tarea.')
+  })
+
+  // Enter in the blank field leaves focus where it is, so focusing it again is silent: the error
+  // is read through the checklist's own status region.
+  const required = 'Escribe una tarea.'
+  const checklistStatus = async () => within(await checklist()).getByRole('status')
+
+  it('announces the error in the checklist status when Enter is pressed in the blank field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await checklist()
+
+    await user.type(field(), '{Enter}')
+
+    expect(field()).toHaveFocus()
+    expect(field()).toHaveAccessibleDescription(required)
+    expect(await checklistStatus()).toHaveTextContent(required)
+  })
+
+  it('reads the error again on a second Enter in the blank field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await checklist()
+    await user.type(field(), '{Enter}')
+    const status = await checklistStatus()
+
+    const records: MutationRecord[] = []
+    const observer = new MutationObserver((batch) => records.push(...batch))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+    await user.type(field(), '{Enter}')
+    records.push(...observer.takeRecords())
+    observer.disconnect()
+
+    const texts = (nodes: NodeList) => [...nodes].map((node) => node.textContent)
+    expect(records.flatMap((r) => texts(r.removedNodes))).toContain(required)
+    expect(records.flatMap((r) => texts(r.addedNodes))).toContain(required)
+    expect(status).toHaveTextContent(required)
+  })
+
+  it('clears the status text when the field is edited', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await checklist()
+    await user.type(field(), '{Enter}')
+    expect(await checklistStatus()).toHaveTextContent(required)
+
+    await user.type(field(), 'R')
+
+    expect(await checklistStatus()).toBeEmptyDOMElement()
+  })
+
+  it('does not announce the error when a click moves focus to the field', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await checklist()
+
+    await user.click(within(region).getByRole('button', { name: 'Añadir tarea' }))
+
+    await waitFor(() => {
+      expect(field()).toHaveFocus()
+    })
+    expect(field()).toHaveAccessibleDescription(required)
+    expect(within(region).getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('leaves no error in the status after a successful add', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await checklist()
+    await user.type(field(), '{Enter}')
+    expect(await checklistStatus()).toHaveTextContent(required)
+
+    await addTask(user, 'Reservar entradas')
+
+    expect(await checklistStatus()).toBeEmptyDOMElement()
   })
 
   it('ignores a second submit and a toggle while a save is pending', async () => {
