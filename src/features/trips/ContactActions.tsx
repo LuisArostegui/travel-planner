@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { emailHref, phoneLinks } from '../../domain'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
+import { useOnlineStatus } from '../../shared/useOnlineStatus'
 import { useCopyText } from './useCopyText'
 
 const copy = strings.contactActions
@@ -16,6 +17,8 @@ export function PhoneActions({
   announce: (text: string) => void
 }) {
   const numberId = useId()
+  const offlineId = useId()
+  const online = useOnlineStatus()
   const { tel, whatsApp } = phoneLinks(phone)
   const { note, copyText } = useCopyText(announce)
   return (
@@ -32,7 +35,7 @@ export function PhoneActions({
             href={whatsApp}
             target="_blank"
             rel="noopener noreferrer"
-            aria-describedby={numberId}
+            aria-describedby={online ? numberId : `${numberId} ${offlineId}`}
             className={action}
           >
             {copy.whatsApp} <span className="sr-only">{strings.newTab}</span>
@@ -47,6 +50,11 @@ export function PhoneActions({
           {copy.copyPhone}
         </button>
       </div>
+      {whatsApp && !online && (
+        <p id={offlineId} className="text-meta text-pizarra">
+          {strings.offline.whatsAppNeedsConnection}
+        </p>
+      )}
       {note && (
         <p aria-hidden="true" className="text-meta text-pizarra">
           {note}
