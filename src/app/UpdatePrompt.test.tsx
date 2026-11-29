@@ -23,9 +23,12 @@ class FakeRegistration extends EventTarget {
   installing: FakeWorker | null = null
   update = vi.fn(() => Promise.resolve())
   waiting: object | null
-  constructor(waiting: object | null) {
+  /** The version in use before this one; null on the very first installation. */
+  active: object | null
+  constructor(waiting: object | null, active: object | null = new FakeWorker('activated')) {
     super()
     this.waiting = waiting
+    this.active = active
   }
   /** A new version starts installing in the background. */
   startInstall(): FakeWorker {
@@ -42,8 +45,11 @@ class FakeRegistration extends EventTarget {
   }
 }
 
-function fakeRegistration(waiting: object | null = {}) {
-  const registration = new FakeRegistration(waiting)
+function fakeRegistration(
+  waiting: object | null = {},
+  active: object | null = new FakeWorker('activated'),
+) {
+  const registration = new FakeRegistration(waiting, active)
   pwaStub.registration = registration as unknown as ServiceWorkerRegistration
   return registration
 }
@@ -145,8 +151,12 @@ describe('UpdatePrompt', () => {
     })
     expect(reload).not.toHaveBeenCalled()
 
+    // The accepted version takes over; the browser and the plugin both report it: one reload.
     container.controller = accepted
     container.dispatchEvent(new Event('controllerchange'))
+    act(() => {
+      pwaStub.takeControl()
+    })
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
@@ -261,6 +271,30 @@ describe('UpdatePrompt', () => {
 
   // TP-18: behind Cloudflare Access an expired session makes the check fail while the app still
   // opens from the cache; the person needs a way back to the sign-in page.
+  // Second review of PR #22: on the very first installation nothing is "new" yet.
+  it('offers nothing on the first installation, while no version was active before', async () => {
+    setController(null)
+    const registration = fakeRegistration(new FakeWorker(), null)
+    render(<UpdatePrompt />)
+    await act(() => Promise.resolve())
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    const worker = registration.startInstall()
+    act(() => {
+      registration.finishInstall(worker)
+    })
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('offers a waiting version to a tab with no controller yet when one was active before', async () => {
+    setController(null)
+    fakeRegistration(new FakeWorker())
+    render(<UpdatePrompt />)
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(strings.update.message)
+    })
+  })
+
   describe('when the update check fails', () => {
     it('checks once when the app opens, only when online', () => {
       const registration = fakeRegistration(null)

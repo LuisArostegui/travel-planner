@@ -94,8 +94,10 @@ export function UpdatePrompt({
   }
 
   function offerUnlessDismissed() {
-    const waiting = registrationRef.current?.waiting
-    if (waiting && waiting !== dismissedRef.current) offer()
+    const registration = registrationRef.current
+    const waiting = registration?.waiting
+    // Only an update: on the very first installation no version was active before this one.
+    if (waiting && registration.active && waiting !== dismissedRef.current) offer()
   }
 
   // Remember where focus was when the bar appeared, however it was raised.
