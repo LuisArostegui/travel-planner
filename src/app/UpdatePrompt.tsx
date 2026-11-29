@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { strings } from '../shared/strings'
 import { ui } from '../shared/ui'
@@ -23,6 +23,8 @@ export function UpdatePrompt({
   const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined)
   // Pressed "Actualizar" here: only then may this tab reload when the new version takes over.
   const acceptedRef = useRef(false)
+  // The waiting version accepted here, when the page is controlled: only it may reload this tab.
+  const acceptedWorkerRef = useRef<ServiceWorker | null>(null)
   // The plugin and the browser can both report the takeover: reload this tab only once.
   const reloadedRef = useRef(false)
   // The waiting version the person put off with "Más tarde", so only a newer one is offered.
@@ -55,7 +57,7 @@ export function UpdatePrompt({
     },
     // The plugin reloads every controlled tab by default when a new version takes control.
     onNeedReload() {
-      if (acceptedRef.current) reloadOnce()
+      if (acceptedRef.current && takenOverByAccepted()) reloadOnce()
       else offer()
     },
   })
@@ -73,6 +75,12 @@ export function UpdatePrompt({
         // A failure because the connection just dropped is not a session problem.
         if (navigator.onLine) setCheckFailed(true)
       })
+  }
+
+  /** True unless this tab accepted a specific version and another one took control instead. */
+  function takenOverByAccepted() {
+    const accepted = acceptedWorkerRef.current
+    return !accepted || navigator.serviceWorker.controller === accepted
   }
 
   function reloadOnce() {
@@ -114,8 +122,9 @@ export function UpdatePrompt({
       // workbox-window ignores a version that was already installing when this page registered
       // (common right after signing in again), so its takeover event may never come. Reload only
       // when the version accepted here takes control, never for one another tab accepted.
+      acceptedWorkerRef.current = waiting
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (navigator.serviceWorker.controller === waiting) reloadOnce()
+        if (takenOverByAccepted()) reloadOnce()
       })
     }
     void updateServiceWorker(true)
@@ -148,15 +157,32 @@ export function UpdatePrompt({
           </div>
         </div>
       )}
-      {checkFailed && online && !needRefresh && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-grava bg-papel p-3 text-meta text-abismo">
-          <p className="min-w-0 flex-1 basis-48 wrap-break-word">{strings.update.checkFailed}</p>
-          {/* A full page load on purpose: a client-side route would never reach Access. */}
-          <a href="/sign-in" className={ui.secondaryAction}>
-            {strings.update.signIn}
-          </a>
-        </div>
-      )}
+      {checkFailed && online && !needRefresh && <SignInNotice />}
+    </div>
+  )
+}
+
+/** The update check failed while online: a full page load to /sign-in, past the service worker. */
+function SignInNotice() {
+  const linkRef = useRef<HTMLAnchorElement>(null)
+  // Runs before the notice leaves the page (for example when the connection drops): if the link
+  // had focus, hand it to the page heading instead of letting it fall back to the body.
+  useLayoutEffect(() => {
+    const link = linkRef.current
+    return () => {
+      if (link && document.activeElement === link) {
+        document.querySelector<HTMLElement>('main h1')?.focus()
+      }
+    }
+  }, [])
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-grava bg-papel p-3 text-meta text-abismo">
+      <p className="min-w-0 flex-1 basis-48 wrap-break-word">{strings.update.checkFailed}</p>
+      {/* A full page load on purpose: a client-side route would never reach Access. */}
+      <a ref={linkRef} href="/sign-in" className={ui.secondaryAction}>
+        {strings.update.signIn}
+      </a>
     </div>
   )
 }

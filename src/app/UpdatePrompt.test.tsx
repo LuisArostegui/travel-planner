@@ -88,7 +88,9 @@ describe('UpdatePrompt', () => {
   })
 
   it('applies the update only when asked, and reloads once the new version takes over', async () => {
-    fakeRegistration()
+    const container = setController({})
+    const accepted = new FakeWorker()
+    fakeRegistration(accepted)
     pwaStub.needRefresh = true
     const reload = vi.fn()
     render(<UpdatePrompt reload={reload} />)
@@ -98,6 +100,7 @@ describe('UpdatePrompt', () => {
     expect(pwaStub.updateServiceWorker).toHaveBeenCalledWith(true)
     expect(reload).not.toHaveBeenCalled()
 
+    container.controller = accepted
     act(() => {
       pwaStub.takeControl()
     })
@@ -137,6 +140,9 @@ describe('UpdatePrompt', () => {
     // Another tab accepted a newer version; this tab's accepted one never took over.
     container.controller = new FakeWorker('activated')
     container.dispatchEvent(new Event('controllerchange'))
+    act(() => {
+      pwaStub.takeControl()
+    })
     expect(reload).not.toHaveBeenCalled()
 
     container.controller = accepted
@@ -317,6 +323,25 @@ describe('UpdatePrompt', () => {
         window.dispatchEvent(new Event('online'))
       })
       expect(screen.getByRole('status')).toHaveTextContent(strings.update.checkFailed)
+    })
+
+    it('moves focus to the page heading if the link had it when the notice hides', async () => {
+      const page = document.createElement('main')
+      page.innerHTML = '<h1 tabindex="-1">Mis viajes</h1>'
+      document.body.append(page)
+      const registration = fakeRegistration(null)
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+      registration.update.mockRejectedValue(new TypeError('redirected'))
+      render(<UpdatePrompt />)
+      const link = await screen.findByRole('link', { name: strings.update.signIn })
+      link.focus()
+
+      onLine.mockReturnValue(false)
+      act(() => {
+        window.dispatchEvent(new Event('offline'))
+      })
+      expect(screen.getByRole('heading', { name: 'Mis viajes' })).toHaveFocus()
+      page.remove()
     })
 
     it('says nothing when the check fails because the device went offline', async () => {
