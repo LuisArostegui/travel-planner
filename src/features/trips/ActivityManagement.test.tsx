@@ -220,6 +220,31 @@ describe('Quick-add activity', () => {
     expect(statusTexts()).not.toContain('Escribe un nombre para la actividad.')
   })
 
+  // The same text set twice is no change to a live region: it must be emptied and refilled.
+  it('reads the name error again on a second Enter in the blank field', async () => {
+    const error = 'Escribe un nombre para la actividad.'
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    const region = await openFirstOfDay2(user)
+    const name = within(region).getByRole('textbox', { name: 'Nombre' })
+    await user.type(name, '{Enter}')
+    const status = within(region)
+      .getAllByRole('status')
+      .find((el) => el.textContent === error)
+    if (!status) throw new Error('No status reads the error')
+
+    const records: MutationRecord[] = []
+    const observer = new MutationObserver((batch) => records.push(...batch))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+    await user.type(name, '{Enter}')
+    records.push(...observer.takeRecords())
+    observer.disconnect()
+
+    const texts = (nodes: NodeList) => [...nodes].map((node) => node.textContent)
+    expect(records.flatMap((r) => texts(r.removedNodes))).toContain(error)
+    expect(records.flatMap((r) => texts(r.addedNodes))).toContain(error)
+    expect(status).toHaveTextContent(error)
+  })
+
   it('reads the name error once per Enter, not again on a later blur', async () => {
     const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
     const region = await openFirstOfDay2(user)
