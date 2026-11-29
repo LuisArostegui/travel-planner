@@ -30,13 +30,79 @@ async function planLisbon(page: Page): Promise<string> {
   return id
 }
 
-async function expectItinerary(page: Page): Promise<void> {
-  for (const day of DAYS) {
+/** Each day's stops in order; with the stay, its untimed check-in ends day 1 and check-out starts day 3 (D-32). */
+async function expectItinerary(page: Page, { withStay = false } = {}): Promise<void> {
+  for (const [index, day] of DAYS.entries()) {
+    const titles = day.activities.map((activity) => activity.title)
+    if (withStay && index === 0) titles.push(`Entrada · ${EXTRAS.stay.name}`)
+    if (withStay && index === DAYS.length - 1) titles.unshift(`Salida · ${EXTRAS.stay.name}`)
     const region = page.getByRole('region', { name: new RegExp(`^${day.heading}\\b`) })
-    await expect(region.getByRole('heading', { level: 3 })).toHaveText(
-      day.activities.map((activity) => activity.title),
-    )
+    await expect(region.getByRole('heading', { level: 3 })).toHaveText(titles)
   }
+}
+
+const EXTRAS = {
+  idea: 'Pastéis de Belém',
+  stay: { name: 'Hotel Baixa', checkIn: '2026-06-10', checkOut: '2026-06-12' },
+  note: 'Seguro de viaje: póliza 0000 (ficticia)',
+  contact: { name: 'Anfitrión Rui', phone: '+351 000 000 000' },
+}
+
+/** Phones show one trip section at a time from a bottom tab bar; desktop shows them all. */
+async function openSection(page: Page, name: 'Ruta' | 'Ideas' | 'Info'): Promise<void> {
+  const tab = page.getByRole('navigation', { name: 'Secciones del viaje' }).getByRole('button', {
+    name,
+  })
+  if (await tab.isVisible()) await tab.click()
+}
+
+/** One idea, one stay, one pinned note and one contact, so round trips cover every kind of data. */
+async function planExtras(page: Page): Promise<void> {
+  await openSection(page, 'Ideas')
+  await page.getByRole('button', { name: 'Nueva idea' }).filter({ visible: true }).first().click()
+  const name = page.getByRole('textbox', { name: 'Nombre', exact: true })
+  await name.fill(EXTRAS.idea)
+  await name.press('Enter')
+  await expect(page.getByText(EXTRAS.idea).filter({ visible: true }).first()).toBeVisible()
+  await name.press('Escape')
+
+  await openSection(page, 'Info')
+  await page.getByRole('button', { name: 'Añadir nota' }).click()
+  await page.getByLabel('Texto de la nota').fill(EXTRAS.note)
+  await page.getByRole('button', { name: 'Guardar nota' }).click()
+  await expect(page.getByText(EXTRAS.note)).toBeVisible()
+  await page.getByRole('button', { name: 'Añadir contacto' }).click()
+  await page.getByRole('textbox', { name: 'Nombre', exact: true }).fill(EXTRAS.contact.name)
+  await page.getByLabel('Teléfono').fill(EXTRAS.contact.phone)
+  await page.getByRole('button', { name: 'Guardar contacto' }).click()
+  await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
+
+  await openSection(page, 'Ruta')
+  await page
+    .getByRole('button', { name: 'Añadir estancia' })
+    .filter({ visible: true })
+    .first()
+    .click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Nombre', exact: true }).fill(EXTRAS.stay.name)
+  await dialog.getByLabel('Entrada', { exact: true }).fill(EXTRAS.stay.checkIn)
+  await dialog.getByLabel('Salida', { exact: true }).fill(EXTRAS.stay.checkOut)
+  await dialog.getByRole('button', { name: 'Guardar estancia' }).click()
+  // Saving shows the stay's own view in the same dialog.
+  await expect(dialog.getByRole('button', { name: 'Editar estancia' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(dialog).toBeHidden()
+}
+
+async function expectExtras(page: Page): Promise<void> {
+  await openSection(page, 'Ruta')
+  await expect(page.getByText(EXTRAS.stay.name).filter({ visible: true }).first()).toBeVisible()
+  await openSection(page, 'Ideas')
+  await expect(page.getByText(EXTRAS.idea).filter({ visible: true }).first()).toBeVisible()
+  await openSection(page, 'Info')
+  await expect(page.getByText(EXTRAS.note)).toBeVisible()
+  await expect(page.getByText(EXTRAS.contact.name, { exact: true }).first()).toBeVisible()
+  await openSection(page, 'Ruta')
 }
 
 test.beforeEach(async ({ page }) => {
@@ -49,12 +115,14 @@ test('first trip: three days with five activities in time order', async ({ page 
   await expectItinerary(page)
 })
 
-test('persistence: trip and activities survive a reload', async ({ page }) => {
+test('persistence: activities, ideas, stays and trip info survive a reload', async ({ page }) => {
   const id = await planLisbon(page)
+  await planExtras(page)
 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Lisboa')
-  await expectItinerary(page)
+  await expectItinerary(page, { withStay: true })
+  await expectExtras(page)
 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 2, name: 'Próximos' })).toBeVisible()
@@ -68,7 +136,12 @@ test('backup: export then import into clean storage reproduces the trip', async 
   browser,
 }) => {
   const id = await planLisbon(page)
+  await planExtras(page)
   const before = await readFile(await exportTrip(page), 'utf8')
+  // The file must hold every kind of data, or deep equality below would prove little.
+  const [saved] = (JSON.parse(before) as { trips: Record<string, unknown[]>[] }).trips
+  expect(saved.activities.length).toBe(6)
+  for (const key of ['stays', 'notes', 'contacts']) expect(saved[key]).toHaveLength(1)
 
   // A new context starts with empty storage, as a second device or a cleared browser would.
   const fresh = await browser.newContext(test.info().project.use)
@@ -91,6 +164,7 @@ test('backup: export then import into clean storage reproduces the trip', async 
 
     await other.locator(`a[href="/trips/${id}"]`).click()
     await expect(other.getByRole('heading', { level: 1 })).toContainText('Lisboa')
+    await expectExtras(other)
     const after = await readFile(await exportTrip(other), 'utf8')
 
     // With no existing trip the import keeps ids, order and timestamps, so nothing is excluded.
