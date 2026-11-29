@@ -48,12 +48,11 @@ function fakeRegistration(waiting: object | null = {}) {
   return registration
 }
 
-/** `navigator.serviceWorker.controller`: null on a first visit, before the worker takes over. */
+/** `navigator.serviceWorker`: `controller` is null on a first visit, before the worker takes over. */
 function setController(controller: object | null) {
-  Object.defineProperty(navigator, 'serviceWorker', {
-    configurable: true,
-    value: { controller },
-  })
+  const container = Object.assign(new EventTarget(), { controller })
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container })
+  return container
 }
 
 describe('UpdatePrompt', () => {
@@ -103,6 +102,35 @@ describe('UpdatePrompt', () => {
       pwaStub.takeControl()
     })
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  // TP-18: workbox-window ignores a version that was already installing when the page registered
+  // (common right after signing in again), so the plugin never reports the takeover.
+  it('reloads once when the accepted version takes control, even if the plugin does not say so', async () => {
+    const container = setController({})
+    fakeRegistration()
+    pwaStub.needRefresh = true
+    const reload = vi.fn()
+    render(<UpdatePrompt reload={reload} />)
+    await userEvent.click(screen.getByRole('button', { name: strings.update.apply }))
+    expect(reload).not.toHaveBeenCalled()
+
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(reload).toHaveBeenCalledTimes(1)
+    act(() => {
+      pwaStub.takeControl()
+    })
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload on a takeover it did not accept', () => {
+    const container = setController({})
+    fakeRegistration()
+    pwaStub.needRefresh = true
+    const reload = vi.fn()
+    render(<UpdatePrompt reload={reload} />)
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(reload).not.toHaveBeenCalled()
   })
 
   // Codex review: accepting in one tab must not reload another tab, which may be mid-edit.
@@ -201,6 +229,63 @@ describe('UpdatePrompt', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(strings.update.message)
+    })
+  })
+
+  // TP-18: behind Cloudflare Access an expired session makes the check fail while the app still
+  // opens from the cache; the person needs a way back to the sign-in page.
+  describe('when the update check fails', () => {
+    it('checks once when the app opens, only when online', () => {
+      const registration = fakeRegistration(null)
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      const { unmount } = render(<UpdatePrompt />)
+      expect(registration.update).not.toHaveBeenCalled()
+      unmount()
+
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+      render(<UpdatePrompt />)
+      expect(registration.update).toHaveBeenCalledTimes(1)
+    })
+
+    it('online, offers to sign in again with a link that leaves the app', async () => {
+      const registration = fakeRegistration(null)
+      registration.update.mockRejectedValue(new TypeError('redirected'))
+      render(<UpdatePrompt />)
+
+      const status = screen.getByRole('status')
+      await waitFor(() => {
+        expect(status).toHaveTextContent(strings.update.checkFailed)
+      })
+      expect(screen.getByRole('link', { name: strings.update.signIn })).toHaveAttribute(
+        'href',
+        '/sign-in',
+      )
+    })
+
+    it('hides the notice once a later check works', async () => {
+      const registration = fakeRegistration(null)
+      registration.update.mockRejectedValueOnce(new TypeError('redirected'))
+      render(<UpdatePrompt />)
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent(strings.update.checkFailed)
+      })
+
+      document.dispatchEvent(new Event('visibilitychange'))
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      })
+    })
+
+    it('says nothing when the check fails because the device went offline', async () => {
+      const registration = fakeRegistration(null)
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+      registration.update.mockImplementation(() => {
+        onLine.mockReturnValue(false)
+        return Promise.reject(new TypeError('offline'))
+      })
+      render(<UpdatePrompt />)
+      await act(() => Promise.resolve())
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
     })
   })
 })

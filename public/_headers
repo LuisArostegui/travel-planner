@@ -18,5 +18,12 @@
 /manifest.webmanifest
   Cache-Control: no-cache
 
+# Always from the network, so Cloudflare Access sees it (TP-18).
+/sign-in
+  Cache-Control: no-store
+
+/sign-in.html
+  Cache-Control: no-store
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

@@ -27,7 +27,7 @@ React Router 8 in declarative mode (`BrowserRouter` and `<Routes>`), all inside 
 | `/trips/:tripId/edit` | Edit trip | Loading, form, warnings, stay error, save failure by cause, conflict (changed or deleted elsewhere), delete dialog, not found, the same storage states as My trips | TP-10, TP-11 |
 | `*` | Not found | Message and link back | — |
 
-The production host must serve `index.html` for every path so deep links work: Cloudflare Workers does this through `assets.not_found_handling: "single-page-application"` in `wrangler.jsonc` ([release](release.md), TP-18). Offline, the service worker answers every navigation with the cached `index.html` (TP-25).
+The production host must serve `index.html` for every path so deep links work: Cloudflare Workers does this through `assets.not_found_handling: "single-page-application"` in `wrangler.jsonc` ([release](release.md), TP-18). Offline, the service worker answers every navigation with the cached `index.html` (TP-25). The one exception is `/sign-in`, a static page outside the precache and the navigation fallback, so it always reaches the network and Cloudflare Access can ask to sign in again when its session has expired; it then returns to `/` (TP-18).
 
 ## Layout and navigation
 

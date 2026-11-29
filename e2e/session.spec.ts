@@ -1,0 +1,85 @@
+import { expect, test, type APIRequestContext } from '@playwright/test'
+import { createTrip, fixClock } from './helpers.ts'
+
+// Behind Cloudflare Access (TP-18) the installed app keeps opening from the service worker's cache
+// after the Access session expires, so the only symptom is that the update check fails. These
+// tests run against e2e/fake-access.ts, which redirects every request to a sign-in page on
+// another origin while "expired", as Access does. Chromium only: service workers.
+test.skip(({ browserName }) => browserName !== 'chromium', 'Service workers: Chromium only')
+test.skip(!!process.env.BASE_URL, 'Needs the local fake Access server')
+test.describe.configure({ mode: 'serial' })
+
+// The ports e2e/fake-access.ts listens on (started by playwright.config.ts).
+const APP = 'http://localhost:4174'
+const LOGIN = 'http://localhost:4175'
+test.use({ baseURL: APP })
+
+const CHECK_FAILED =
+  'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes siguen guardados en este dispositivo.'
+const NEW_VERSION = 'Hay una versión nueva de Travel Planner.'
+
+async function access(request: APIRequestContext, action: 'expire' | 'deploy' | 'reset') {
+  expect((await request.get(`${APP}/__access/${action}`)).ok()).toBe(true)
+}
+
+test.beforeEach(async ({ request }) => {
+  await access(request, 'reset')
+})
+
+test('expired session: signing in again from the app offers the update and keeps the trips', async ({
+  page,
+  request,
+}) => {
+  await fixClock(page)
+
+  // One online visit installs the service worker; the trip is saved on this device.
+  await page.goto('/')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  const id = await createTrip(page, {
+    destination: 'Oporto',
+    start: '2026-06-10',
+    end: '2026-06-11',
+  })
+  const trip = page.locator(`a[href="/trips/${id}"]`).first()
+
+  // The Access session expires and a new version is deployed.
+  await access(request, 'expire')
+  await access(request, 'deploy')
+
+  // The app still opens from the cache, but the update check is redirected and fails.
+  await page.goto('/')
+  await expect(trip).toContainText('Oporto')
+  const status = page.getByRole('status').filter({ hasText: CHECK_FAILED })
+  await expect(status).toBeVisible()
+  await expect(page.getByText(NEW_VERSION)).toBeHidden()
+
+  // "Iniciar sesión de nuevo" goes to the network, so Access asks to sign in.
+  await status.getByRole('link', { name: 'Iniciar sesión de nuevo' }).click()
+  await page.waitForURL(`${LOGIN}/login**`)
+  await page.getByRole('link', { name: 'Sign in' }).click()
+
+  // Back in the app: the update is offered, nothing reloads on its own, the trip is still there.
+  await page.waitForURL(`${APP}/`)
+  await expect(page.getByRole('status').filter({ hasText: NEW_VERSION })).toBeVisible()
+  await expect(page.getByText(CHECK_FAILED)).toBeHidden()
+  await expect(trip).toContainText('Oporto')
+
+  // "Actualizar" stays the only way to the new version, and the trip survives it.
+  await page.getByRole('button', { name: 'Actualizar' }).click()
+  await expect(page.getByText(NEW_VERSION)).toBeHidden()
+  await expect(trip).toContainText('Oporto')
+})
+
+test('offline, a failed update check shows no sign-in notice', async ({ page, context }) => {
+  await fixClock(page)
+  await page.goto('/')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  await page.goto('/')
+  await expect(page.getByRole('status').filter({ hasText: 'Sin conexión.' })).toBeVisible()
+  await expect(page.getByText(CHECK_FAILED)).toBeHidden()
+})

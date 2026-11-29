@@ -55,11 +55,46 @@ test('offline: after one online visit, saved trips open from My trips and a deep
 })
 
 // Behind Cloudflare Access the manifest must be fetched with the Access cookie, or the browser
-// gets the sign-in page instead and does not offer to install the app (TP-18).
-test('the web app manifest is requested with credentials', async ({ page, request }) => {
+// gets the sign-in page instead and does not offer to install the app (TP-18). A sign-in page or
+// the app's own HTML answered with 200 must fail this test, so it checks the final URL, the type
+// and the JSON itself, fetched from the page with credentials as the browser does.
+test('the web app manifest is requested with credentials and is the real manifest', async ({
+  page,
+  baseURL,
+}) => {
   await page.goto('/')
-  const manifest = page.locator('link[rel="manifest"]')
-  await expect(manifest).toHaveAttribute('crossorigin', 'use-credentials')
-  const response = await request.get((await manifest.getAttribute('href')) ?? '')
-  expect(response.ok()).toBe(true)
+  const link = page.locator('link[rel="manifest"]')
+  await expect(link).toHaveAttribute('crossorigin', 'use-credentials')
+  const href = await link.getAttribute('href')
+  expect(href).toBe('/manifest.webmanifest')
+
+  const fetched = await page.evaluate(async (url) => {
+    const response = await fetch(url, { credentials: 'include' })
+    return {
+      url: response.url,
+      redirected: response.redirected,
+      status: response.status,
+      type: response.headers.get('content-type') ?? '',
+      body: await response.text(),
+    }
+  }, href ?? '')
+  expect(fetched.url).toBe(new URL('/manifest.webmanifest', baseURL).href)
+  expect(fetched.redirected).toBe(false)
+  expect(fetched.status).toBe(200)
+  expect(fetched.type).toMatch(/^application\/manifest\+json/)
+
+  const manifest: unknown = JSON.parse(fetched.body)
+  expect(manifest).toMatchObject({
+    name: 'Travel Planner',
+    short_name: 'Viajes',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+  })
+  expect(manifest).toHaveProperty(
+    'icons',
+    expect.arrayContaining([
+      expect.objectContaining({ src: '/icons/pwa-512.png', sizes: '512x512' }),
+    ]),
+  )
 })
