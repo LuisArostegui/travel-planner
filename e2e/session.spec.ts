@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 import { createTrip, fixClock } from './helpers.ts'
 
 // Behind Cloudflare Access (TP-18) the installed app keeps opening from the service worker's cache
@@ -7,7 +8,6 @@ import { createTrip, fixClock } from './helpers.ts'
 // another origin while "expired", as Access does. Chromium only: service workers.
 test.skip(({ browserName }) => browserName !== 'chromium', 'Service workers: Chromium only')
 test.skip(!!process.env.BASE_URL, 'Needs the local fake Access server')
-test.describe.configure({ mode: 'serial' })
 
 // The ports e2e/fake-access.ts listens on (started by playwright.config.ts).
 const APP = 'http://localhost:4174'
@@ -15,14 +15,24 @@ const LOGIN = 'http://localhost:4175'
 test.use({ baseURL: APP })
 
 const CHECK_FAILED =
-  'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes siguen guardados en este dispositivo.'
+  'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes guardados siguen en este dispositivo; guarda antes lo que estés editando.'
 const NEW_VERSION = 'Hay una versión nueva de Travel Planner.'
 
+// Each test's browser context carries its own fake Access session, so parallel tests never share it.
+let session = ''
+
 async function access(request: APIRequestContext, action: 'expire' | 'deploy' | 'reset') {
-  expect((await request.get(`${APP}/__access/${action}`)).ok()).toBe(true)
+  expect((await request.get(`${APP}/__access/${action}?session=${session}`)).ok()).toBe(true)
 }
 
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async ({ context }) => {
+  session = randomUUID()
+  await context.addCookies([
+    { name: 'fake-access', value: session, domain: 'localhost', path: '/' },
+  ])
+})
+
+test.afterEach(async ({ request }) => {
   await access(request, 'reset')
 })
 
@@ -42,7 +52,8 @@ test('expired session: signing in again from the app offers the update and keeps
     start: '2026-06-10',
     end: '2026-06-11',
   })
-  const trip = page.locator(`a[href="/trips/${id}"]`).first()
+  expect(id).not.toBe('')
+  const trip = page.getByRole('link', { name: /^Oporto/ }).first()
 
   // The Access session expires and a new version is deployed.
   await access(request, 'expire')
@@ -66,8 +77,29 @@ test('expired session: signing in again from the app offers the update and keeps
   await expect(page.getByText(CHECK_FAILED)).toBeHidden()
   await expect(trip).toContainText('Oporto')
 
-  // "Actualizar" stays the only way to the new version, and the trip survives it.
+  // "Actualizar" stays the only way to the new version: it reloads this tab once the new version
+  // controls it, and the trip survives it.
+  const waitingURL = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration()
+    ;(window as unknown as { beforeUpdate?: boolean }).beforeUpdate = true
+    return registration?.waiting?.scriptURL
+  })
+  expect(waitingURL).toBe(`${APP}/sw.js`)
+  const reloaded = page.waitForEvent('load')
   await page.getByRole('button', { name: 'Actualizar' }).click()
+  await reloaded
+  expect(
+    await page.evaluate(() => (window as unknown as { beforeUpdate?: boolean }).beforeUpdate),
+  ).toBeUndefined()
+  expect(
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration()
+      return {
+        waiting: registration?.waiting ?? null,
+        controlledByActive: navigator.serviceWorker.controller === registration?.active,
+      }
+    }),
+  ).toEqual({ waiting: null, controlledByActive: true })
   await expect(page.getByText(NEW_VERSION)).toBeHidden()
   await expect(trip).toContainText('Oporto')
 })

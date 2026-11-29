@@ -39,8 +39,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
         navigateFallback: '/index.html',
-        // /sign-in must always reach the network, so Cloudflare Access can ask to sign in (TP-18).
-        navigateFallbackDenylist: [/^\/sign-in(\.html)?$/],
+        // Always from the network (TP-18): /sign-in, so Cloudflare Access can ask to sign in, and
+        // Cloudflare's own /cdn-cgi/ paths, where Access completes the sign-in and sets its cookie.
+        navigateFallbackDenylist: [/^\/sign-in(\.html)?$/, /^\/cdn-cgi\//],
         globIgnores: ['**/node_modules/**', 'sign-in.html'],
         cleanupOutdatedCaches: true,
       },

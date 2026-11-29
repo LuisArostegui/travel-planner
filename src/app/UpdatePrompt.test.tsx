@@ -108,18 +108,39 @@ describe('UpdatePrompt', () => {
   // (common right after signing in again), so the plugin never reports the takeover.
   it('reloads once when the accepted version takes control, even if the plugin does not say so', async () => {
     const container = setController({})
-    fakeRegistration()
+    const accepted = new FakeWorker()
+    fakeRegistration(accepted)
     pwaStub.needRefresh = true
     const reload = vi.fn()
     render(<UpdatePrompt reload={reload} />)
     await userEvent.click(screen.getByRole('button', { name: strings.update.apply }))
     expect(reload).not.toHaveBeenCalled()
 
+    container.controller = accepted
     container.dispatchEvent(new Event('controllerchange'))
     expect(reload).toHaveBeenCalledTimes(1)
     act(() => {
       pwaStub.takeControl()
     })
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('after accepting, does not reload when a different version takes control', async () => {
+    const container = setController({})
+    const accepted = new FakeWorker()
+    fakeRegistration(accepted)
+    pwaStub.needRefresh = true
+    const reload = vi.fn()
+    render(<UpdatePrompt reload={reload} />)
+    await userEvent.click(screen.getByRole('button', { name: strings.update.apply }))
+
+    // Another tab accepted a newer version; this tab's accepted one never took over.
+    container.controller = new FakeWorker('activated')
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(reload).not.toHaveBeenCalled()
+
+    container.controller = accepted
+    container.dispatchEvent(new Event('controllerchange'))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
@@ -274,6 +295,28 @@ describe('UpdatePrompt', () => {
       await waitFor(() => {
         expect(screen.getByRole('status')).toBeEmptyDOMElement()
       })
+    })
+
+    it('hides the notice while the device is offline, as the link cannot work then', async () => {
+      const registration = fakeRegistration(null)
+      const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+      registration.update.mockRejectedValue(new TypeError('redirected'))
+      render(<UpdatePrompt />)
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent(strings.update.checkFailed)
+      })
+
+      onLine.mockReturnValue(false)
+      act(() => {
+        window.dispatchEvent(new Event('offline'))
+      })
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+      onLine.mockReturnValue(true)
+      act(() => {
+        window.dispatchEvent(new Event('online'))
+      })
+      expect(screen.getByRole('status')).toHaveTextContent(strings.update.checkFailed)
     })
 
     it('says nothing when the check fails because the device went offline', async () => {

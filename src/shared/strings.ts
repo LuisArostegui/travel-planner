@@ -29,7 +29,7 @@ export const strings = {
     later: 'Más tarde',
     /** The update check failed while online: most likely the Cloudflare Access session expired (TP-18). */
     checkFailed:
-      'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes siguen guardados en este dispositivo.',
+      'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes guardados siguen en este dispositivo; guarda antes lo que estés editando.',
     signIn: 'Iniciar sesión de nuevo',
   },
   home: {

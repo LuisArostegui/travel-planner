@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { strings } from '../shared/strings'
 import { ui } from '../shared/ui'
+import { useOnlineStatus } from '../shared/useOnlineStatus'
 
 /**
  * Offers a new version of the app. Nothing reloads on its own: a tab reloads only after the
@@ -29,6 +30,7 @@ export function UpdatePrompt({
   // Where focus was when the bar appeared, to return it on "Más tarde" (as TripNotice does).
   const returnFocusRef = useRef<Element | null>(null)
   const [checkFailed, setCheckFailed] = useState(false)
+  const online = useOnlineStatus()
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -110,8 +112,11 @@ export function UpdatePrompt({
       })
     } else if (waiting) {
       // workbox-window ignores a version that was already installing when this page registered
-      // (common right after signing in again), so its takeover event may never come.
-      navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true })
+      // (common right after signing in again), so its takeover event may never come. Reload only
+      // when the version accepted here takes control, never for one another tab accepted.
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (navigator.serviceWorker.controller === waiting) reloadOnce()
+      })
     }
     void updateServiceWorker(true)
   }
@@ -143,7 +148,7 @@ export function UpdatePrompt({
           </div>
         </div>
       )}
-      {checkFailed && !needRefresh && (
+      {checkFailed && online && !needRefresh && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-grava bg-papel p-3 text-meta text-abismo">
           <p className="min-w-0 flex-1 basis-48 wrap-break-word">{strings.update.checkFailed}</p>
           {/* A full page load on purpose: a client-side route would never reach Access. */}
