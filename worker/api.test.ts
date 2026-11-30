@@ -104,6 +104,7 @@ describe('trips API', () => {
     const res = await api.fetch(`/api/trips/${porto.id}`, {
       method: 'PUT',
       as: a,
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ trip: lisbon }),
     })
     expect(res.status).toBe(400)
@@ -116,6 +117,7 @@ describe('trips API', () => {
     const res = await api.fetch(`/api/trips/${lisbon.id}`, {
       method: 'PUT',
       as: a,
+      headers: { 'content-type': 'application/json' },
       body: 'x'.repeat(20 * 1024 * 1024 + 1),
     })
     expect(res.status).toBe(413)
@@ -259,6 +261,72 @@ describe('trips API', () => {
     expect((await api.fetch('/api/trips', { as: a, method: 'DELETE' })).status).toBe(405)
     expect((await api.fetch(`/api/trips/${lisbon.id}`, { as: a, method: 'POST' })).status).toBe(405)
     expect((await api.fetch('/api/import', { as: a })).status).toBe(405)
+  })
+
+  it('refuses a write whose body is not declared as JSON with 415 and writes nothing', async () => {
+    const a = freshAccount('a')
+    const writes = [
+      ['PUT', `/api/trips/${lisbon.id}`, JSON.stringify({ trip: lisbon })],
+      [
+        'POST',
+        '/api/import',
+        JSON.stringify({ writes: [{ trip: porto, expectedUpdatedAt: null }] }),
+      ],
+      ['DELETE', `/api/trips/${lisbon.id}`, JSON.stringify({ expectedUpdatedAt: null })],
+    ] as const
+    for (const [method, path, body] of writes) {
+      for (const contentType of ['text/plain', 'application/x-www-form-urlencoded', undefined]) {
+        const headers: Record<string, string> = contentType ? { 'content-type': contentType } : {}
+        // A string body defaults to text/plain, which is what a cross-site form can send.
+        const res = await api.fetch(path, { method, as: a, headers, body })
+        expect(res.status).toBe(415)
+        expect(res.headers.get('cache-control')).toBe('no-store')
+      }
+    }
+    expect(await c.list(a)).toEqual([])
+  })
+
+  it('accepts JSON with a charset parameter', async () => {
+    const a = freshAccount('a')
+    const res = await api.fetch(`/api/trips/${lisbon.id}`, {
+      method: 'PUT',
+      as: a,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ trip: lisbon }),
+    })
+    expect(res.status).toBe(204)
+  })
+
+  it('a delete without a body needs no content type', async () => {
+    const a = freshAccount('a')
+    await c.put(lisbon, { as: a })
+    expect((await api.fetch(`/api/trips/${lisbon.id}`, { method: 'DELETE', as: a })).status).toBe(
+      204,
+    )
+  })
+
+  it('refuses a cross-site write with 403 and writes nothing', async () => {
+    const a = freshAccount('a')
+    for (const site of ['cross-site', 'same-site']) {
+      const res = await api.fetch(`/api/trips/${lisbon.id}`, {
+        method: 'PUT',
+        as: a,
+        headers: { 'content-type': 'application/json', 'sec-fetch-site': site },
+        body: JSON.stringify({ trip: lisbon }),
+      })
+      expect(res.status).toBe(403)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+    }
+    expect(await c.list(a)).toEqual([])
+    for (const site of ['same-origin', 'none']) {
+      const res = await api.fetch(`/api/trips/${lisbon.id}`, {
+        method: 'PUT',
+        as: a,
+        headers: { 'content-type': 'application/json', 'sec-fetch-site': site },
+        body: JSON.stringify({ trip: lisbon }),
+      })
+      expect(res.status).toBe(204)
+    }
   })
 
   it('every API response is no-store', async () => {

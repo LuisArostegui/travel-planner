@@ -20,6 +20,25 @@ function json(status: number, body?: unknown): Response {
 const notFound = () => json(404, { error: 'not-found' })
 const invalid = () => json(400, { error: 'invalid-trip' })
 const tooLarge = () => json(413, { error: 'too-large' })
+const unsupportedMedia = () => json(415, { error: 'unsupported-media-type' })
+
+/**
+ * Only a JSON body is accepted on writes. A cross-site HTML form can send text/plain or form
+ * data without a CORS preflight, but never application/json.
+ */
+function declaresJson(request: Request): boolean {
+  const mediaType = (request.headers.get('content-type') ?? '').split(';')[0]
+  return mediaType?.trim().toLowerCase() === 'application/json'
+}
+
+const WRITE_METHODS = new Set(['POST', 'PUT', 'DELETE', 'PATCH'])
+const ALLOWED_FETCH_SITES = new Set(['same-origin', 'none'])
+
+/** A write sent by a page on another origin, when the browser says so. */
+function crossSiteWrite(request: Request): boolean {
+  const site = request.headers.get('sec-fetch-site')
+  return WRITE_METHODS.has(request.method) && site !== null && !ALLOWED_FETCH_SITES.has(site)
+}
 
 function outcome(result: WriteOutcome): Response {
   return result.ok ? json(204) : json(409, { error: 'conflict', reason: result.reason })
@@ -99,6 +118,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
       return trip ? json(200, { trip }) : notFound()
     }
     if (method === 'PUT') {
+      if (!declaresJson(request)) return unsupportedMedia()
       const body = await readBody(request)
       if (!body.ok) return body.response
       const raw = parseJson(body.text)
@@ -114,6 +134,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
       if (!body.ok) return body.response
       let expected: string | null | undefined
       if (body.text.trim() !== '') {
+        if (!declaresJson(request)) return unsupportedMedia()
         const raw = parseJson(body.text)
         const envelope = raw.ok ? deleteBodySchema.safeParse(raw.value) : undefined
         if (!envelope?.success) return invalid()
@@ -126,6 +147,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
 
   if (pathname === '/api/import') {
     if (method !== 'POST') return json(405)
+    if (!declaresJson(request)) return unsupportedMedia()
     const body = await readBody(request)
     if (!body.ok) return body.response
     const raw = parseJson(body.text)
@@ -144,6 +166,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
 
 /** The trips API. The account comes only from the verified Access token. */
 export async function handleApi(request: Request, env: Env): Promise<Response> {
+  if (crossSiteWrite(request)) return json(403, { error: 'forbidden' })
   const auth = await resolveAccount(request, env)
   if (!auth.ok) return json(auth.status, { error: auth.status === 401 ? 'unauthorized' : 'server' })
   try {

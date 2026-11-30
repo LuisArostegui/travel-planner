@@ -1,7 +1,9 @@
 import type { Trip } from '../../src/domain/index.ts'
 import type { TestApi } from './harness.ts'
 
-/** Request helpers shared by the API test files. */
+const JSON_HEADERS = { 'content-type': 'application/json' }
+
+/** Request helpers shared by the API test files. Bodies are sent as JSON, as the client does. */
 export function client(api: TestApi) {
   return {
     put(trip: Trip, options: { as: string; expectedUpdatedAt?: string | null }) {
@@ -11,6 +13,7 @@ export function client(api: TestApi) {
       return api.fetch(`/api/trips/${trip.id}`, {
         method: 'PUT',
         as: options.as,
+        headers: JSON_HEADERS,
         body: JSON.stringify(body),
       })
     },
@@ -19,12 +22,20 @@ export function client(api: TestApi) {
         method: 'DELETE',
         as: options.as,
         ...(options.expectedUpdatedAt !== undefined
-          ? { body: JSON.stringify({ expectedUpdatedAt: options.expectedUpdatedAt }) }
+          ? {
+              headers: JSON_HEADERS,
+              body: JSON.stringify({ expectedUpdatedAt: options.expectedUpdatedAt }),
+            }
           : {}),
       })
     },
     post(path: string, body: unknown, as: string) {
-      return api.fetch(path, { method: 'POST', as, body: JSON.stringify(body) })
+      return api.fetch(path, {
+        method: 'POST',
+        as,
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+      })
     },
     async list(as: string): Promise<Trip[]> {
       const response = await api.fetch('/api/trips', { as })
