@@ -363,7 +363,7 @@ describe('Quick-add activity', () => {
     await user.type(within(region).getByRole('textbox', { name: 'Nombre' }), 'Belém{Enter}')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Este viaje ha cambiado en otra pestaña',
+      'Este viaje ha cambiado en otro dispositivo o pestaña',
     )
     expect(within(region).getByRole('textbox', { name: 'Nombre' })).toHaveValue('Belém')
 
@@ -776,7 +776,7 @@ describe('Final fix wave', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Este viaje ha cambiado en otra pestaña')
+    expect(alert).toHaveTextContent('Este viaje ha cambiado en otro dispositivo o pestaña')
     expect(name.closest('form')).toContainElement(alert)
     expect(name).toHaveValue('Castelo')
 

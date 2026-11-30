@@ -13,7 +13,12 @@ export function storageProblemCopy(error: unknown): StorageProblemCopy | null {
       return { ...corruptData, canReset: true }
     case 'unsupported-version':
       return { ...unsupportedVersion, canReset: false }
+    case 'offline':
+      return { ...strings.sync.needsConnection, canReset: false }
+    case 'session-expired':
+      return { ...strings.sync.sessionExpiredProblem, canReset: false }
     case 'unavailable':
+      if (error.reason === 'server') return null
       return { ...unavailable, canReset: false }
     default:
       return null
@@ -33,6 +38,9 @@ export function writeFailureText(error: unknown, kept: string, fallback: string)
   const kind = describeWriteFailure(error)
   if (kind === 'full' || kind === 'blocked' || kind === 'unreadable') {
     return `${kept} ${strings.storage.writeFailure[kind]}`.trim()
+  }
+  if (kind === 'offline' || kind === 'session-expired' || kind === 'server') {
+    return `${kept} ${strings.sync.writeFailure[kind]}`.trim()
   }
   return fallback
 }

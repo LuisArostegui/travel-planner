@@ -54,7 +54,7 @@ describe('Useful information (TP-24)', () => {
     expect(text).toHaveFocus()
     expect(
       within(region).getByText(
-        'No guardes contraseñas ni datos de tarjeta: se guardan sin cifrar en este navegador.',
+        'No guardes contraseñas ni datos de tarjeta: se guardan sin cifrar en tu cuenta.',
       ),
     ).toBeInTheDocument()
     // Saving empty shows the error on the field.

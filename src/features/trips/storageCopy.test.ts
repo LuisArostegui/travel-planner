@@ -16,6 +16,18 @@ describe('storageProblemCopy', () => {
       title: 'El navegador no deja leer tus viajes',
       canReset: false,
     })
+    expect(storageProblemCopy(new RepositoryError('offline', 'x'))).toEqual({
+      title: 'Necesitas conexión para ver tus viajes',
+      body: expect.stringContaining('Ábrelos una vez con conexión') as string,
+      canReset: false,
+    })
+    expect(storageProblemCopy(new RepositoryError('session-expired', 'x'))).toMatchObject({
+      title: 'Tu sesión ha caducado',
+      canReset: false,
+    })
+    expect(
+      storageProblemCopy(new RepositoryError('unavailable', 'x', { reason: 'server' })),
+    ).toBeNull()
     expect(storageProblemCopy(new Error('x'))).toBeNull()
     expect(storageProblemCopy(new RepositoryError('write-failed', 'x'))).toBeNull()
   })
@@ -28,6 +40,15 @@ describe('writeFailureText', () => {
       writeFailureText(new RepositoryError('write-failed', 'x', { reason: 'quota' }), kept, 'otro'),
     ).toBe(
       'Tus datos siguen en el formulario. El almacenamiento de este navegador está lleno. Libera espacio en este navegador y vuelve a intentarlo.',
+    )
+    expect(writeFailureText(new RepositoryError('offline', 'x'), kept, 'F')).toBe(
+      'Tus datos siguen en el formulario. Sin conexión no se pueden guardar cambios. Vuelve a intentarlo cuando tengas conexión.',
+    )
+    expect(
+      writeFailureText(new RepositoryError('write-failed', 'x', { reason: 'server' }), '', 'F'),
+    ).toBe('Tu cuenta no ha podido guardarlo. Vuelve a intentarlo en un momento.')
+    expect(writeFailureText(new RepositoryError('session-expired', 'x'), '', 'F')).toMatch(
+      /^Tu sesión ha caducado/,
     )
     expect(writeFailureText(new RepositoryError('conflict', 'x'), kept, 'otro')).toBe('otro')
     expect(writeFailureText(new RepositoryError('invalid-trip', 'x'), kept, 'otro')).toBe('otro')

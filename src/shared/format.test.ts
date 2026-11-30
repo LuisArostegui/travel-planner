@@ -8,6 +8,7 @@ import {
   formatMoney,
   formatRangeEnds,
   formatShortRange,
+  formatCopyTime,
 } from './format'
 
 describe('formatShortDate', () => {
@@ -142,5 +143,16 @@ describe('currencySymbol', () => {
     expect(currencySymbol('EUR')).toBe('€')
     expect(currencySymbol('JPY')).toBe('¥')
     expect(currencySymbol('GBP')).toBe('£')
+  })
+})
+
+describe('formatCopyTime', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('gives day, month and time in the device time zone', () => {
+    vi.stubEnv('TZ', 'Pacific/Auckland')
+    expect(formatCopyTime('2026-11-30T09:42:00.000Z')).toBe('30 nov, 22:42')
   })
 })

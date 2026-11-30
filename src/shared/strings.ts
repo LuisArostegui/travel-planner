@@ -17,7 +17,8 @@ export const strings = {
     newTrip: 'Nuevo viaje',
   },
   offline: {
-    notice: 'Sin conexión. Tus viajes están disponibles; los enlaces y mapas necesitan conexión.',
+    notice:
+      'Sin conexión. Puedes ver tus viajes, pero no guardar cambios. Los enlaces y mapas necesitan conexión.',
     /** Next to saved links and "Abrir en…" while offline (TP-25). */
     linksNeedConnection: 'Sin conexión: estos enlaces se abrirán cuando vuelvas a tener conexión.',
     mapsNeedConnection: 'Sin conexión: los mapas necesitan conexión para abrirse.',
@@ -29,7 +30,7 @@ export const strings = {
     later: 'Más tarde',
     /** The update check failed while online: most likely the Cloudflare Access session expired (TP-18). */
     checkFailed:
-      'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes guardados siguen en este dispositivo; guarda antes lo que estés editando.',
+      'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes siguen en tu cuenta; guarda antes lo que estés editando.',
     signIn: 'Iniciar sesión de nuevo',
   },
   home: {
@@ -39,7 +40,7 @@ export const strings = {
     emptyTitle: 'Tu primera ruta empieza aquí',
     emptyBody:
       'Crea un viaje con su destino. Las fechas pueden esperar: mientras tanto, guarda ideas.',
-    storageNote: 'Tus viajes se guardan en este navegador.',
+    storageNote: 'Tus viajes se guardan en tu cuenta: los verás en el móvil y en el ordenador.',
     groups: {
       inProgress: 'En curso',
       upcoming: 'Próximos',
@@ -216,7 +217,7 @@ export const strings = {
         contacts === 1 ? '1 contacto' : `${String(contacts)} contactos`,
       ].join(' · '),
     empty: 'Guarda aquí lo que quieras tener siempre a mano: seguro, anfitrión, códigos de acceso.',
-    privacy: 'No guardes contraseñas ni datos de tarjeta: se guardan sin cifrar en este navegador.',
+    privacy: 'No guardes contraseñas ni datos de tarjeta: se guardan sin cifrar en tu cuenta.',
     notesTitle: 'Notas fijadas',
     pinnedLabel: 'Nota fijada',
     addNote: 'Añadir nota',
@@ -405,12 +406,12 @@ export const strings = {
         'Este enlace de Google Maps no tiene coordenadas ni dirección. Pega una dirección o unas coordenadas.',
       tooLong: 'Esta dirección es demasiado larga. Acórtala a 500 caracteres.',
     },
-    staleTitle: 'Este viaje ha cambiado en otra pestaña',
+    staleTitle: 'Este viaje ha cambiado en otro dispositivo o pestaña',
     staleBody:
-      'No hemos guardado el cambio para no pisar los de la otra pestaña. Recarga el viaje para ver la versión actual.',
+      'No hemos guardado el cambio para no pisar el que se hizo allí. Recarga el viaje para ver la versión actual.',
     reload: 'Recargar el viaje',
     goneTitle: 'Este viaje ya no existe',
-    goneBody: 'Se ha borrado en otra pestaña.',
+    goneBody: 'Se ha borrado en otro dispositivo o pestaña.',
     goToTrips: 'Ir a Mis viajes',
     saveErrorTitle: 'No se ha podido guardar',
     saveErrorKept: 'Tus datos siguen en el formulario.',
@@ -456,11 +457,11 @@ export const strings = {
       'Tus cambios siguen en el formulario. Comprueba que el navegador permite guardar datos y vuelve a intentarlo.',
     saveErrorKept: 'Tus cambios siguen en el formulario.',
     goneTitle: 'Este viaje ya no existe',
-    goneBody: 'Se ha borrado en otra pestaña. No hemos guardado tus cambios.',
+    goneBody: 'Se ha borrado en otro dispositivo o pestaña. No hemos guardado tus cambios.',
     goToTrips: 'Ir a Mis viajes',
-    staleTitle: 'Este viaje ha cambiado en otra pestaña',
+    staleTitle: 'Este viaje ha cambiado en otro dispositivo o pestaña',
     staleBody:
-      'No hemos guardado tus cambios para no pisar los de la otra pestaña. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
+      'No hemos guardado tus cambios para no pisar los que se hicieron allí. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
     reload: 'Recargar el viaje',
     deleteTitle: 'Borrar viaje',
     deleteBody: 'Se borra el viaje con todo lo que contiene.',
@@ -479,9 +480,8 @@ export const strings = {
     summary: (list: string, total: number) =>
       `${total === 1 ? 'Se borrará' : 'Se borrarán'} ${list}.`,
     empty: 'El viaje no tiene actividades, estancias ni ideas.',
-    note: 'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.',
-    noteNoLimit:
-      'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.',
+    note: 'Podrás deshacerlo durante 10 segundos.',
+    noteNoLimit: 'Podrás deshacerlo hasta que cierres el aviso.',
     noTimeLimit: 'Sin límite de tiempo para deshacer',
     noTimeLimitHelp:
       'Solo hay un «Deshacer» a la vez: si borras otro viaje o recargas la página, este ya no se podrá recuperar.',
@@ -489,9 +489,9 @@ export const strings = {
     confirm: 'Borrar viaje',
     deleting: 'Borrando…',
     goneTitle: 'Este viaje ya no existe',
-    goneBody: 'Se ha borrado en otra pestaña.',
+    goneBody: 'Se ha borrado en otro dispositivo o pestaña.',
     goToTrips: 'Ir a Mis viajes',
-    staleTitle: 'El viaje ha cambiado en otra pestaña',
+    staleTitle: 'El viaje ha cambiado en otro dispositivo o pestaña',
     staleBody:
       'No lo hemos borrado. Recarga el viaje para ver la versión actual antes de borrarlo.',
     reload: 'Recargar el viaje',
@@ -596,8 +596,7 @@ export const strings = {
     asCopy: 'Importar como copia',
     copyName: (name: string) => `${name} (copia)`,
     replace: 'Reemplazar el actual',
-    replaceWarning: (name: string) =>
-      `Se perderán los datos actuales de «${name}» en este navegador.`,
+    replaceWarning: (name: string) => `Se perderán los datos actuales de «${name}» en tu cuenta.`,
     confirm: 'Importar',
     cancel: 'Cancelar',
     imported: (count: number) =>
@@ -610,6 +609,44 @@ export const strings = {
     invalidTrip: (name: string) => `Revisa el viaje «${name}».`,
     empty: 'Esta copia no contiene viajes.',
     tooLarge: 'Este archivo es demasiado grande para ser una copia de Travel Planner.',
+  },
+  sync: {
+    offlineCopy: (time: string) =>
+      `Sin conexión. Estás viendo la copia de tus viajes del ${time}: puedes consultarla, pero no guardar cambios. Los enlaces y mapas necesitan conexión.`,
+    needsConnection: {
+      title: 'Necesitas conexión para ver tus viajes',
+      body: 'Este dispositivo aún no tiene una copia de tus viajes. Ábrelos una vez con conexión y después podrás consultarlos sin ella.',
+    },
+    sessionExpired:
+      'Tu sesión ha caducado: no podemos cargar ni guardar tus viajes. Copia antes lo que estés editando y vuelve a iniciar sesión.',
+    sessionExpiredProblem: {
+      title: 'Tu sesión ha caducado',
+      body: 'Vuelve a iniciar sesión para ver tus viajes. No hemos cambiado nada.',
+    },
+    writeFailure: {
+      offline:
+        'Sin conexión no se pueden guardar cambios. Vuelve a intentarlo cuando tengas conexión.',
+      'session-expired':
+        'Tu sesión ha caducado y no hemos guardado nada. Copia lo que quieras conservar y vuelve a iniciar sesión.',
+      server: 'Tu cuenta no ha podido guardarlo. Vuelve a intentarlo en un momento.',
+    },
+    import: {
+      notice: (n: number) =>
+        n === 1
+          ? '1 viaje guardado solo en este dispositivo'
+          : `${String(n)} viajes guardados solo en este dispositivo`,
+      body: 'Añádelos a tu cuenta para verlos también en tus otros dispositivos. No se borran de este.',
+      add: 'Añadir a mi cuenta',
+      retry: 'Volver a intentarlo',
+      adding: 'Añadiendo…',
+      done: (n: number) =>
+        n === 1 ? '1 viaje añadido a tu cuenta' : `${String(n)} viajes añadidos a tu cuenta`,
+      failedTitle: 'No se han podido añadir los viajes',
+      dialogTitle: 'Añadir a mi cuenta',
+      confirm: 'Añadir',
+      changed:
+        'Algún viaje ha cambiado en tu cuenta mientras tanto. Revisa las opciones y vuelve a pulsar «Añadir».',
+    },
   },
   backToTrips: 'Volver a Mis viajes',
 } as const

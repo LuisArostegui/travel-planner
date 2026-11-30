@@ -55,3 +55,22 @@ describe('storage copy', () => {
     }
   })
 })
+
+describe('conflict copy', () => {
+  it('no conflict text names only another tab', () => {
+    for (const text of flatten(strings)) {
+      if (text === strings.newTab) continue
+      expect(text).not.toContain('otra pestaña')
+    }
+  })
+})
+
+describe('import counts', () => {
+  it('agree in number', () => {
+    const { notice, done } = strings.sync.import
+    expect(notice(1)).toBe('1 viaje guardado solo en este dispositivo')
+    expect(notice(3)).toBe('3 viajes guardados solo en este dispositivo')
+    expect(done(1)).toBe('1 viaje añadido a tu cuenta')
+    expect(done(2)).toBe('2 viajes añadidos a tu cuenta')
+  })
+})
