@@ -159,3 +159,6 @@ playwright-report/
 test-results/
 dev-dist/
 .wrangler/
+
+# Local Worker secrets and variables
+.dev.vars
