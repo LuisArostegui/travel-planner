@@ -252,6 +252,40 @@ export function describeTripRepositoryContract(
       await expect(repository.listTrips()).resolves.toEqual([first])
     })
 
+    it('an import repeated with its importId succeeds without writing, even after an edit', async () => {
+      const importId = '00000000-0000-4000-8000-00000000abcd'
+      await repository.importTrips([{ trip: porto, expectedUpdatedAt: null }], { importId })
+      const edited = {
+        ...porto,
+        destination: 'Oporto editado',
+        updatedAt: '2026-07-01T00:00:00.000Z',
+      }
+      await repository.saveTrip(edited, { expectedUpdatedAt: porto.updatedAt })
+      await expect(
+        repository.importTrips([{ trip: porto, expectedUpdatedAt: null }], { importId }),
+      ).resolves.toBeUndefined()
+      await expect(repository.getTrip(porto.id)).resolves.toEqual(edited)
+    })
+
+    it('a refused import records no receipt, so its retry is checked again', async () => {
+      const importId = '00000000-0000-4000-8000-00000000abce'
+      await repository.saveTrip(porto)
+      const writes = [
+        {
+          trip: { ...porto, destination: 'Otro', updatedAt: '2026-07-01T00:00:00.000Z' },
+          expectedUpdatedAt: null,
+        },
+      ]
+      await expect(repository.importTrips(writes, { importId })).rejects.toMatchObject({
+        code: 'conflict',
+        reason: 'exists',
+      })
+      await expect(repository.importTrips(writes, { importId })).rejects.toMatchObject({
+        code: 'conflict',
+        reason: 'exists',
+      })
+    })
+
     it('remembers the last export time', async () => {
       await expect(repository.lastExportAt()).resolves.toBeNull()
 

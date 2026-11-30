@@ -9,7 +9,8 @@ export interface ApiClient {
   get(id: Id): Promise<Trip | undefined>
   put(trip: Trip, expected?: string | null): Promise<void>
   remove(id: Id, expected?: string | null): Promise<void>
-  importAll(writes: readonly ImportWrite[]): Promise<void>
+  /** `importId` is the import receipt (`ImportOptions`); left out, the body has none. */
+  importAll(writes: readonly ImportWrite[], importId?: string): Promise<void>
 }
 
 const TIMEOUT_MS = 20_000
@@ -141,12 +142,12 @@ export function createApiClient(fetchFn: typeof fetch): ApiClient {
       )
     },
 
-    async importAll(writes) {
+    async importAll(writes, importId) {
       const checked = z.array(importWriteSchema).safeParse(writes)
       if (!checked.success) throw new RepositoryError('invalid-trip', checked.error.message)
-      await expectNoContent(
-        await send('/api/import', 'write', { method: 'POST', body: { writes: checked.data } }),
-      )
+      const body =
+        importId === undefined ? { writes: checked.data } : { writes: checked.data, importId }
+      await expectNoContent(await send('/api/import', 'write', { method: 'POST', body }))
     },
   }
 }

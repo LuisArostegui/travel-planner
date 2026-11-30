@@ -31,9 +31,10 @@ export interface TripRepository {
    * Validates every trip, checks every guard (`expectedUpdatedAt`, as in `WriteOptions`) and
    * writes them all in one step. A write whose trip is already stored with exactly its
    * `updatedAt` is skipped, so repeating an applied import succeeds. Any rejection (`invalid-trip`, `conflict`, `write-failed`)
-   * leaves the stored data untouched.
+   * leaves the stored data untouched. With `options.importId`, an import whose receipt is already
+   * stored resolves without writing or checking guards (see `ImportOptions`).
    */
-  importTrips(writes: readonly ImportWrite[]): Promise<void>
+  importTrips(writes: readonly ImportWrite[], options?: ImportOptions): Promise<void>
   /** When trips were last exported, or `null` when never, unreadable or not a valid time. */
   lastExportAt(): Promise<string | null>
   /** Remembers the time of an export. Best effort: resolves even when storage refuses it. */
@@ -47,6 +48,14 @@ export interface TripRepository {
  */
 export interface WriteOptions {
   expectedUpdatedAt?: string | null
+}
+
+/**
+ * An import receipt. A successful import with an `importId` stores it with the trips, so a
+ * retry after a lost response succeeds even if the imported trips were edited meanwhile.
+ */
+export interface ImportOptions {
+  importId?: string
 }
 
 export type RepositoryErrorCode =

@@ -9,7 +9,7 @@ const putBodySchema = z.object({
   expectedUpdatedAt: z.string().nullable().optional(),
 })
 const deleteBodySchema = z.object({ expectedUpdatedAt: z.string().nullable().optional() })
-const importBodySchema = z.object({ writes: z.array(z.unknown()) })
+const importBodySchema = z.object({ writes: z.array(z.unknown()), importId: z.uuid().optional() })
 
 function json(status: number, body?: unknown): Response {
   const headers = { 'cache-control': 'no-store' }
@@ -132,7 +132,10 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
       if (!envelope?.success) return json(400, { error: 'invalid-trip' })
       const writes = z.array(importWriteSchema).safeParse(envelope.data.writes)
       if (!writes.success) return json(400, { error: 'invalid-trip' })
-      return applyWrite(() => repo.importTrips(writes.data))
+      const { importId } = envelope.data
+      return applyWrite(() =>
+        repo.importTrips(writes.data, importId === undefined ? undefined : { importId }),
+      )
     }
     return json(404, { error: 'not-found' })
   }

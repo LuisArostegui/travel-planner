@@ -42,6 +42,8 @@ export const importPlanKey = (accountId: string) => `travel-planner:import-plan:
 
 const importedSchema = z.array(tripVersionSchema)
 const planSchema = z.object({
+  /** The import receipt: the server answers a retry from it, even after the copies were edited. */
+  importId: z.uuid(),
   fingerprint: z.string(),
   writes: z.array(importWriteSchema),
   sources: z.array(tripVersionSchema),
@@ -81,8 +83,9 @@ function readJson(store: KeyValueStore, key: string): unknown {
 
 /**
  * Imports the trips stored only in this browser (`travel-planner:data`, never written here) into
- * the account. The plan, with its copy ids, is saved before it is sent, so a retry after a lost
- * response or a failure resends exactly the same writes and no trip is duplicated.
+ * the account. The plan, with its copy ids and import id, is saved before it is sent, so a retry
+ * after a lost response or a failure resends exactly the same writes and no trip is duplicated,
+ * even when the stored copies were edited elsewhere before the retry.
  */
 export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImport {
   const { store, repository, accountId } = deps
@@ -174,6 +177,7 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
         }
         const writes = planImport(existing, pending, choices, createDeps, copyName)
         plan = {
+          importId: createDeps.createId(),
           fingerprint: localFingerprint(legacy),
           writes,
           sources: pending.map(({ id, updatedAt }) => ({ id, updatedAt })),
@@ -183,7 +187,7 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
     }
 
     try {
-      await repository.importTrips(plan.writes)
+      await repository.importTrips(plan.writes, { importId: plan.importId })
     } catch (error) {
       if (error instanceof RepositoryError && error.code === 'conflict') {
         dropPlan(account)

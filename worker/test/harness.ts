@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createTestHarness } from 'wrangler'
 import { type FakeAccess, startFakeAccess } from './fakeAccess.ts'
 
@@ -27,9 +27,12 @@ export async function startApi(vars?: Record<string, string>): Promise<TestApi> 
   })
   const { url } = await server.listen()
   const db = (await server.getWorker<{ DB: D1Database }>().getEnv()).DB
-  // D1's exec runs one statement per line, so the migration is flattened first.
-  const migration = readFileSync('migrations/0001_create_trips.sql', 'utf8').replace(/\s+/g, ' ')
-  await db.exec(migration)
+  // D1's exec runs one statement per line, so each migration is flattened first, in order.
+  for (const file of readdirSync('migrations')
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    await db.exec(readFileSync(`migrations/${file}`, 'utf8').replace(/\s+/g, ' '))
+  }
 
   return {
     db,

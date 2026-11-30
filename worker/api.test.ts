@@ -197,6 +197,42 @@ describe('trips API', () => {
     expect(await c.list(a)).toEqual([first])
   })
 
+  it('an import repeated with its importId answers 204 without writing, even after an edit', async () => {
+    const a = freshAccount('a')
+    const importId = crypto.randomUUID()
+    const body = { importId, writes: [{ trip: porto, expectedUpdatedAt: null }] }
+    expect((await c.post('/api/import', body, a)).status).toBe(204)
+    const edited = {
+      ...porto,
+      destination: 'Oporto editado',
+      updatedAt: '2026-07-01T00:00:00.000Z',
+    }
+    expect((await c.put(edited, { as: a, expectedUpdatedAt: porto.updatedAt })).status).toBe(204)
+    expect((await c.post('/api/import', body, a)).status).toBe(204)
+    expect(await c.list(a)).toEqual([edited])
+  })
+
+  it("another account's import receipt does not count", async () => {
+    const a = freshAccount('a')
+    const b = freshAccount('b')
+    const importId = crypto.randomUUID()
+    const body = { importId, writes: [{ trip: porto, expectedUpdatedAt: null }] }
+    expect((await c.post('/api/import', body, a)).status).toBe(204)
+    expect((await c.post('/api/import', body, b)).status).toBe(204)
+    expect(await c.list(b)).toEqual([porto])
+  })
+
+  it('an import with an importId that is not a uuid answers 400', async () => {
+    const a = freshAccount('a')
+    const res = await c.post(
+      '/api/import',
+      { importId: 'not-a-uuid', writes: [{ trip: porto, expectedUpdatedAt: null }] },
+      a,
+    )
+    expect(res.status).toBe(400)
+    expect(await c.list(a)).toEqual([])
+  })
+
   it('an import replaces a trip at its expected version', async () => {
     const a = freshAccount('a')
     await c.put(lisbon, { as: a })

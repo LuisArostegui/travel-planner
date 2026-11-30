@@ -86,7 +86,7 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 const expectedSchema = z.string().nullable().optional()
 const putBodySchema = z.object({ trip: z.unknown(), expectedUpdatedAt: expectedSchema })
 const deleteBodySchema = z.object({ expectedUpdatedAt: expectedSchema })
-const importBodySchema = z.object({ writes: z.array(z.unknown()) })
+const importBodySchema = z.object({ writes: z.array(z.unknown()), importId: z.uuid().optional() })
 
 function tripTooLarge(trip: Trip): boolean {
   return encoder.encode(JSON.stringify(trip)).byteLength > MAX_TRIP_BYTES
@@ -158,7 +158,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
     const ids = writes.data.map((write) => write.trip.id)
     if (new Set(ids).size !== ids.length) return invalid()
     if (writes.data.some((write) => tripTooLarge(write.trip))) return tooLarge()
-    return outcome(await store.importAll(writes.data))
+    return outcome(await store.importAll(writes.data, envelope.data.importId))
   }
 
   return notFound()

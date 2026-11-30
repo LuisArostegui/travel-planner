@@ -3,7 +3,12 @@ import type { ApiClient } from './apiClient'
 import { createKeyValueTripRepository, type KeyValueStore } from './keyValueTripRepository'
 import { createOfflineCache } from './offlineCache'
 import type { SyncStatusStore } from './syncStatus'
-import { RepositoryError, type TripRepository, type WriteOptions } from './TripRepository'
+import {
+  RepositoryError,
+  type ImportOptions,
+  type TripRepository,
+  type WriteOptions,
+} from './TripRepository'
 
 export interface HttpTripRepositoryDeps {
   api: ApiClient
@@ -178,13 +183,13 @@ export function createHttpTripRepository(
       )
     },
 
-    async importTrips(writes: readonly ImportWrite[]) {
+    async importTrips(writes: readonly ImportWrite[], options?: ImportOptions) {
       const valid = writes.map((importWrite) => ({
         trip: checked(importWrite.trip),
         expectedUpdatedAt: importWrite.expectedUpdatedAt,
       }))
       await write(
-        () => api.importAll(valid),
+        () => api.importAll(valid, options?.importId),
         (account) => {
           for (const { trip } of valid) cache.upsert(account, trip)
         },

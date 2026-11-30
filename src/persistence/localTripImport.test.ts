@@ -71,6 +71,28 @@ describe('local trip import', () => {
     await other.repository.saveTrip(trip)
   }
 
+  it('a retry after a lost response and an edit elsewhere of the copy keeps exactly one copy', async () => {
+    await accountWith({ ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z' })
+    loseNextImport()
+    await expect(session.localImport.run({ [lisbon.id]: 'copy' }, copyName)).rejects.toMatchObject({
+      code: 'offline',
+    })
+    const copy = (await session.repository.listTrips()).find((t) => t.name === 'Lisboa (copia)')
+    if (!copy) throw new Error('copy missing')
+    await accountWith({
+      ...copy,
+      destination: 'Lisboa editada',
+      updatedAt: '2026-07-01T00:00:00.000Z',
+    })
+    await expect(session.localImport.run({ [lisbon.id]: 'copy' }, copyName)).resolves.toMatchObject(
+      { status: 'done' },
+    )
+    const trips = await session.repository.listTrips()
+    expect(trips.filter((t) => t.name === 'Lisboa (copia)')).toHaveLength(1)
+    expect(trips.find((t) => t.id === copy.id)?.destination).toBe('Lisboa editada')
+    expect((await session.localImport.review()).pending).toEqual([])
+  })
+
   it('a retry after a failure resends the same plan, copy ids included', async () => {
     await accountWith({ ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z' })
     failNextImport(500)
@@ -216,6 +238,7 @@ describe('local trip import', () => {
       updatedAt: stamp,
     }
     const plan = {
+      importId: '00000000-0000-4000-8000-0000000000bb',
       fingerprint: localFingerprint([lisbon, porto]),
       writes: [
         { trip: copy, expectedUpdatedAt: null },

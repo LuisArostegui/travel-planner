@@ -138,8 +138,30 @@ export function createTripStore(db: D1Database, accountId: string) {
       return result.meta.changes > 0 ? OK : classify(id, expected)
     },
 
-    async importAll(writes: readonly ImportWrite[]): Promise<WriteOutcome> {
+    /**
+     * With an `importId`, a request whose receipt this account already has answers OK without
+     * writing or checking guards: the import was stored before, even if its trips changed since.
+     * The receipt is written in the same batch as the trips, so it exists only if they do.
+     */
+    async importAll(writes: readonly ImportWrite[], importId?: string): Promise<WriteOutcome> {
       if (writes.length === 0) return OK
+      const hasReceipt = async () =>
+        importId !== undefined &&
+        (await db
+          .prepare('SELECT 1 AS found FROM import_receipts WHERE account_id = ? AND import_id = ?')
+          .bind(accountId, importId)
+          .first<{ found: number }>()) !== null
+      if (await hasReceipt()) return OK
+      const receipt =
+        importId === undefined
+          ? []
+          : [
+              db
+                .prepare(
+                  'INSERT OR IGNORE INTO import_receipts (account_id, import_id) VALUES (?, ?)',
+                )
+                .bind(accountId, importId),
+            ]
       const firstFailure = (
         pending: readonly ImportWrite[],
         stored: Map<Id, Trip>,
@@ -157,7 +179,11 @@ export function createTripStore(db: D1Database, accountId: string) {
       const pending = pendingFrom(stored)
       const failure = firstFailure(pending, stored)
       if (failure) return { ok: false, reason: failure }
-      if (pending.length === 0) return OK
+      if (pending.length === 0) {
+        // Already applied: record the receipt so a later retry is answered from it.
+        if (receipt.length > 0) await db.batch(receipt)
+        return OK
+      }
 
       // Every guard runs again inside the batch, as one statement. A failing guard raises a
       // SQLite error, which makes D1 roll the whole batch back, so a concurrent change never
@@ -186,9 +212,11 @@ export function createTripStore(db: D1Database, accountId: string) {
           : guardedUpdate(write.trip, write.expectedUpdatedAt),
       )
       try {
-        await db.batch([guard, ...statements])
+        await db.batch([guard, ...statements, ...receipt])
         return OK
       } catch (error) {
+        // The same import may have been stored meanwhile by a concurrent retry.
+        if (await hasReceipt()) return OK
         const latest = await tripsOf(writes.map((write) => write.trip.id))
         const latestPending = pendingFrom(latest)
         if (latestPending.length === 0) return OK

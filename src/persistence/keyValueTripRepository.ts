@@ -13,7 +13,12 @@ import {
   serializeStoredData,
   type StoredData,
 } from './storedData'
-import { RepositoryError, type TripRepository, type WriteOptions } from './TripRepository'
+import {
+  RepositoryError,
+  type ImportOptions,
+  type TripRepository,
+  type WriteOptions,
+} from './TripRepository'
 
 /** The subset of the Web Storage API the adapter needs; `localStorage` satisfies it. */
 export interface KeyValueStore {
@@ -38,6 +43,13 @@ export function setAsideMarkerKey(key: string): string {
 export function lastExportKey(key: string): string {
   return `${key}:last-export`
 }
+
+/** Holds the ids of the imports already stored (`ImportOptions`), beside the main document. */
+export function importReceiptsKey(key: string): string {
+  return `${key}:import-receipts`
+}
+
+const importReceiptsSchema = z.array(z.uuid())
 
 const MAX_COPY_KEY_ATTEMPTS = 5
 
@@ -83,6 +95,17 @@ export function createKeyValueTripRepository(
     const copyKey = readItem(setAsideMarkerKey(key))
     if (copyKey === null || !copyKey.startsWith(`${key}:damaged-`)) return null
     return readItem(copyKey) === raw ? copyKey : null
+  }
+
+  /** Receipts of stored imports; an unreadable record counts as none. */
+  function readReceipts(): string[] {
+    try {
+      const raw = readItem(importReceiptsKey(key))
+      const parsed = importReceiptsSchema.safeParse(raw === null ? [] : JSON.parse(raw))
+      return parsed.success ? parsed.data : []
+    } catch {
+      return []
+    }
   }
 
   function read(): StoredData {
@@ -173,8 +196,14 @@ export function createKeyValueTripRepository(
       })
     },
 
-    importTrips(writes: readonly ImportWrite[]) {
+    importTrips(writes: readonly ImportWrite[], options?: ImportOptions) {
       return Promise.resolve().then(() => {
+        const importId = options?.importId
+        if (importId !== undefined && !z.uuid().safeParse(importId).success) {
+          throw new RepositoryError('invalid-trip', 'The import id is not a uuid')
+        }
+        const receipts = readReceipts()
+        if (importId !== undefined && receipts.includes(importId)) return
         const parsed = writes.map((importWrite) => {
           const result = tripSchema.safeParse(importWrite.trip)
           if (!result.success) throw new RepositoryError('invalid-trip', result.error.message)
@@ -194,14 +223,24 @@ export function createKeyValueTripRepository(
             ),
         )
         for (const { trip, expectedUpdatedAt } of pending) check(data, trip.id, expectedUpdatedAt)
-        if (pending.length === 0) return
-        const trips = [...data.trips]
-        for (const { trip } of pending) {
-          const index = trips.findIndex((t) => t.id === trip.id)
-          if (index === -1) trips.push(trip)
-          else trips[index] = trip
+        if (pending.length > 0) {
+          const trips = [...data.trips]
+          for (const { trip } of pending) {
+            const index = trips.findIndex((t) => t.id === trip.id)
+            if (index === -1) trips.push(trip)
+            else trips[index] = trip
+          }
+          write({ ...data, trips })
         }
-        write({ ...data, trips })
+        // Written after the trips, so a receipt never stands for an import that was not stored.
+        // Best effort: without it a retry is checked against the guards again.
+        if (importId !== undefined) {
+          try {
+            store.setItem(importReceiptsKey(key), JSON.stringify([...receipts, importId]))
+          } catch {
+            // Storage refused the receipt; the trips are stored.
+          }
+        }
       })
     },
 
