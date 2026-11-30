@@ -46,18 +46,16 @@ export function createTripStore(db: D1Database, accountId: string) {
     return row ? { updatedAt: row.updated_at } : undefined
   }
 
+  /** One statement for any number of ids, so large imports stay within D1's per-invocation limit. */
   const versionsOf = async (ids: readonly Id[]): Promise<Map<Id, { updatedAt: string }>> => {
-    const results = await db.batch<{ id: string; updated_at: string }>(
-      ids.map((id) =>
-        db
-          .prepare('SELECT id, updated_at FROM trips WHERE account_id = ? AND id = ?')
-          .bind(accountId, id),
-      ),
-    )
+    const { results } = await db
+      .prepare(
+        'SELECT id, updated_at FROM trips WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))',
+      )
+      .bind(accountId, JSON.stringify(ids))
+      .all<{ id: string; updated_at: string }>()
     const versions = new Map<Id, { updatedAt: string }>()
-    for (const result of results) {
-      for (const row of result.results) versions.set(row.id, { updatedAt: row.updated_at })
-    }
+    for (const row of results) versions.set(row.id, { updatedAt: row.updated_at })
     return versions
   }
 
@@ -161,30 +159,34 @@ export function createTripStore(db: D1Database, accountId: string) {
       if (failure) return { ok: false, reason: failure }
       if (pending.length === 0) return OK
 
-      // The guards run again inside the batch. A failing guard raises a SQLite error, which
-      // makes D1 roll the whole batch back, so a concurrent change never half-applies it.
-      const guards = pending.map((write) =>
-        write.expectedUpdatedAt === null
-          ? db
-              .prepare(
-                `SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM trips WHERE account_id = ? AND id = ?)
-                 THEN 1 ELSE json('guard-failed') END`,
-              )
-              .bind(accountId, write.trip.id)
-          : db
-              .prepare(
-                `SELECT CASE WHEN EXISTS (SELECT 1 FROM trips WHERE account_id = ? AND id = ? AND updated_at = ?)
-                 THEN 1 ELSE json('guard-failed') END`,
-              )
-              .bind(accountId, write.trip.id, write.expectedUpdatedAt),
-      )
+      // Every guard runs again inside the batch, as one statement. A failing guard raises a
+      // SQLite error, which makes D1 roll the whole batch back, so a concurrent change never
+      // half-applies it. Each pair is [id, expectedUpdatedAt]; null means "must not exist yet".
+      const guard = db
+        .prepare(
+          `SELECT CASE WHEN EXISTS (
+             SELECT 1 FROM json_each(?) AS g
+             WHERE CASE WHEN json_extract(g.value, '$[1]') IS NULL
+               THEN EXISTS (SELECT 1 FROM trips
+                 WHERE account_id = ? AND id = json_extract(g.value, '$[0]'))
+               ELSE NOT EXISTS (SELECT 1 FROM trips
+                 WHERE account_id = ? AND id = json_extract(g.value, '$[0]')
+                   AND updated_at = json_extract(g.value, '$[1]'))
+             END
+           ) THEN json('guard-failed') ELSE 1 END`,
+        )
+        .bind(
+          JSON.stringify(pending.map((write) => [write.trip.id, write.expectedUpdatedAt])),
+          accountId,
+          accountId,
+        )
       const statements = pending.map((write) =>
         write.expectedUpdatedAt === null
           ? insert(write.trip)
           : guardedUpdate(write.trip, write.expectedUpdatedAt),
       )
       try {
-        await db.batch([...guards, ...statements])
+        await db.batch([guard, ...statements])
         return OK
       } catch (error) {
         const latest = await versionsOf(writes.map((write) => write.trip.id))
