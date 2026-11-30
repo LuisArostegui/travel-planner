@@ -155,11 +155,10 @@ describe('HTTP adapter', () => {
     api.setAccount('acct-b')
 
     await expect(repo.saveTrip(lisbon)).resolves.toBeUndefined()
-    // The follow-up me() runs after the save resolved: wait for it, then for its microtasks.
+    // The mismatch branch remembers the new account only once the detached refresh has run.
     await vi.waitFor(() => {
-      expect(api.requests.filter((r) => r.url.endsWith('/api/me'))).toHaveLength(2)
+      expect(store.entries.get('travel-planner:account')).toBe('acct-b')
     })
-    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(store.entries.get('travel-planner:cache:acct-a')).toBe(cacheA)
     expect(store.entries.get('travel-planner:cache:acct-b')).toBeUndefined()
@@ -170,10 +169,12 @@ describe('HTTP adapter', () => {
     await repo.listTrips()
     const release = api.holdMe()
 
-    await expect(repo.saveTrip(lisbon)).resolves.toBeUndefined()
-    expect(store.entries.get('travel-planner:cache:acct-a')).not.toContain('Lisboa')
-
-    release()
+    try {
+      await expect(repo.saveTrip(lisbon)).resolves.toBeUndefined()
+      expect(store.entries.get('travel-planner:cache:acct-a')).not.toContain('Lisboa')
+    } finally {
+      release()
+    }
     await vi.waitFor(() => {
       expect(store.entries.get('travel-planner:cache:acct-a')).toContain('Lisboa')
     })
