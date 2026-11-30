@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ImportWrite } from './backup'
 import type { Id } from './ids'
-import type { Trip } from './schema'
+import { tripSchema, type Trip } from './schema'
 
 /** Why a guarded write is refused: changed elsewhere, deleted elsewhere, or already there. */
 export type GuardFailure = 'stale' | 'gone' | 'exists'
@@ -31,12 +31,17 @@ export function guardFailure(
   return stored.updatedAt === expected ? null : 'stale'
 }
 
-/** An import write that was already applied: the stored trip has exactly the written version. */
-export function alreadyApplied(
-  stored: Pick<Trip, 'updatedAt'> | undefined,
-  write: ImportWrite,
-): boolean {
-  return stored !== undefined && stored.updatedAt === write.trip.updatedAt
+/** Same stored content; parsing normalises key order so a structural copy compares equal. */
+function sameContent(a: Trip, b: Trip): boolean {
+  return JSON.stringify(tripSchema.parse(a)) === JSON.stringify(tripSchema.parse(b))
+}
+
+/**
+ * An import write that was already applied: the stored trip is exactly the written trip. The
+ * stamp alone is not enough, since two devices replacing one version can stamp the same time.
+ */
+export function alreadyApplied(stored: Trip | undefined, write: ImportWrite): boolean {
+  return stored !== undefined && sameContent(stored, write.trip)
 }
 
 function versionKey(version: TripVersion): string {

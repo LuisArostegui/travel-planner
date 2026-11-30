@@ -17,13 +17,23 @@ describe('trip sync rules', () => {
     expect(guardFailure({ updatedAt: 'a' }, 'a')).toBeNull()
   })
 
-  it('an import write is already applied only when the stored trip has its exact updatedAt', () => {
+  it('an import write is already applied only when the stored trip has its exact content', () => {
+    expect(alreadyApplied(lisbon, { trip: lisbon, expectedUpdatedAt: null })).toBe(true)
+    // A structural copy with another key order is the same stored trip.
+    const { destination, ...rest } = lisbon
     expect(
-      alreadyApplied({ updatedAt: lisbon.updatedAt }, { trip: lisbon, expectedUpdatedAt: null }),
+      alreadyApplied({ ...rest, destination }, { trip: lisbon, expectedUpdatedAt: null }),
     ).toBe(true)
     expect(
       alreadyApplied(
-        { updatedAt: '2000-01-01T00:00:00.000Z' },
+        { ...lisbon, updatedAt: '2000-01-01T00:00:00.000Z' },
+        { trip: lisbon, expectedUpdatedAt: null },
+      ),
+    ).toBe(false)
+    // Two devices replacing one version can stamp the same updatedAt with different content.
+    expect(
+      alreadyApplied(
+        { ...lisbon, destination: 'Lisboa (otro dispositivo)' },
         { trip: lisbon, expectedUpdatedAt: null },
       ),
     ).toBe(false)

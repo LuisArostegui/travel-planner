@@ -181,6 +181,22 @@ describe('trips API', () => {
     expect(await c.list(a)).toEqual([porto])
   })
 
+  it('a second replacement of the same version with the same stamp answers 409 stale', async () => {
+    const a = freshAccount('a')
+    await c.put(lisbon, { as: a })
+    const stamp = '2026-06-01T00:00:00.000Z'
+    const first = { ...lisbon, destination: 'Primera', updatedAt: stamp }
+    const second = { ...lisbon, destination: 'Segunda', updatedAt: stamp }
+    const write = (trip: typeof lisbon) => ({
+      writes: [{ trip, expectedUpdatedAt: lisbon.updatedAt }],
+    })
+    expect((await c.post('/api/import', write(first), a)).status).toBe(204)
+    const res = await c.post('/api/import', write(second), a)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'conflict', reason: 'stale' })
+    expect(await c.list(a)).toEqual([first])
+  })
+
   it('an import replaces a trip at its expected version', async () => {
     const a = freshAccount('a')
     await c.put(lisbon, { as: a })

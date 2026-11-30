@@ -46,17 +46,17 @@ export function createTripStore(db: D1Database, accountId: string) {
     return row ? { updatedAt: row.updated_at } : undefined
   }
 
-  /** One statement for any number of ids, so large imports stay within D1's per-invocation limit. */
-  const versionsOf = async (ids: readonly Id[]): Promise<Map<Id, { updatedAt: string }>> => {
+  /** One statement for any number of ids, whatever the import size. */
+  const tripsOf = async (ids: readonly Id[]): Promise<Map<Id, Trip>> => {
     const { results } = await db
       .prepare(
-        'SELECT id, updated_at FROM trips WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))',
+        'SELECT id, data FROM trips WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))',
       )
       .bind(accountId, JSON.stringify(ids))
-      .all<{ id: string; updated_at: string }>()
-    const versions = new Map<Id, { updatedAt: string }>()
-    for (const row of results) versions.set(row.id, { updatedAt: row.updated_at })
-    return versions
+      .all<{ id: string; data: string }>()
+    const trips = new Map<Id, Trip>()
+    for (const row of results) trips.set(row.id, parseRow(row.data))
+    return trips
   }
 
   const insert = (trip: Trip) =>
@@ -142,7 +142,7 @@ export function createTripStore(db: D1Database, accountId: string) {
       if (writes.length === 0) return OK
       const firstFailure = (
         pending: readonly ImportWrite[],
-        stored: Map<Id, { updatedAt: string }>,
+        stored: Map<Id, Trip>,
       ): GuardFailure | null => {
         for (const write of pending) {
           const reason = guardFailure(stored.get(write.trip.id), write.expectedUpdatedAt)
@@ -150,10 +150,10 @@ export function createTripStore(db: D1Database, accountId: string) {
         }
         return null
       }
-      const pendingFrom = (stored: Map<Id, { updatedAt: string }>) =>
+      const pendingFrom = (stored: Map<Id, Trip>) =>
         writes.filter((write) => !alreadyApplied(stored.get(write.trip.id), write))
 
-      const stored = await versionsOf(writes.map((write) => write.trip.id))
+      const stored = await tripsOf(writes.map((write) => write.trip.id))
       const pending = pendingFrom(stored)
       const failure = firstFailure(pending, stored)
       if (failure) return { ok: false, reason: failure }
@@ -189,7 +189,7 @@ export function createTripStore(db: D1Database, accountId: string) {
         await db.batch([guard, ...statements])
         return OK
       } catch (error) {
-        const latest = await versionsOf(writes.map((write) => write.trip.id))
+        const latest = await tripsOf(writes.map((write) => write.trip.id))
         const latestPending = pendingFrom(latest)
         if (latestPending.length === 0) return OK
         const reason = firstFailure(latestPending, latest)

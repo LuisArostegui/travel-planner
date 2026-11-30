@@ -240,6 +240,18 @@ export function describeTripRepositoryContract(
       ).rejects.toMatchObject({ code: 'conflict', reason: 'exists' })
     })
 
+    it('a second replacement of the same version with the same stamp but other content rejects conflict stale', async () => {
+      await repository.saveTrip(lisbon)
+      const stamp = '2026-03-05T00:00:00.000Z'
+      const first = { ...lisbon, destination: 'Lisboa centro', updatedAt: stamp }
+      const second = { ...lisbon, destination: 'Lisboa Belém', updatedAt: stamp }
+      await repository.importTrips([{ trip: first, expectedUpdatedAt: lisbon.updatedAt }])
+      await expect(
+        repository.importTrips([{ trip: second, expectedUpdatedAt: lisbon.updatedAt }]),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'stale' })
+      await expect(repository.listTrips()).resolves.toEqual([first])
+    })
+
     it('remembers the last export time', async () => {
       await expect(repository.lastExportAt()).resolves.toBeNull()
 
