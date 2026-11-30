@@ -1,6 +1,6 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import type { APIRequestContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { createTrip, fixClock } from './helpers.ts'
+import { createTrip, expect, fixClock, test } from './helpers.ts'
 
 // Behind Cloudflare Access (TP-18) the installed app keeps opening from the service worker's cache
 // after the Access session expires, so the only symptom is that the update check fails. These
@@ -15,7 +15,9 @@ const LOGIN = 'http://localhost:4175'
 test.use({ baseURL: APP })
 
 const CHECK_FAILED =
-  'No se ha podido buscar una versión nueva. Si tu sesión ha caducado, vuelve a iniciarla para recibir actualizaciones. Tus viajes guardados siguen en este dispositivo; guarda antes lo que estés editando.'
+  'Tu sesión ha caducado: no podemos cargar ni guardar tus viajes. Copia antes lo que estés editando y vuelve a iniciar sesión.'
+const SAVE_EXPIRED =
+  'Tu sesión ha caducado y no hemos guardado nada. Copia lo que quieras conservar y vuelve a iniciar sesión.'
 const NEW_VERSION = 'Hay una versión nueva de Travel Planner.'
 
 // Each test's browser context carries its own fake Access session, so parallel tests never share it.
@@ -114,4 +116,36 @@ test('offline, a failed update check shows no sign-in notice', async ({ page, co
   await page.goto('/')
   await expect(page.getByRole('status').filter({ hasText: 'Sin conexión.' })).toBeVisible()
   await expect(page.getByText(CHECK_FAILED)).toBeHidden()
+})
+
+test('expired session on save: the API redirect shows the sign-in option and saves nothing', async ({
+  page,
+  request,
+}) => {
+  await fixClock(page)
+  const id = await createTrip(page, {
+    destination: 'Oporto',
+    start: '2026-06-10',
+    end: '2026-06-11',
+  })
+
+  await page.goto(`/trips/${id}/edit`)
+  await page.getByLabel('Destino').fill('Nunca')
+  await access(request, 'expire')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+
+  await expect(page.getByRole('alert')).toContainText(SAVE_EXPIRED)
+  const status = page.getByRole('status').filter({ hasText: CHECK_FAILED })
+  await expect(status).toBeVisible()
+  const signIn = status.getByRole('link', { name: 'Iniciar sesión de nuevo' })
+  await expect(signIn).toHaveAttribute('href', '/sign-in')
+  await expect(page.getByLabel('Destino')).toHaveValue('Nunca')
+
+  // Signing in again goes through Access; the trip still has its old destination.
+  await signIn.click()
+  await page.waitForURL(`${LOGIN}/login**`)
+  await page.getByRole('link', { name: 'Sign in' }).click()
+  await page.waitForURL(`${APP}/`)
+  await page.goto(`/trips/${id}`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Oporto')
 })

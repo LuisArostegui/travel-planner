@@ -23,7 +23,8 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+          // The Worker with a local D1 serves the built app and /api on one origin, as in production.
+          command: 'npm run build && npm run preview:e2e',
           url: baseURL,
           reuseExistingServer: !process.env.CI,
           timeout: 180_000,

@@ -1,8 +1,8 @@
-// A stand-in for Cloudflare Access in front of `vite preview`, for e2e/session.spec.ts (TP-18).
+// A stand-in for Cloudflare Access in front of `wrangler dev` (npm run preview:e2e), for e2e/session.spec.ts (TP-18).
 // Playwright's routes cannot see the service worker's own update request for sw.js, so the
 // expired session is simulated by a real HTTP server instead.
 //
-// - APP_PORT forwards to the preview server. While "expired", every request is redirected to the
+// - APP_PORT forwards to the local Worker (`wrangler dev`). While "expired", every request is redirected to the
 //   sign-in page on LOGIN_PORT (another origin, as Access's team domain is).
 // - LOGIN_PORT/login shows a "Sign in" link. Signing in redirects, as Access does, to the app's own
 //   APP_PORT/cdn-cgi/access/authorized, which ends the expiry (Access sets its cookie there) and

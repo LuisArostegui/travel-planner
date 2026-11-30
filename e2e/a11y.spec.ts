@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { addActivity, createTrip, fixClock } from './helpers.ts'
+import type { Locator, Page } from '@playwright/test'
+import { addActivity, createTrip, expect, fixClock, test } from './helpers.ts'
 
 // Accessibility and responsive audit (TP-17, vision success criteria 4 and 5). These are the
 // automated checks; VoiceOver and Safari on a real iPhone stay manual (docs/release.md).
@@ -142,6 +142,59 @@ test.describe('axe: no serious or critical issues', () => {
     await expect(page.getByText(LONG_TASK)).toHaveCSS('text-decoration-line', 'none')
   })
 
+  test('My trips with the local import notice and the offline copy notice', async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    // The offline copy needs the service worker, which Playwright supports reliably in Chromium only.
+    test.skip(browserName !== 'chromium', 'Service workers: Chromium only')
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'travel-planner:data',
+        JSON.stringify({
+          schemaVersion: 2,
+          trips: [
+            {
+              id: '6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f',
+              destination: 'Sevilla',
+              dates: null,
+              currency: 'EUR',
+              activities: [],
+              stays: [],
+              notes: [],
+              contacts: [],
+              checklist: [],
+              dismissedNights: [],
+              createdAt: '2026-05-01T10:00:00.000Z',
+              updatedAt: '2026-05-01T10:00:00.000Z',
+            },
+          ],
+        }),
+      )
+    })
+    await planPorto(page)
+    await page.goto('/')
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+    })
+    await expect(
+      page.getByRole('heading', { level: 2, name: /guardado solo en este dispositivo/ }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Oporto/ }).first()).toBeVisible()
+    await expectNoSeriousViolations(page, 'My trips (local import notice)')
+
+    await context.setOffline(true)
+    await page.reload()
+    await expect(
+      page.getByRole('status').filter({ hasText: /^Sin conexión\. Estás viendo la copia/ }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 2, name: /guardado solo en este dispositivo/ }),
+    ).toBeVisible()
+    await expectNoSeriousViolations(page, 'My trips (offline copy notice)')
+  })
+
   test('Import dialog', async ({ page }) => {
     await page.goto('/')
     await page.getByLabel('Importar una copia').setInputFiles({
@@ -221,11 +274,22 @@ test.describe('responsive', () => {
 test.describe('motion', () => {
   test('the route draws itself when a trip opens', async ({ page }) => {
     const id = await planPorto(page)
+    // The trip arrives from the account after the page loads and the drawing lasts well under a
+    // second, so record animation starts instead of sampling once.
+    await page.addInitScript(() => {
+      const started: string[] = []
+      ;(window as unknown as { started: string[] }).started = started
+      document.addEventListener(
+        'animationstart',
+        (event) => started.push(event.animationName),
+        true,
+      )
+    })
     await page.goto(`/trips/${id}`)
-    const names = await page.evaluate(() =>
-      document.getAnimations().map((a) => (a as CSSAnimation).animationName),
-    )
-    expect(names).toContain('route-draw')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Oporto')
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { started: string[] }).started))
+      .toContain('route-draw')
   })
 
   test('switching tabs on a phone does not draw the route again', async ({ page }) => {
