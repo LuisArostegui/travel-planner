@@ -271,3 +271,35 @@ describe('connection states on My trips', () => {
     })
   })
 })
+
+describe('refresh while reading the cached copy', () => {
+  it('an offline refresh does not replace the trip on screen with an older cached copy', async () => {
+    const api = createFakeTripApi()
+    const store = memoryStore()
+    const device = createSyncSession({ fetch: api.fetch, store })
+    await device.repository.saveTrip(lisbon)
+    await device.repository.listTrips()
+    const olderCache = store.entries.get('travel-planner:cache:acct-a')
+    if (olderCache === undefined) throw new Error('no cache')
+    // Another device saves a newer version, which this device then loads from the server.
+    const other = createSyncSession({ fetch: api.fetch, store: memoryStore() })
+    await other.repository.saveTrip(remoteEdit(lisbon, { destination: 'Lisboa remota' }), {
+      expectedUpdatedAt: lisbon.updatedAt,
+    })
+    window.history.pushState({}, '', `/trips/${lisbon.id}`)
+    render(
+      <App repository={device.repository} sync={{ status: device.status, localImport: null }} />,
+    )
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa remota' })).toBeVisible()
+
+    // The cache still holds the older copy (its update was lost) and the connection drops.
+    store.entries.set('travel-planner:cache:acct-a', olderCache)
+    api.setOffline(true)
+    fireVisible()
+    await waitFor(() => {
+      expect(device.status.get().cachedAt).not.toBeNull()
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lisboa remota')
+  })
+})

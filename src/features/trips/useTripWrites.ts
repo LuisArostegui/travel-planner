@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useTripRepository } from '../../app/repositoryContext'
+import { SyncContext } from '../../app/syncContext'
 import type { Trip } from '../../domain'
 import { RepositoryError } from '../../persistence'
 
@@ -21,7 +22,8 @@ export type WriteResult = { ok: true } | { ok: false; failure: WriteFailure }
  *
  * When `options.refresh` changes the trip is read again and adopted if it differs, but never
  * while a write is pending or while `options.hold` is true (a form is open): the open form keeps
- * the version it was built on, so its save reports the conflict instead of overwriting it.
+ * the version it was built on, so its save reports the conflict instead of overwriting it. A
+ * trip read from the offline cache is never adopted either: it may be older than the one shown.
  */
 export function useTripWrites(
   initial: Trip,
@@ -32,6 +34,7 @@ export function useTripWrites(
   write: (next: Trip) => Promise<WriteResult>
 } {
   const repository = useTripRepository()
+  const { status } = useContext(SyncContext)
   const [trip, setTrip] = useState(initial)
   const [pending, setPending] = useState(false)
   const current = useRef(initial)
@@ -69,6 +72,8 @@ export function useTripWrites(
         if (!active || !latest || busy.current || writes.current !== writesAtStart || isHeld()) {
           return
         }
+        // Read from the cached copy (offline or session expired): it can be older than the page.
+        if (status.get().cachedAt !== null) return
         if (latest.updatedAt === current.current.updatedAt) return
         current.current = latest
         setTrip(latest)
@@ -78,7 +83,7 @@ export function useTripWrites(
     return () => {
       active = false
     }
-  }, [refresh, repository])
+  }, [refresh, repository, status])
 
   async function write(next: Trip): Promise<WriteResult> {
     if (busy.current) return { ok: false, failure: { kind: 'busy' } }
