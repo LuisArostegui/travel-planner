@@ -133,48 +133,46 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
     choices: Readonly<Record<Id, ImportChoice>>,
     copyName: (name: string) => string,
   ): Promise<LocalImportResult> {
-    {
-      const account = await accountId()
-      const legacy = readLegacy()
-      let plan = readPlan(account)
+    const account = await accountId()
+    const legacy = readLegacy()
+    let plan = readPlan(account)
 
-      if (plan !== null && plan.fingerprint !== localFingerprint(legacy)) {
+    if (plan !== null && plan.fingerprint !== localFingerprint(legacy)) {
+      dropPlan(account)
+      return { status: 'replan', review: await reviewFor(account, legacy) }
+    }
+
+    if (plan === null) {
+      const existing = await repository.listTrips()
+      // Another tab may have saved its plan while the list was loading: resend that one.
+      const concurrent = readPlan(account)
+      if (concurrent !== null && concurrent.fingerprint === localFingerprint(legacy)) {
+        plan = concurrent
+      } else {
+        const pending = pendingLocalTrips(legacy, existing, readImported(account))
+        const writes = planImport(existing, pending, choices, createDeps, copyName)
+        plan = {
+          fingerprint: localFingerprint(legacy),
+          writes,
+          sources: pending.map(({ id, updatedAt }) => ({ id, updatedAt })),
+        }
+        store.setItem(importPlanKey(account), JSON.stringify(plan))
+      }
+    }
+
+    try {
+      await repository.importTrips(plan.writes)
+    } catch (error) {
+      if (error instanceof RepositoryError && error.code === 'conflict') {
         dropPlan(account)
         return { status: 'replan', review: await reviewFor(account, legacy) }
       }
-
-      if (plan === null) {
-        const existing = await repository.listTrips()
-        // Another tab may have saved its plan while the list was loading: resend that one.
-        const concurrent = readPlan(account)
-        if (concurrent !== null && concurrent.fingerprint === localFingerprint(legacy)) {
-          plan = concurrent
-        } else {
-          const pending = pendingLocalTrips(legacy, existing, readImported(account))
-          const writes = planImport(existing, pending, choices, createDeps, copyName)
-          plan = {
-            fingerprint: localFingerprint(legacy),
-            writes,
-            sources: pending.map(({ id, updatedAt }) => ({ id, updatedAt })),
-          }
-          store.setItem(importPlanKey(account), JSON.stringify(plan))
-        }
-      }
-
-      try {
-        await repository.importTrips(plan.writes)
-      } catch (error) {
-        if (error instanceof RepositoryError && error.code === 'conflict') {
-          dropPlan(account)
-          return { status: 'replan', review: await reviewFor(account, legacy) }
-        }
-        throw error
-      }
-
-      const imported = [...readImported(account), ...plan.sources]
-      store.setItem(importedKey(account), JSON.stringify(imported))
-      dropPlan(account)
-      return { status: 'done', written: plan.writes.map((write) => write.trip) }
+      throw error
     }
+
+    const imported = [...readImported(account), ...plan.sources]
+    store.setItem(importedKey(account), JSON.stringify(imported))
+    dropPlan(account)
+    return { status: 'done', written: plan.writes.map((write) => write.trip) }
   }
 }
