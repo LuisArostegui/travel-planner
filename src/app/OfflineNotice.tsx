@@ -3,14 +3,17 @@ import { strings } from '../shared/strings'
 import { useOnlineStatus } from '../shared/useOnlineStatus'
 import { useSyncStatus } from './syncContext'
 
-/** Discreet bar shown only while offline. The icon is decorative; the text carries the meaning. */
+/**
+ * Discreet bar shown while offline or while the trips on screen come from the cached copy, even
+ * when the browser still reports a connection. The icon is decorative; the text carries the meaning.
+ */
 export function OfflineNotice() {
   const online = useOnlineStatus()
   const { cachedAt } = useSyncStatus()
   // The live region stays mounted and only its content changes, so screen readers announce it.
   return (
     <div role="status">
-      {!online && (
+      {(!online || cachedAt !== null) && (
         <p className="mt-3 flex items-start gap-3 rounded-xl border border-grava bg-senal-clara p-3 text-meta text-abismo">
           <svg
             aria-hidden="true"
@@ -23,7 +26,9 @@ export function OfflineNotice() {
             <path d="M3 3l14 14" />
           </svg>
           <span className="min-w-0 wrap-break-word">
-            {cachedAt ? strings.sync.offlineCopy(formatCopyTime(cachedAt)) : strings.offline.notice}
+            {cachedAt !== null
+              ? strings.sync.offlineCopy(formatCopyTime(cachedAt))
+              : strings.offline.notice}
           </span>
         </p>
       )}
