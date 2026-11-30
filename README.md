@@ -14,6 +14,7 @@ npm run dev    # start the dev server at http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the Vite dev server with hot reload. |
+| `npm run dev:api` | Apply the local D1 migrations and run the Worker API with `wrangler dev` at `http://localhost:8787`. Run it alongside `npm run dev`: Vite proxies `/api` to it. |
 | `npm run typecheck` | Type-check the app and the Vite config (`tsc -b`, `strict: true`). |
 | `npm run lint` | Lint with ESLint (typescript-eslint strict type-checked rules, React hooks). |
 | `npm run format` / `npm run format:check` | Format with Prettier, or only check formatting. |
@@ -21,9 +22,12 @@ npm run dev    # start the dev server at http://localhost:5173
 | `npm run build` | Type-check, then build for production into `dist/`. |
 | `npm run preview` | Serve the production build locally. |
 | `npm run check` | Run every CI step in order: typecheck, lint, formatting, tests, build. |
-| `npm run test:e2e` | Build, serve the production build and run the Playwright end-to-end tests (Chromium and mobile WebKit). Run `npx playwright install chromium webkit` once first. |
+| `npm run preview:e2e` | Apply the migrations to a local D1 in `.wrangler/e2e` and serve the Worker with `wrangler dev` on port 4173. Used by `npm run test:e2e`, which builds first. |
+| `npm run test:e2e` | Build, serve the production build through `wrangler dev` with a local D1 and run the Playwright end-to-end tests (Chromium and mobile WebKit). Run `npx playwright install chromium webkit` once first. |
 | `npm run deploy:dry-run` | Build and package the Worker with `wrangler deploy --dry-run` without publishing. |
 | `npm run preview:worker` | Build and serve `dist/` through Wrangler's local Workers runtime (`http://localhost:8787`), with the production SPA fallback and `_headers`. |
+
+For the API locally, copy `.dev.vars.example` to `.dev.vars` (gitignored). It sets `DEV_ACCOUNT_ID`, the local account the Worker uses when the Access variables are not set; the deployed Worker reads `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` from the Cloudflare dashboard instead. See [docs/release.md](docs/release.md).
 
 ### Continuous integration
 

@@ -6,13 +6,13 @@ Status: written in TP-18 (2026-11-28), moved from Cloudflare Pages to Cloudflare
 
 - Node from `.nvmrc` (22.23.5) and the committed `package-lock.json`: `npm ci`, then `npm run build`.
 - Output is `dist/`: `index.html`, hashed files in `dist/assets/`, the service worker `sw.js`, `manifest.webmanifest`, icons and `_headers`.
-- No environment variables or secrets: the app has no backend and calls no external service.
+- The build needs no environment variables. The Worker reads two variables set in the Cloudflare dashboard, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` (see the TP-27 checklist below). The repository holds no secrets: `.dev.vars` (copied from `.dev.vars.example`) is local only and gitignored.
 
 ## Hosting
 
 | Item | Value |
 | --- | --- |
-| Host | Cloudflare Workers, Worker `travel-planner`, assets only (no Worker script). Config: `wrangler.jsonc` |
+| Host | Cloudflare Workers, Worker `travel-planner`. The script `worker/index.ts` serves `/api/*` (`assets.run_worker_first`); everything else is static assets. D1 binding `DB` (database `travel-planner`, migrations in `migrations/`). `keep_vars: true` keeps the dashboard variables on deploy. Config: `wrangler.jsonc` |
 | Deploys | Workers Builds, production branch `main` only. Preview builds and preview URLs are off |
 | URL | `https://travel-planner.<subdomain>.workers.dev` (`workers_dev: true`), behind Access. The account's workers.dev subdomain is in the dashboard (Workers & Pages → Overview) |
 | HTTPS | Always on for `*.workers.dev` |
@@ -52,7 +52,7 @@ The rule: no public route exists until Access applies to the Worker with the own
    | Production branch (Git branch) | `main` |
    | Root directory | repository root (leave empty or `/`) |
    | Build command | `npm run build` |
-   | Deploy command | `npx wrangler deploy` |
+   | Deploy command | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy` (migrations run first; a failed migration stops the deploy) |
    | API token | the default one the dashboard creates |
    | Build variables and secrets | none |
 
@@ -62,6 +62,19 @@ The rule: no public route exists until Access applies to the Worker with the own
 5. Apply Access (previous section, step 3) and record the date below.
 
 There is no manual deploy script: production changes only through `main`. CI (`.github/workflows/ci.yml`) still checks every PR and deploys nothing.
+
+## TP-27 rollout checklist
+
+Fixed order, with no fallback to `localStorage`: a misconfigured API shows its error instead of silently keeping trips on the device.
+
+- [ ] The owner creates the D1 database `travel-planner` and puts its `database_id` in `wrangler.jsonc` in the PR, replacing `00000000-…`.
+- [ ] The owner sets `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`) and `ACCESS_AUD` (the Access application's AUD tag) as Worker variables in the dashboard.
+- [ ] The owner changes the Workers Builds deploy command and checks that the build token can edit D1. Without that the migration fails and stops the deploy.
+- [ ] Check the account's D1 plan limits: an import sends about three statements per trip in one Worker invocation, and the Workers Free plan allows 50 D1 queries per invocation, so importing more than ~15 local trips at once may fail on the free plan. Confirm the plan, or import in smaller batches.
+- [ ] Merge only after the steps above, with the owner's authorization.
+- [ ] After the deploy: `curl -sI <URL>/api/trips` gives a `302` to `*.cloudflareaccess.com`. The app loads the account's trips, the local import works, and phone → computer → phone works on the real devices.
+
+Manual checks still pending (carried over, not done): the MVP checks on a physical iPhone (TP-16/TP-18), the VoiceOver pass on the trip checklist (TP-26), and for TP-27 the real-device round trip through Access and the expired session in the home-screen app.
 
 ## Local checks before merging to main
 
@@ -91,7 +104,7 @@ BASE_URL=http://localhost:8787 npx playwright test --project=chromium
 
 Unauthenticated (from a terminal, no Access cookie):
 
-1. `curl -sI <URL>` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: a redirect (`302`) to `*.cloudflareaccess.com`, never `200`. Same for `<URL>/sw.js`, `<URL>/manifest.webmanifest` and `<URL>/sign-in`. A `200` here means Access is not applied: follow **Rollback** above.
+1. `curl -sI <URL>`, `curl -sI <URL>/api/trips` and `curl -sI <URL>/trips/00000000-0000-4000-8000-000000000000`: a redirect (`302`) to `*.cloudflareaccess.com`, never `200`. Same for `<URL>/sw.js`, `<URL>/manifest.webmanifest` and `<URL>/sign-in`. A `200` here means Access is not applied: follow **Rollback** above.
 2. A version URL or preview URL must not exist (`preview_urls: false`).
 
 Signed in as the owner, in the browser:
@@ -126,7 +139,7 @@ A release is ready only when every line has evidence:
 
    Checked locally (`e2e/session.spec.ts`, Chromium, with `e2e/fake-access.ts` standing in for Access, including the same-origin `/cdn-cgi/access/authorized` step). **Still to check on a real iPhone**: the home-screen app opens the Access sign-in and comes back to the app (iOS may open it inside the app or hand it to Safari, which has its own cookies), the update is then offered and the trips are still there. A longer Access application session duration (up to one month) makes this rarer.
 
-Data lives only on that phone. On iOS the home-screen app may keep its storage apart from Safari's (to confirm on the device): if trips made in Safari do not appear in the app, export them with "Exportar todo" in Safari and import the file in the app.
+Trips live in your account (TP-27), so Safari and the home-screen app should show the same trips once signed in (to confirm on the device). The phone keeps a read-only copy for offline viewing. Saves wait for the account to confirm them: a checklist tick or a new activity appears as saved only after the save returns, by design, so nothing is shown as saved before the account stores it. Offline or with an expired session, saves are refused with a message. Trips saved only on this device before sync can be moved into the account from the notice that appears.
 
 ## Deployments
 
