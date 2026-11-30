@@ -82,10 +82,24 @@ export function createHttpTripRepository(
       throw error
     }
     const account = confirmedAccount
-    if (account !== null)
-      bestEffort(() => {
-        updateCache(account)
-      })
+    if (account === null) return
+    // The server takes the account from the token, which may have changed since the last read:
+    // the cache is updated only when it still belongs to the account that stored the write.
+    try {
+      const current = await api.me()
+      if (current !== account) {
+        confirmedAccount = current
+        bestEffort(() => {
+          cache.rememberAccount(current)
+        })
+        return
+      }
+    } catch {
+      return
+    }
+    bestEffort(() => {
+      updateCache(account)
+    })
   }
 
   function checked(trip: Trip): Trip {

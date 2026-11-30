@@ -129,6 +129,31 @@ describe('HTTP adapter', () => {
     await expect(repo.listTrips()).resolves.toEqual([lisbon])
   })
 
+  it('a confirmed save or delete updates the cache, so offline reads show the new copy', async () => {
+    const repo = build()
+    await repo.listTrips()
+    await repo.saveTrip(lisbon)
+    api.setOffline(true)
+    await expect(repo.listTrips()).resolves.toEqual([lisbon])
+
+    api.setOffline(false)
+    await repo.deleteTrip(lisbon.id)
+    api.setOffline(true)
+    await expect(repo.listTrips()).resolves.toEqual([])
+  })
+
+  it('a save after the session moved to another account resolves and leaves the old cache unchanged', async () => {
+    const repo = build()
+    await repo.listTrips()
+    const cacheA = store.entries.get('travel-planner:cache:acct-a')
+    api.setAccount('acct-b')
+
+    await expect(repo.saveTrip(lisbon)).resolves.toBeUndefined()
+
+    expect(store.entries.get('travel-planner:cache:acct-a')).toBe(cacheA)
+    expect(store.entries.get('travel-planner:cache:acct-b')).toBeUndefined()
+  })
+
   it('a list refreshes the cache for the account and offline reads return it read-only with its time', async () => {
     const repo = build()
     await repo.saveTrip(lisbon)
