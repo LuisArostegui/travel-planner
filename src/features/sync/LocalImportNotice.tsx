@@ -20,7 +20,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
   const headingId = useId()
   const [review, setReview] = useState<LocalImportReview | null>(null)
   const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ text: string } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const busyRef = useRef(false)
@@ -84,7 +84,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
         setDialogOpen(true)
       }
     } catch (error) {
-      setFailure(writeFailureText(error, '', ''))
+      setFailure({ text: writeFailureText(error, '', '') })
       // The failed attempt saved its plan: the button now says "retry" and resends it.
       try {
         setReview(await localImport.review())
@@ -122,7 +122,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
           {copy.adding}
         </p>
       )}
-      {failure && <ImportAlert title={copy.failedTitle}>{failure}</ImportAlert>}
+      {failure && <ImportAlert title={copy.failedTitle}>{failure.text}</ImportAlert>}
       <button
         ref={button}
         type="button"

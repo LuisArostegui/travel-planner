@@ -99,15 +99,44 @@ describe('LocalImportNotice', () => {
     })
     renderNotice()
     await user.click(await screen.findByRole('button', add))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Sin conexión no se pueden guardar cambios.',
-    )
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('No se han podido añadir los viajes')
+    expect(alert).toHaveTextContent('Sin conexión no se pueden guardar cambios.')
     expect(screen.getByRole('heading', { name: heading2 })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Volver a intentarlo' }))
     await waitFor(() => {
       expect(onImported).toHaveBeenCalled()
     })
     expect((await session.repository.listTrips()).length).toBe(2)
+  })
+
+  it('shows the title alone for an unexpected failure and keeps the button', async () => {
+    const user = userEvent.setup()
+    const review = await session.localImport.review()
+    render(
+      <RepositoryContext value={session.repository}>
+        <SyncContext
+          value={{
+            status: session.status,
+            localImport: {
+              review: () => Promise.resolve(review),
+              run: () => Promise.reject(new Error('boom')),
+            },
+          }}
+        >
+          <main>
+            <h1 tabIndex={-1}>Mis viajes</h1>
+            <LocalImportNotice onImported={onImported} />
+          </main>
+        </SyncContext>
+      </RepositoryContext>,
+    )
+    await user.click(await screen.findByRole('button', add))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^No se han podido añadir los viajes$/,
+    )
+    expect(screen.getByRole('button', add)).toBeEnabled()
+    expect(onImported).not.toHaveBeenCalled()
   })
 
   it('asks copy or replace for a conflicting id and follows the choice', async () => {
