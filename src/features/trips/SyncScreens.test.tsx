@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
 import {
@@ -24,6 +24,14 @@ const fireVisible = () => {
     document.dispatchEvent(new Event('visibilitychange'))
   })
 }
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
 const remoteEdit = (trip: Trip, changes: Partial<Trip>): Trip => ({
   ...trip,
   ...changes,
@@ -61,6 +69,37 @@ describe('refresh on return', () => {
     fireVisible()
     expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa remota' })).toBeVisible()
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
+  it('an action from the previous render cannot overwrite a remote update during refresh', async () => {
+    const real = await repositoryWith([lisbon])
+    const snapshot = deferred<Trip>()
+    let refreshing = false
+    const repo: TripRepository = {
+      ...real,
+      getTrip: (id) => (refreshing ? snapshot.promise : real.getTrip(id)),
+    }
+    renderAt(`/trips/${lisbon.id}`, repo)
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    const remove = screen.getByRole('button', { name: 'Borrar nota 1' })
+
+    const updated = remoteEdit(lisbon, { destination: 'Lisboa remota' })
+    await real.saveTrip(updated)
+    refreshing = true
+    fireVisible()
+    await act(async () => {
+      snapshot.resolve(updated)
+      await snapshot.promise
+      // The refresh callback has run, while the earlier render still owns the click handler.
+      expect(heading).toHaveTextContent('Lisboa')
+      expect(heading).not.toHaveTextContent('Lisboa remota')
+      fireEvent.click(remove)
+    })
+
+    expect(await real.getTrip(lisbon.id)).toEqual(updated)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Este viaje ha cambiado en otro dispositivo o pestaña',
+    )
   })
 
   it('the trip page shows the not-found state when the trip was deleted elsewhere', async () => {
@@ -258,6 +297,78 @@ describe('refresh on return', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
     expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+  })
+
+  it('keeps the open file picker connected when refresh changes the home layout', async () => {
+    const repo = await repositoryWith([])
+    const { user } = renderAt('/', repo)
+    const opener = await screen.findByRole('button', { name: 'Importar una copia' })
+    const input = fileInput(document.body)
+    await user.click(opener)
+
+    await repo.saveTrip(porto)
+    fireVisible()
+    await screen.findByRole('link', { name: /Oporto/ })
+
+    const file = new File([serializeBackup([lisbon])], 'copia.json', {
+      type: 'application/json',
+    })
+    await user.upload(input, file)
+    expect(await screen.findByRole('dialog')).toBeVisible()
+  })
+
+  it('keeps reading an empty-state backup when refresh brings in the first trip', async () => {
+    const repo = await repositoryWith([])
+    const { user } = renderAt('/', repo)
+    await screen.findByRole('button', { name: 'Importar una copia' })
+    const backup = serializeBackup([lisbon])
+    const content = deferred<string>()
+    const file = new File([backup], 'copia.json', { type: 'application/json' })
+    file.text = () => content.promise
+    await user.upload(fileInput(document.body), file)
+
+    await repo.saveTrip(porto)
+    // Let the refreshed list settle while the file is still being read.
+    await act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      return Promise.resolve()
+    })
+    await act(async () => {
+      content.resolve(backup)
+      await content.promise
+    })
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
+    expect(await screen.findByRole('link', { name: /Lisboa/ })).toBeVisible()
+    expect(screen.getByRole('link', { name: /Oporto/ })).toBeVisible()
+    expect(statusTexts()).toContain('1 viaje importado')
+  })
+
+  it('shows a rejected backup when refresh removes the last trip during file reading', async () => {
+    const repo = await repositoryWith([lisbon])
+    const { user } = renderAt('/', repo)
+    await screen.findByRole('button', { name: 'Importar copia' })
+    const content = deferred<string>()
+    const file = new File(['invalid'], 'copia.json', { type: 'application/json' })
+    file.text = () => content.promise
+    await user.upload(fileInput(document.body), file)
+
+    await repo.deleteTrip(lisbon.id)
+    // Let the refreshed list settle while the file is still being read.
+    await act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      return Promise.resolve()
+    })
+    await act(async () => {
+      content.resolve('invalid')
+      await content.promise
+    })
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Este archivo no es una copia de Travel Planner.')
+    expect(alert).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Importar una copia' })).toBeVisible()
   })
 
   it('a local import is announced even after a backup import', async () => {

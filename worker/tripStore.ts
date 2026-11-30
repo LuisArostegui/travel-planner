@@ -141,7 +141,7 @@ export function createTripStore(db: D1Database, accountId: string) {
     /**
      * With an `importId`, a request whose receipt this account already has answers OK without
      * writing or checking guards: the import was stored before, even if its trips changed since.
-     * The receipt is written in the same batch as the trips, so it exists only if they do.
+     * Record the receipt in the trip batch, or by itself after finding all trips already applied.
      */
     async importAll(writes: readonly ImportWrite[], importId?: string): Promise<WriteOutcome> {
       if (writes.length === 0) return OK
@@ -152,16 +152,6 @@ export function createTripStore(db: D1Database, accountId: string) {
           .bind(accountId, importId)
           .first<{ found: number }>()) !== null
       if (await hasReceipt()) return OK
-      const receipt =
-        importId === undefined
-          ? []
-          : [
-              db
-                .prepare(
-                  'INSERT OR IGNORE INTO import_receipts (account_id, import_id) VALUES (?, ?)',
-                )
-                .bind(accountId, importId),
-            ]
       const firstFailure = (
         pending: readonly ImportWrite[],
         stored: Map<Id, Trip>,
@@ -178,19 +168,23 @@ export function createTripStore(db: D1Database, accountId: string) {
       const stored = await tripsOf(writes.map((write) => write.trip.id))
       const pending = pendingFrom(stored)
       const failure = firstFailure(pending, stored)
-      if (failure) return { ok: false, reason: failure }
-      if (pending.length === 0) {
-        // Already applied: record the receipt so a later retry is answered from it.
-        if (receipt.length > 0) await db.batch(receipt)
-        return OK
-      }
+      if (failure) return (await hasReceipt()) ? OK : { ok: false, reason: failure }
 
-      // Every guard runs again inside the batch, as one statement. A failing guard raises a
-      // SQLite error, which makes D1 roll the whole batch back, so a concurrent change never
-      // half-applies it. Each pair is [id, expectedUpdatedAt]; null means "must not exist yet".
-      const guard = db
-        .prepare(
-          `SELECT CASE WHEN EXISTS (
+      // A duplicate receipt rejects the batch even if edits or deletes made the guards hold again.
+      const receipt =
+        importId === undefined
+          ? undefined
+          : db
+              .prepare('INSERT INTO import_receipts (account_id, import_id) VALUES (?, ?)')
+              .bind(accountId, importId)
+      const statements = receipt ? [receipt] : []
+      if (pending.length > 0) {
+        // Every guard runs again inside the batch, as one statement. A failing guard raises a
+        // SQLite error, which makes D1 roll the whole batch back, so a concurrent change never
+        // half-applies it. Each pair is [id, expectedUpdatedAt]; null means "must not exist yet".
+        const guard = db
+          .prepare(
+            `SELECT CASE WHEN EXISTS (
              SELECT 1 FROM json_each(?) AS g
              WHERE CASE WHEN json_extract(g.value, '$[1]') IS NULL
                THEN EXISTS (SELECT 1 FROM trips
@@ -200,26 +194,43 @@ export function createTripStore(db: D1Database, accountId: string) {
                    AND updated_at = json_extract(g.value, '$[1]'))
              END
            ) THEN json('guard-failed') ELSE 1 END`,
+          )
+          .bind(
+            JSON.stringify(pending.map((write) => [write.trip.id, write.expectedUpdatedAt])),
+            accountId,
+            accountId,
+          )
+        statements.push(
+          guard,
+          ...pending.map((write) =>
+            write.expectedUpdatedAt === null
+              ? insert(write.trip)
+              : guardedUpdate(write.trip, write.expectedUpdatedAt),
+          ),
         )
-        .bind(
-          JSON.stringify(pending.map((write) => [write.trip.id, write.expectedUpdatedAt])),
-          accountId,
-          accountId,
-        )
-      const statements = pending.map((write) =>
-        write.expectedUpdatedAt === null
-          ? insert(write.trip)
-          : guardedUpdate(write.trip, write.expectedUpdatedAt),
-      )
+      }
+      if (statements.length === 0) return OK
+
       try {
-        await db.batch([guard, ...statements, ...receipt])
+        await db.batch(statements)
         return OK
       } catch (error) {
         // The same import may have been stored meanwhile by a concurrent retry.
         if (await hasReceipt()) return OK
         const latest = await tripsOf(writes.map((write) => write.trip.id))
         const latestPending = pendingFrom(latest)
-        if (latestPending.length === 0) return OK
+        if (latestPending.length === 0) {
+          // A different import may have written the same trips, without recording this receipt.
+          if (receipt) {
+            try {
+              await receipt.run()
+            } catch (receiptError) {
+              if (!isConstraintError(receiptError) || !(await hasReceipt())) throw receiptError
+            }
+          }
+          return OK
+        }
+        if (await hasReceipt()) return OK
         const reason = firstFailure(latestPending, latest)
         if (reason) return { ok: false, reason }
         throw error

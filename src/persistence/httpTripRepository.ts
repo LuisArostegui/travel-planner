@@ -36,6 +36,7 @@ export function createHttpTripRepository(
   const local = createKeyValueTripRepository(store)
   /** The account the server confirmed in this session; writes update only its cache. */
   let confirmedAccount: string | null = null
+  let cacheRevision = 0
 
   function flag(error: RepositoryError): { cachedAt?: string; sessionExpired?: true } {
     return error.code === 'session-expired' ? { sessionExpired: true } : {}
@@ -79,7 +80,15 @@ export function createHttpTripRepository(
     }
   }
 
-  async function write(action: () => Promise<void>, updateCache: (account: string) => void) {
+  function updateCachedTrips(action: () => void): void {
+    cacheRevision += 1
+    bestEffort(action)
+  }
+
+  async function write(
+    action: () => Promise<void>,
+    updateCache: (account: string) => void | Promise<void>,
+  ) {
     try {
       await action()
     } catch (error) {
@@ -93,26 +102,25 @@ export function createHttpTripRepository(
     if (account !== null) void refreshCache(account, updateCache)
   }
 
-  /**
-   * The server takes the account from the token, which may have changed since the last read, so
-   * the cache is updated only when `me()` still names the account the cache belongs to. Never
-   * rejects.
-   */
-  async function refreshCache(account: string, updateCache: (account: string) => void) {
+  async function matchesAccount(account: string): Promise<boolean> {
+    const current = await api.me()
+    if (current === account) return true
+    confirmedAccount = current
+    bestEffort(() => {
+      cache.rememberAccount(current)
+    })
+    return false
+  }
+
+  /** A confirmed write can update the cache only while the session is still for its account. */
+  async function refreshCache(
+    account: string,
+    updateCache: (account: string) => void | Promise<void>,
+  ) {
     try {
-      const current = await api.me()
-      if (current !== account) {
-        confirmedAccount = current
-        bestEffort(() => {
-          cache.rememberAccount(current)
-        })
-        return
-      }
-      bestEffort(() => {
-        updateCache(account)
-      })
+      if (await matchesAccount(account)) await updateCache(account)
     } catch {
-      // Without a confirmed account the cache stays as it was.
+      // A failed refresh must never fail a confirmed write.
     }
   }
 
@@ -140,7 +148,7 @@ export function createHttpTripRepository(
       return read(
         async (account) => {
           const trips = await api.list()
-          bestEffort(() => {
+          updateCachedTrips(() => {
             cache.write(account, trips, now().toISOString())
           })
           return trips
@@ -154,7 +162,7 @@ export function createHttpTripRepository(
         async (account) => {
           const trip = await api.get(id)
           if (trip) {
-            bestEffort(() => {
+            updateCachedTrips(() => {
               cache.upsert(account, trip)
             })
           }
@@ -169,7 +177,9 @@ export function createHttpTripRepository(
       await write(
         () => api.put(valid, options?.expectedUpdatedAt),
         (account) => {
-          cache.upsert(account, valid)
+          updateCachedTrips(() => {
+            cache.upsert(account, valid)
+          })
         },
       )
     },
@@ -178,7 +188,9 @@ export function createHttpTripRepository(
       await write(
         () => api.remove(id, options?.expectedUpdatedAt),
         (account) => {
-          cache.remove(account, id)
+          updateCachedTrips(() => {
+            cache.remove(account, id)
+          })
         },
       )
     },
@@ -190,8 +202,16 @@ export function createHttpTripRepository(
       }))
       await write(
         () => api.importAll(valid, options?.importId),
-        (account) => {
-          for (const { trip } of valid) cache.upsert(account, trip)
+        async (account) => {
+          // A receipt replay also returns 204, even if the server's trips have changed since.
+          const revision = cacheRevision
+          const trips = await api.list()
+          // A normal read or write may have refreshed the cache while this snapshot was in flight.
+          if ((await matchesAccount(account)) && revision === cacheRevision) {
+            updateCachedTrips(() => {
+              cache.write(account, trips, now().toISOString())
+            })
+          }
         },
       )
     },

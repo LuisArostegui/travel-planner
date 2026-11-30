@@ -101,7 +101,8 @@ export function useTripWrites(
     writes.current += 1
     setPending(true)
     try {
-      await repository.saveTrip(next, { expectedUpdatedAt: current.current.updatedAt })
+      // The event handler built next from the rendered trip, even if a refresh just queued a new one.
+      await repository.saveTrip(next, { expectedUpdatedAt: trip.updatedAt })
       current.current = next
       if (mounted.current) setTrip(next)
       return { ok: true }

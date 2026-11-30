@@ -140,12 +140,8 @@ export function HomePage() {
     setRefresh((n) => n + 1)
   }
 
-  const showList =
-    importFrom === null
-      ? trips.status === 'success' && trips.data.length > 0
-      : importFrom === 'list'
-  // Closing the dialog may swap the branch and unmount the button focus went back to: park focus
-  // on the heading instead of the body.
+  const hasTrips = trips.status === 'success' && trips.data.length > 0
+  const showList = importFrom === null ? hasTrips : importFrom === 'list'
   const shownList = useRef(showList)
   useLayoutEffect(() => {
     const swapped = shownList.current !== showList
@@ -204,26 +200,51 @@ export function HomePage() {
       )}
       {/* One wrapper for loading and loaded, so the import status stays mounted while the list reloads. */}
       <div ref={list}>
-        {trips.status === 'success' && showList && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-            {/* Own line on phones, so both backup buttons stay side by side. */}
-            <LastBackup refreshKey={backupKey} className="max-md:basis-full" />
-            <ExportButton
-              inRow
-              scope="all"
-              onExported={() => {
-                setBackupKey((n) => n + 1)
-              }}
-            />
-            <ImportButton
-              inRow
-              label={strings.backup.importOpen}
-              onImported={handleImported}
-              onDialogChange={(open) => {
-                setImportFrom(open ? 'list' : null)
-              }}
-            />
-          </div>
+        {/* A single picker owns the file and its feedback across both home layouts. */}
+        {(loaded || importFrom !== null) && (
+          <section
+            aria-labelledby={showList ? undefined : 'empty-title'}
+            className={showList ? undefined : 'mt-12 max-w-2xl'}
+          >
+            {!showList && <EmptyStateIntro />}
+            <div
+              className={
+                showList
+                  ? 'mt-4 flex flex-wrap items-center gap-x-4 gap-y-2'
+                  : 'mt-6 flex flex-col items-start gap-3 md:flex-row md:items-center'
+              }
+            >
+              {showList ? (
+                <>
+                  {/* Own line on phones, so both backup buttons stay side by side. */}
+                  <LastBackup refreshKey={backupKey} className="max-md:basis-full" />
+                  <ExportButton
+                    inRow
+                    scope="all"
+                    onExported={() => {
+                      setBackupKey((n) => n + 1)
+                    }}
+                  />
+                </>
+              ) : (
+                <Link to="/trips/new" className={`${ui.primaryAction} hidden md:inline-flex`}>
+                  {strings.nav.newTrip}
+                </Link>
+              )}
+              <ImportButton
+                inRow={showList}
+                label={showList ? strings.backup.importOpen : strings.backup.importEmpty}
+                onImported={handleImported}
+                onDialogChange={(open) => {
+                  // A refresh can change the layout revealed when the dialog closes.
+                  if (!open && showList !== hasTrips) {
+                    document.querySelector<HTMLElement>('main h1')?.focus()
+                  }
+                  setImportFrom(open ? (showList ? 'list' : 'empty') : null)
+                }}
+              />
+            </div>
+          </section>
         )}
         {/* The import result stays visible: a replacement can leave the list looking the same. */}
         {/* Always rendered (no `display: none` while empty), so screen readers announce the text. */}
@@ -234,17 +255,7 @@ export function HomePage() {
               ? strings.sync.import.done(localNote)
               : ''}
         </p>
-        {trips.status === 'success' &&
-          (!showList ? (
-            <EmptyState
-              onImported={handleImported}
-              onDialogChange={(open) => {
-                setImportFrom(open ? 'empty' : null)
-              }}
-            />
-          ) : (
-            <TripGroupsView trips={trips.data} />
-          ))}
+        {trips.status === 'success' && showList && <TripGroupsView trips={trips.data} />}
       </div>
 
       {/* The toast is fixed, so reserve its height after the list to keep the last card reachable. */}
@@ -288,32 +299,16 @@ function EmptyRoute() {
   )
 }
 
-function EmptyState({
-  onImported,
-  onDialogChange,
-}: {
-  onImported: (trips: Trip[]) => void
-  onDialogChange: (open: boolean) => void
-}) {
+function EmptyStateIntro() {
   return (
-    <section aria-labelledby="empty-title" className="mt-12 max-w-2xl">
+    <>
       <EmptyRoute />
       <h2 id="empty-title" className="mt-6 font-display text-card text-balance wrap-anywhere">
         {strings.home.emptyTitle}
       </h2>
       <p className="mt-4 text-body">{strings.home.emptyBody}</p>
       <p className="mt-2 text-meta text-pizarra">{strings.home.storageNote}</p>
-      <div className="mt-6 flex flex-col items-start gap-3 md:flex-row md:items-center">
-        <Link to="/trips/new" className={`${ui.primaryAction} hidden md:inline-flex`}>
-          {strings.nav.newTrip}
-        </Link>
-        <ImportButton
-          label={strings.backup.importEmpty}
-          onImported={onImported}
-          onDialogChange={onDialogChange}
-        />
-      </div>
-    </section>
+    </>
   )
 }
 

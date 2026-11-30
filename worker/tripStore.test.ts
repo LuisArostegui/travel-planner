@@ -21,16 +21,37 @@ afterAll(async () => {
  */
 const IMPORT_QUERY_BUDGET = 5
 
-/** Wraps the D1 binding to count queries and optionally run code before the first batch. */
-function instrumented(db: D1Database, beforeBatch?: () => Promise<void>) {
+/** Wraps D1 to count queries and arrange concurrent writes at specific read or batch boundaries. */
+function instrumented(
+  db: D1Database,
+  beforeBatch?: () => Promise<void>,
+  afterReceiptLookup?: (lookup: number) => Promise<void>,
+) {
   const counter = { queries: 0 }
+  let lookups = 0
   const wrapped = new Proxy(db, {
     get(target, property) {
       if (property === 'prepare') {
         return (query: string) => {
           // Counted as one query each; a batch gives back its statements' counts below.
           counter.queries += 1
-          return target.prepare(query)
+          const statement = target.prepare(query)
+          if (!afterReceiptLookup || !query.includes('FROM import_receipts')) return statement
+          return new Proxy(statement, {
+            get(target, property) {
+              if (property !== 'bind') return Reflect.get(target, property) as unknown
+              return (...values: unknown[]) => {
+                const bound = target.bind(...values)
+                return {
+                  async first<T>() {
+                    const result = await bound.first<T>()
+                    await afterReceiptLookup(++lookups)
+                    return result
+                  },
+                }
+              }
+            },
+          })
         }
       }
       if (property === 'batch') {
@@ -116,5 +137,68 @@ describe('trip store imports', () => {
       ]),
     ).toEqual({ ok: false, reason: 'stale' })
     expect(await storedVersions(account)).toEqual(['Otro dispositivo'])
+  })
+
+  it.each([1, 2])(
+    'acknowledges an overlapping import that finishes after receipt lookup %i',
+    async (lookupWithRace) => {
+      const account = freshAccount('a')
+      const store = createTripStore(api.db, account)
+      const writes: ImportWrite[] = [{ trip: porto, expectedUpdatedAt: null }]
+      const importId = '33333333-3333-4333-8333-333333333333'
+      const edited = {
+        ...porto,
+        destination: 'Oporto editado',
+        updatedAt: '2026-07-01T00:00:00.000Z',
+      }
+      const { db } = instrumented(
+        api.db,
+        async () => {
+          // Force the first batch to fail while leaving the expected absence guard valid again.
+          if (lookupWithRace !== 2) return
+          await store.save(edited, null)
+        },
+        async (lookup) => {
+          if (lookup !== lookupWithRace) return
+          if (lookup === 2) await store.remove(edited.id, edited.updatedAt)
+          expect(await store.importAll(writes, importId)).toEqual({ ok: true })
+          expect(await store.save(edited, porto.updatedAt)).toEqual({ ok: true })
+        },
+      )
+
+      expect(await createTripStore(db, account).importAll(writes, importId)).toEqual({ ok: true })
+      expect(await store.list()).toEqual([edited])
+    },
+  )
+
+  it('a concurrent retry cannot recreate a trip deleted after the import was recorded', async () => {
+    const account = freshAccount('a')
+    const store = createTripStore(api.db, account)
+    const writes: ImportWrite[] = [{ trip: porto, expectedUpdatedAt: null }]
+    const importId = '33333333-3333-4333-8333-333333333333'
+    const { db } = instrumented(api.db, async () => {
+      expect(await store.importAll(writes, importId)).toEqual({ ok: true })
+      expect(await store.remove(porto.id, porto.updatedAt)).toEqual({ ok: true })
+    })
+
+    expect(await createTripStore(db, account).importAll(writes, importId)).toEqual({ ok: true })
+    expect(await store.list()).toEqual([])
+  })
+
+  it('records a receipt when a different concurrent import writes the same trip', async () => {
+    const account = freshAccount('a')
+    const store = createTripStore(api.db, account)
+    const writes: ImportWrite[] = [{ trip: porto, expectedUpdatedAt: null }]
+    const importId = '33333333-3333-4333-8333-333333333333'
+    const concurrentImportId = '33333333-3333-4333-8333-333333333334'
+    const { db } = instrumented(api.db, async () => {
+      expect(await store.importAll(writes, concurrentImportId)).toEqual({ ok: true })
+    })
+
+    expect(await createTripStore(db, account).importAll(writes, importId)).toEqual({ ok: true })
+    expect(await store.remove(porto.id, porto.updatedAt)).toEqual({ ok: true })
+
+    expect(await store.importAll(writes, importId)).toEqual({ ok: true })
+    expect(await store.list()).toEqual([])
   })
 })

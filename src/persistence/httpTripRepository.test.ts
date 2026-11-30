@@ -30,9 +30,9 @@ describe('HTTP adapter', () => {
   let status: ReturnType<typeof createSyncStatusStore>
   let lisbon: Trip
 
-  function build() {
+  function build(fetchFn: typeof fetch = api.fetch) {
     return createHttpTripRepository({
-      api: createApiClient(api.fetch),
+      api: createApiClient(fetchFn),
       store,
       status,
       now: () => new Date(NOW),
@@ -189,6 +189,118 @@ describe('HTTP adapter', () => {
     })
     api.setOffline(true)
     await expect(repo.listTrips()).resolves.toEqual([])
+  })
+
+  it('replaying an import receipt refreshes the offline cache with the edited server trip', async () => {
+    const repo = build()
+    const otherDevice = build()
+    const porto = { ...lisbon, destination: 'Oporto' }
+    const edited = { ...porto, destination: 'Oporto editado', updatedAt: NOW }
+    const writes = [{ trip: porto, expectedUpdatedAt: null }]
+    const receipt = { importId: crypto.randomUUID() }
+    await repo.listTrips()
+    await repo.importTrips(writes, receipt)
+    await vi.waitFor(() => {
+      expect(store.entries.get('travel-planner:cache:acct-a')).toContain('Oporto')
+    })
+    await otherDevice.saveTrip(edited, { expectedUpdatedAt: porto.updatedAt })
+    await expect(repo.listTrips()).resolves.toEqual([edited])
+
+    const newTrip = { ...lisbon, id: crypto.randomUUID() }
+    await otherDevice.saveTrip(newTrip)
+    await expect(repo.importTrips(writes, receipt)).resolves.toBeUndefined()
+    await vi.waitFor(() => {
+      expect(store.entries.get('travel-planner:cache:acct-a')).toContain(newTrip.id)
+    })
+
+    api.setOffline(true)
+    await expect(repo.getTrip(porto.id)).resolves.toEqual(edited)
+  })
+
+  it('an import still succeeds and keeps the previous cache if the refresh fails', async () => {
+    let failRefresh = false
+    let failed = false
+    const repo = build((input, init) => {
+      if (input === '/api/trips' && failRefresh) {
+        failed = true
+        return Promise.resolve(new Response(null, { status: 500 }))
+      }
+      return api.fetch(input, init)
+    })
+    await repo.listTrips()
+    failRefresh = true
+
+    await expect(
+      repo.importTrips([{ trip: lisbon, expectedUpdatedAt: null }]),
+    ).resolves.toBeUndefined()
+    await vi.waitFor(() => {
+      expect(failed).toBe(true)
+    })
+
+    api.setOffline(true)
+    await expect(repo.listTrips()).resolves.toEqual([])
+  })
+
+  it('an import refresh keeps the previous cache if the account changes during the server read', async () => {
+    api.setAccount('acct-b')
+    await build().saveTrip({ ...lisbon, destination: 'Cuenta B' })
+    api.setAccount('acct-a')
+    let switchOnList = false
+    const repo = build((input, init) => {
+      if (input === '/api/trips' && switchOnList) api.setAccount('acct-b')
+      return api.fetch(input, init)
+    })
+    await repo.listTrips()
+    const cacheA = store.entries.get('travel-planner:cache:acct-a')
+    switchOnList = true
+
+    await expect(
+      repo.importTrips([{ trip: lisbon, expectedUpdatedAt: null }]),
+    ).resolves.toBeUndefined()
+    await vi.waitFor(() => {
+      expect(store.entries.get('travel-planner:account')).toBe('acct-b')
+    })
+
+    expect(store.entries.get('travel-planner:cache:acct-a')).toBe(cacheA)
+  })
+
+  it('a delayed import refresh preserves a newer save in the offline cache', async () => {
+    let markCaptured: () => void = () => {}
+    let releaseSnapshot: () => void = () => {}
+    const snapshotCaptured = new Promise<void>((resolve) => {
+      markCaptured = resolve
+    })
+    const heldSnapshot = new Promise<void>((resolve) => {
+      releaseSnapshot = resolve
+    })
+    let delayList = false
+    const repo = build(async (input, init) => {
+      const response = await api.fetch(input, init)
+      if (input === '/api/trips' && delayList) {
+        markCaptured()
+        await heldSnapshot
+      }
+      return response
+    })
+    await repo.listTrips()
+    delayList = true
+    await repo.importTrips([{ trip: lisbon, expectedUpdatedAt: null }])
+    await snapshotCaptured
+
+    const edited = { ...lisbon, destination: 'Lisboa editada', updatedAt: NOW }
+    try {
+      await repo.saveTrip(edited, { expectedUpdatedAt: lisbon.updatedAt })
+      await vi.waitFor(() => {
+        expect(store.entries.get('travel-planner:cache:acct-a')).toContain('Lisboa editada')
+      })
+    } finally {
+      releaseSnapshot()
+    }
+    // Give the released response and account verification their event-loop turn.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+    api.setOffline(true)
+    await expect(repo.getTrip(lisbon.id)).resolves.toEqual(edited)
   })
 
   it('a save after the session moved to another account resolves and leaves the old cache unchanged', async () => {
