@@ -1,7 +1,14 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
-import { createSyncStatusStore, serializeBackup, type LocalTripImport } from '../../persistence'
+import {
+  createSyncSession,
+  createSyncStatusStore,
+  serializeBackup,
+  type LocalTripImport,
+} from '../../persistence'
+import { createFakeTripApi } from '../../test/fakeTripApi'
+import { memoryStore } from '../../test/memoryStore'
 import type { Trip } from '../../domain'
 import { createTrip } from '../../domain'
 import userEvent from '@testing-library/user-event'
@@ -219,5 +226,48 @@ describe('refresh on return', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(screen.getByText('Paseo')).toBeVisible()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lisboa')
+  })
+})
+
+describe('connection states on My trips', () => {
+  function renderSynced(api: ReturnType<typeof createFakeTripApi>) {
+    const { repository, status } = createSyncSession({ fetch: api.fetch, store: memoryStore() })
+    window.history.pushState({}, '', '/')
+    render(<App repository={repository} sync={{ status, localImport: null }} />)
+  }
+
+  it('an expired session with no cached copy explains it and links to sign in again', async () => {
+    const api = createFakeTripApi()
+    api.expireSession(true)
+    renderSynced(api)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tu sesión ha caducado')
+    expect(await screen.findByRole('link', { name: 'Iniciar sesión de nuevo' })).toHaveAttribute(
+      'href',
+      '/sign-in',
+    )
+  })
+
+  it('offline with no cached copy says it needs a connection', async () => {
+    const api = createFakeTripApi()
+    api.setOffline(true)
+    renderSynced(api)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Necesitas conexión para ver tus viajes',
+    )
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión de nuevo' })).toBeNull()
+  })
+
+  it('the session notice goes away once the session works again', async () => {
+    const api = createFakeTripApi()
+    renderSynced(api)
+    await screen.findByRole('heading', { level: 1 })
+    api.expireSession(true)
+    fireVisible()
+    expect(await screen.findByRole('link', { name: 'Iniciar sesión de nuevo' })).toBeVisible()
+    api.expireSession(false)
+    fireVisible()
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'Iniciar sesión de nuevo' })).toBeNull()
+    })
   })
 })

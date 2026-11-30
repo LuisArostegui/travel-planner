@@ -60,6 +60,8 @@ export function createHttpTripRepository(
       return result
     } catch (error) {
       if (!isUnreachable(error)) throw error
+      // Flagged before the cache is tried, so the sign-in link shows even without a cached copy.
+      if (error.code === 'session-expired') status.set({ sessionExpired: true })
       return fromCache(error, pick)
     }
   }

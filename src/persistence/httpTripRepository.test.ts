@@ -62,6 +62,21 @@ describe('HTTP adapter', () => {
     expect(api.requests.every((request) => request.redirect === 'manual')).toBe(true)
   })
 
+  it('sends every write with a body as application/json', async () => {
+    const repo = build()
+    await repo.saveTrip(lisbon, { expectedUpdatedAt: null })
+    await repo.importTrips([
+      { trip: { ...lisbon, id: crypto.randomUUID() }, expectedUpdatedAt: null },
+    ])
+    await repo.deleteTrip(lisbon.id, { expectedUpdatedAt: lisbon.updatedAt })
+
+    const writes = api.requests.filter((request) => request.method !== 'GET')
+    expect(writes.map((request) => request.method)).toEqual(['PUT', 'POST', 'DELETE'])
+    for (const request of writes) {
+      expect(request.headers.get('content-type')).toBe('application/json')
+    }
+  })
+
   it('a save answered by an Access redirect rejects session-expired, changes no cache and flags the session', async () => {
     const repo = build()
     await repo.listTrips()
@@ -103,6 +118,34 @@ describe('HTTP adapter', () => {
 
     await expect(repo.listTrips()).resolves.toEqual([lisbon])
   })
+
+  it.each([200, 201, 202])(
+    'a write answered %i instead of 204 rejects write-failed server and changes no cache',
+    async (code) => {
+      const repo = build()
+      await repo.saveTrip(lisbon)
+      await repo.listTrips()
+      const before = store.entries.get('travel-planner:cache:acct-a')
+      api.failNext(code)
+
+      await expect(
+        repo.saveTrip({ ...lisbon, destination: 'X' }, { expectedUpdatedAt: lisbon.updatedAt }),
+      ).rejects.toMatchObject({ code: 'write-failed', reason: 'server' })
+      api.failNext(code)
+      await expect(repo.deleteTrip(lisbon.id)).rejects.toMatchObject({
+        code: 'write-failed',
+        reason: 'server',
+      })
+      api.failNext(code)
+      await expect(
+        repo.importTrips([
+          { trip: { ...lisbon, id: crypto.randomUUID() }, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'write-failed', reason: 'server' })
+
+      expect(store.entries.get('travel-planner:cache:acct-a')).toBe(before)
+    },
+  )
 
   it('a 409 maps to conflict with its reason', async () => {
     const repo = build()
@@ -227,6 +270,15 @@ describe('HTTP adapter', () => {
 
     await expect(repo.listTrips()).resolves.toEqual([lisbon])
     expect(status.get()).toEqual({ cachedAt: NOW, sessionExpired: true })
+  })
+
+  it('an expired session without a cached copy rejects session-expired and flags the session', async () => {
+    api.expireSession(true)
+
+    await expect(build().listTrips()).rejects.toMatchObject({ code: 'session-expired' })
+    expect(status.get().sessionExpired).toBe(true)
+    await expect(build().getTrip(lisbon.id)).rejects.toMatchObject({ code: 'session-expired' })
+    expect(status.get().sessionExpired).toBe(true)
   })
 
   it('the cache of one account is never shown for another and travel-planner:data is never written', async () => {

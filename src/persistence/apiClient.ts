@@ -96,8 +96,11 @@ export function createApiClient(fetchFn: typeof fetch): ApiClient {
 
   const tripPath = (id: Id) => `/api/trips/${encodeURIComponent(id)}`
 
+  /** Only 204 means the Worker saved it; any other 2xx came from something else, such as a proxy. */
   async function expectNoContent(response: Response): Promise<void> {
+    if (response.status === 204) return
     if (!response.ok) throw await failure(response, 'write')
+    throw serverFailure('write', `The server answered ${String(response.status)} instead of 204`)
   }
 
   return {
