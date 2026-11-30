@@ -4,8 +4,22 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "travel-planner",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-11-29",
+  // The Access variables (ACCESS_TEAM_DOMAIN, ACCESS_AUD) live in the dashboard; keep them on deploy.
+  "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      // The owner replaces this placeholder id with the real database id (docs/release.md).
+      "database_name": "travel-planner",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
   "assets": {
+    // Only the API runs the Worker first; everything else is served as static assets.
+    "run_worker_first": ["/api/*"],
     // `npm run build` output, including sw.js, manifest.webmanifest and _headers.
     "directory": "./dist/",
     // Paths that are not files (such as /trips/:tripId) get index.html, so reloads work.
