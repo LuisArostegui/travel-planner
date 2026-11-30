@@ -49,6 +49,7 @@ import { TripInfo } from './TripInfo'
 import { ExportButton } from '../backup/ExportButton'
 import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
+import { useRefreshOnReturn } from '../../shared/useRefreshOnReturn'
 import { useTripWrites, type WriteResult } from './useTripWrites'
 
 /** Longest route drawing: 360 ms per segment plus 12 staggered steps of 90 ms (index.css). */
@@ -92,8 +93,30 @@ function focusActivity(id: Id, options: { scroll?: boolean } = {}): boolean {
  * offers a "Hoy" button. `LoadedTrip` keys it by the reload counter, so "Recargar el viaje" restarts it.
  */
 export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload: () => void }) {
-  const { trip, pending, write } = useTripWrites(loaded)
   const [panel, setPanel] = useState<OpenPanel>(null)
+  // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
+  const [placing, setPlacing] = useState<{
+    idea: Activity
+    details: ActivityDetails
+    opener: HTMLElement
+  } | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [highlightedId, setHighlightedId] = useState<Id>()
+  const [stayDialog, setStayDialog] = useState<{
+    mode: StayDialogMode
+    opener: HTMLElement
+  } | null>(null)
+  const refresh = useRefreshOnReturn()
+  // A newer version is adopted only when nothing is being edited: no form or dialog is open and no
+  // text field in the page has focus (D-94). Read when the refresh starts and when it arrives.
+  const { trip, pending, write } = useTripWrites(loaded, {
+    refresh,
+    hold: () =>
+      panel !== null ||
+      placing !== null ||
+      stayDialog !== null ||
+      !!document.querySelector('main :is(input, textarea, select):focus'),
+  })
   const [status, setStatus] = useState('')
   // Add buttons unmount while their form is open, so focus returns to the opener by its key.
   const openerKey = useRef<string | null>(null)
@@ -122,18 +145,6 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     setRouteDrawn(true)
     setTab(next)
   }
-  // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
-  const [placing, setPlacing] = useState<{
-    idea: Activity
-    details: ActivityDetails
-    opener: HTMLElement
-  } | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [highlightedId, setHighlightedId] = useState<Id>()
-  const [stayDialog, setStayDialog] = useState<{
-    mode: StayDialogMode
-    opener: HTMLElement
-  } | null>(null)
   const { attachBar, style: barClearance } = useFixedBarClearance()
 
   const today = localIsoDate(new Date())

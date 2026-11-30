@@ -18,6 +18,8 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useLoad } from '../../shared/useLoad'
+import { useRefreshOnReturn } from '../../shared/useRefreshOnReturn'
+import { LocalImportNotice } from '../sync/LocalImportNotice'
 import { ExportButton } from '../backup/ExportButton'
 import { ImportButton } from '../backup/ImportButton'
 import { LastBackup } from '../backup/LastBackup'
@@ -59,7 +61,12 @@ export function HomePage() {
   const [toastCovers, setToastCovers] = useState<number | null>(null)
   const location = useLocation()
   // The key changes on every navigation, so reaching `/` again (even from `/`) reloads the list.
-  const trips = useLoad(`trips:${location.key}:${String(refresh)}`, () => repository.listTrips())
+  const returned = useRefreshOnReturn()
+  const trips = useLoad(
+    `trips:${location.key}:${String(refresh)}`,
+    () => repository.listTrips(),
+    returned,
+  )
   // The flag is `true` when data was set aside and `false` when there was nothing to set aside.
   const hasReset = isObject(location.state) && typeof location.state.storageReset === 'boolean'
   const wasReset = isObject(location.state) && location.state.storageReset === true
@@ -119,6 +126,13 @@ export function HomePage() {
     <>
       <PageTitle className="font-display text-section">{strings.home.title}</PageTitle>
       <p className="mt-1 text-meta text-pizarra">{strings.home.intro}</p>
+
+      {/* The notice already moved focus to the heading; only the list needs to reload. */}
+      <LocalImportNotice
+        onImported={() => {
+          setRefresh((n) => n + 1)
+        }}
+      />
 
       {/* Right after the intro in DOM order so keyboard users reach Deshacer before the trip links. */}
       <UndoToast

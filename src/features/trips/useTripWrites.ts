@@ -18,8 +18,15 @@ export type WriteResult = { ok: true } | { ok: false; failure: WriteFailure }
  * tab is refused instead of overwritten. Nothing is shown as saved before the write resolves:
  * `trip` only moves to `next` after a successful save, so the following write carries the new
  * version. One write at a time; `pending` locks the rest of the page meanwhile.
+ *
+ * When `options.refresh` changes the trip is read again and adopted if it differs, but never
+ * while a write is pending or while `options.hold` is true (a form is open): the open form keeps
+ * the version it was built on, so its save reports the conflict instead of overwriting it.
  */
-export function useTripWrites(initial: Trip): {
+export function useTripWrites(
+  initial: Trip,
+  options: { refresh?: number; hold?: boolean | (() => boolean) } = {},
+): {
   trip: Trip
   pending: boolean
   write: (next: Trip) => Promise<WriteResult>
@@ -36,6 +43,35 @@ export function useTripWrites(initial: Trip): {
       mounted.current = false
     }
   }, [])
+
+  const { refresh = 0, hold = false } = options
+  // Latest `hold`, read when the refresh starts and again when it arrives.
+  const holdRef = useRef(hold)
+  useEffect(() => {
+    holdRef.current = hold
+  })
+  const isHeld = () => (typeof holdRef.current === 'function' ? holdRef.current() : holdRef.current)
+  const first = useRef(refresh)
+  useEffect(() => {
+    if (refresh === first.current) return
+    first.current = refresh
+    if (busy.current || isHeld()) return
+    const id = current.current.id
+    let active = true
+    repository.getTrip(id).then(
+      (latest) => {
+        // Re-check: a write or an opened form since the read began also blocks the swap.
+        if (!active || !latest || busy.current || isHeld()) return
+        if (latest.updatedAt === current.current.updatedAt) return
+        current.current = latest
+        setTrip(latest)
+      },
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [refresh, repository])
 
   async function write(next: Trip): Promise<WriteResult> {
     if (busy.current) return { ok: false, failure: { kind: 'busy' } }
