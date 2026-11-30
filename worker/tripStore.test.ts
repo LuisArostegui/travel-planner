@@ -14,22 +14,28 @@ afterAll(async () => {
   await api.close()
 })
 
-/** Workers Free allows 50 D1 queries per invocation. */
-const FREE_PLAN_QUERY_LIMIT = 50
+/**
+ * An import must stay a few D1 queries whatever its size. A `db.batch()` call counts as one query
+ * against the per-invocation limit, whatever its statement count (Cloudflare D1 limits, "Batch
+ * limits"), so only statements run on their own count one each.
+ */
+const IMPORT_QUERY_BUDGET = 5
 
-/** Wraps the D1 binding to count every statement and optionally run code before the first batch. */
+/** Wraps the D1 binding to count queries and optionally run code before the first batch. */
 function instrumented(db: D1Database, beforeBatch?: () => Promise<void>) {
-  const counter = { statements: 0 }
+  const counter = { queries: 0 }
   const wrapped = new Proxy(db, {
     get(target, property) {
       if (property === 'prepare') {
         return (query: string) => {
-          counter.statements += 1
+          // Counted as one query each; a batch gives back its statements' counts below.
+          counter.queries += 1
           return target.prepare(query)
         }
       }
       if (property === 'batch') {
         return async (statements: D1PreparedStatement[]) => {
+          counter.queries += 1 - statements.length
           const hook = beforeBatch
           beforeBatch = undefined
           if (hook) await hook()
@@ -59,7 +65,7 @@ async function storedVersions(account: string): Promise<string[]> {
 }
 
 describe('trip store imports', () => {
-  it('imports 40 trips within the Workers Free query limit', async () => {
+  it('imports 40 trips in a few queries', async () => {
     const account = freshAccount('a')
     const writes: ImportWrite[] = Array.from({ length: 40 }, (_, index) => ({
       trip: tripNumber(index),
@@ -67,11 +73,11 @@ describe('trip store imports', () => {
     }))
     const { db, counter } = instrumented(api.db)
     expect(await createTripStore(db, account).importAll(writes)).toEqual({ ok: true })
-    expect(counter.statements).toBeLessThan(FREE_PLAN_QUERY_LIMIT)
+    expect(counter.queries).toBeLessThanOrEqual(IMPORT_QUERY_BUDGET)
     expect(await storedVersions(account)).toHaveLength(40)
   })
 
-  it('a failed import of 40 trips is classified within the query limit', async () => {
+  it('a failed import of 40 trips is classified in a few queries', async () => {
     const account = freshAccount('a')
     const writes: ImportWrite[] = Array.from({ length: 40 }, (_, index) => ({
       trip: tripNumber(index),
@@ -86,7 +92,7 @@ describe('trip store imports', () => {
       ok: false,
       reason: 'exists',
     })
-    expect(counter.statements).toBeLessThan(FREE_PLAN_QUERY_LIMIT)
+    expect(counter.queries).toBeLessThanOrEqual(IMPORT_QUERY_BUDGET)
     expect(await storedVersions(account)).toEqual([last.destination])
   })
 

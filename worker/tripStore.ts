@@ -46,7 +46,7 @@ export function createTripStore(db: D1Database, accountId: string) {
     return row ? { updatedAt: row.updated_at } : undefined
   }
 
-  /** One statement for any number of ids, whatever the import size. */
+  /** One statement for any number of ids, so the import's query count does not grow with it. */
   const tripsOf = async (ids: readonly Id[]): Promise<Map<Id, Trip>> => {
     const { results } = await db
       .prepare(
