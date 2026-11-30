@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { SignJWT, generateKeyPair } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { resolveAccount } from './auth.ts'
@@ -51,6 +53,77 @@ describe('resolveAccount', () => {
       status: 401,
     })
   })
+
+  it('accepts a team domain with one trailing slash', async () => {
+    const token = await access.sign('owner-sub')
+    expect(
+      await resolveAccount(req(url, { 'Cf-Access-Jwt-Assertion': token }), {
+        ...cfg,
+        ACCESS_TEAM_DOMAIN: `${access.teamDomain}/`,
+      }),
+    ).toEqual({ ok: true, accountId: 'owner-sub' })
+  })
+
+  it.each([
+    ['without a scheme', 'team.cloudflareaccess.com'],
+    ['over plain http', 'http://team.cloudflareaccess.com'],
+    ['with a path', 'https://team.cloudflareaccess.com/cdn-cgi'],
+    ['that is not a URL', 'https://'],
+  ])('answers 500 for a team domain %s', async (_, domain) => {
+    const token = await access.sign('owner-sub')
+    expect(
+      await resolveAccount(req(url, { 'Cf-Access-Jwt-Assertion': token }), {
+        ...cfg,
+        ACCESS_TEAM_DOMAIN: domain,
+      }),
+    ).toEqual({ ok: false, status: 500 })
+  })
+
+  it('answers 500 when the certs endpoint is down', async () => {
+    const down = await startFakeAccess()
+    const token = await down.sign('owner-sub')
+    await down.close()
+    expect(
+      await resolveAccount(req(url, { 'Cf-Access-Jwt-Assertion': token }), {
+        ACCESS_TEAM_DOMAIN: down.teamDomain,
+        ACCESS_AUD: down.audience,
+      }),
+    ).toEqual({ ok: false, status: 500 })
+  })
+
+  it.each([
+    ['answers with an error', 'error'],
+    ['never answers', 'hang'],
+  ] as const)(
+    'answers 500 when the certs endpoint %s',
+    async (_, behavior) => {
+      const server = createServer((_request, response) => {
+        if (behavior === 'error') {
+          response.statusCode = 503
+          response.end()
+        }
+      })
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      const { port } = server.address() as AddressInfo
+      try {
+        const token = await access.sign('owner-sub')
+        expect(
+          await resolveAccount(req(url, { 'Cf-Access-Jwt-Assertion': token }), {
+            ACCESS_TEAM_DOMAIN: `http://127.0.0.1:${String(port)}`,
+            ACCESS_AUD: access.audience,
+          }),
+        ).toEqual({ ok: false, status: 500 })
+      } finally {
+        server.closeAllConnections()
+        await new Promise<void>((resolve) =>
+          server.close(() => {
+            resolve()
+          }),
+        )
+      }
+    },
+    15_000,
+  )
 
   it('ignores DEV_ACCOUNT_ID when the Access config is set', async () => {
     expect(
