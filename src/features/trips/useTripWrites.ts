@@ -24,6 +24,7 @@ export type WriteResult = { ok: true } | { ok: false; failure: WriteFailure }
  * while a write is pending or while `options.hold` is true (a form is open): the open form keeps
  * the version it was built on, so its save reports the conflict instead of overwriting it. A
  * trip read from the offline cache is never adopted either: it may be older than the one shown.
+ * When an online refresh finds no trip, under the same conditions, `gone` turns true.
  */
 export function useTripWrites(
   initial: Trip,
@@ -34,12 +35,15 @@ export function useTripWrites(
   write: (next: Trip) => Promise<WriteResult>
   /** Counts the newer versions adopted from a refresh, so callers can drop what was built on the old one. */
   adopted: number
+  /** An online refresh found the trip deleted elsewhere while nothing was being edited. */
+  gone: boolean
 } {
   const repository = useTripRepository()
   const { status } = useContext(SyncContext)
   const [trip, setTrip] = useState(initial)
   const [pending, setPending] = useState(false)
   const [adopted, setAdopted] = useState(0)
+  const [gone, setGone] = useState(false)
   const current = useRef(initial)
   const busy = useRef(false)
   const writes = useRef(0)
@@ -72,11 +76,13 @@ export function useTripWrites(
       (latest) => {
         // Re-check: a write or an opened form since the read began also blocks the swap.
         // A write since the read began makes the snapshot older than what the page shows.
-        if (!active || !latest || busy.current || writes.current !== writesAtStart || isHeld()) {
-          return
-        }
+        if (!active || busy.current || writes.current !== writesAtStart || isHeld()) return
         // Read from the cached copy (offline or session expired): it can be older than the page.
         if (status.get().cachedAt !== null) return
+        if (!latest) {
+          setGone(true)
+          return
+        }
         if (latest.updatedAt === current.current.updatedAt) return
         current.current = latest
         setTrip(latest)
@@ -117,5 +123,5 @@ export function useTripWrites(
     }
   }
 
-  return { trip, pending, write, adopted }
+  return { trip, pending, write, adopted, gone }
 }

@@ -63,6 +63,31 @@ describe('refresh on return', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
   })
 
+  it('the trip page shows the not-found state when the trip was deleted elsewhere', async () => {
+    const repo = await repositoryWith([lisbon])
+    renderAt(`/trips/${lisbon.id}`, repo)
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    h1.focus()
+    await repo.deleteTrip(lisbon.id)
+    fireVisible()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'No encontramos este viaje' }),
+    ).toHaveFocus()
+    expect(screen.getByRole('link', { name: /Volver a Mis viajes/ })).toHaveAttribute('href', '/')
+  })
+
+  it('a trip deleted elsewhere stays on screen while a form holds the refresh', async () => {
+    const repo = await repositoryWith([lisbon])
+    const { user } = renderAt(`/trips/${lisbon.id}`, repo)
+    await expandStop(user, 'Oceanário')
+    await repo.deleteTrip(lisbon.id)
+    fireVisible()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByRole('heading', { level: 1, name: 'Lisboa' })).toBeVisible()
+  })
+
   it('a refresh while an activity form is open keeps the loaded version and the save reports stale', async () => {
     const repo = await repositoryWith([lisbon])
     const { user } = renderAt(`/trips/${lisbon.id}`, repo)
