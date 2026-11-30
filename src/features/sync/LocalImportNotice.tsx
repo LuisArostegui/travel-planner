@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useLocalTripImport } from '../../app/syncContext'
 import { conflictingTrips, type Id, type ImportChoice, type Trip } from '../../domain'
 import { RepositoryError, type LocalImportReview } from '../../persistence'
@@ -24,6 +24,8 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
   const [dialogOpen, setDialogOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const busyRef = useRef(false)
+  const section = useRef<HTMLElement>(null)
+  const handFocusOver = useRef(false)
 
   useEffect(() => {
     if (!localImport) return
@@ -40,8 +42,20 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
     }
   }, [localImport])
 
+  // The notice leaves the page after a successful import. If focus was in it (or already lost to
+  // the body when the dialog closed), hand it to the page heading instead of dropping it.
+  useLayoutEffect(() => {
+    if (review === null && handFocusOver.current) {
+      handFocusOver.current = false
+      document.querySelector<HTMLElement>('main h1')?.focus()
+    }
+  }, [review])
+
   const done = useCallback(
     (written: Trip[]) => {
+      const active = document.activeElement
+      handFocusOver.current =
+        active === document.body || active === null || !!section.current?.contains(active)
       setReview(null)
       setDialogOpen(false)
       onImported(written)
@@ -70,7 +84,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
         setDialogOpen(true)
       }
     } catch (error) {
-      setFailure(writeFailureText(error, '', copy.failedTitle))
+      setFailure(writeFailureText(error, '', ''))
       // The failed attempt saved its plan: the button now says "retry" and resends it.
       try {
         setReview(await localImport.review())
@@ -95,6 +109,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
 
   return (
     <section
+      ref={section}
       aria-labelledby={headingId}
       className="flex flex-col gap-3 rounded-xl border-2 border-grava bg-papel p-4"
     >
@@ -107,11 +122,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
           {copy.adding}
         </p>
       )}
-      {failure && (
-        <ImportAlert>
-          {failure === copy.failedTitle ? failure : `${copy.failedTitle}. ${failure}`}
-        </ImportAlert>
-      )}
+      {failure && <ImportAlert title={copy.failedTitle}>{failure}</ImportAlert>}
       <button
         ref={button}
         type="button"

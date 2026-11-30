@@ -84,7 +84,13 @@ export function ImportDialog({
     let written: Trip[] | null = null
     try {
       if (customSubmit) {
-        written = await customSubmit(choices)
+        // Only the choices for trips that conflict now; earlier picks for others are stale.
+        const current: Record<Id, ImportChoice> = {}
+        for (const trip of conflicts) {
+          const choice = choices[trip.id]
+          if (choice) current[trip.id] = choice
+        }
+        written = await customSubmit(current)
       } else {
         const writes = planImport(
           existing,

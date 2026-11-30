@@ -7,10 +7,12 @@ import { AlertIcon } from '../../shared/StatusMessage'
  */
 export function ImportAlert({
   children,
+  title,
   focusRef,
   className = '',
 }: {
   children: string
+  title?: string
   focusRef?: Ref<HTMLDivElement>
   className?: string
 }) {
@@ -22,7 +24,10 @@ export function ImportAlert({
       className={`${className} flex gap-3 rounded-xl border-l-4 border-alerta bg-alerta-clara p-4 text-alerta`}
     >
       <AlertIcon />
-      <p className="wrap-anywhere">{children}</p>
+      <div className="min-w-0">
+        {title && <p className="font-bold wrap-anywhere">{title}</p>}
+        {children && <p className="wrap-anywhere">{children}</p>}
+      </div>
     </div>
   )
 }

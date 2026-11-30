@@ -36,7 +36,10 @@ describe('LocalImportNotice', () => {
     render(
       <RepositoryContext value={session.repository}>
         <SyncContext value={{ status: session.status, localImport: session.localImport }}>
-          <LocalImportNotice onImported={onImported} />
+          <main>
+            <h1 tabIndex={-1}>Mis viajes</h1>
+            <LocalImportNotice onImported={onImported} />
+          </main>
         </SyncContext>
       </RepositoryContext>,
     )
@@ -64,6 +67,19 @@ describe('LocalImportNotice', () => {
       expect(onImported).toHaveBeenCalledWith([lisbon, porto])
     })
     expect(screen.queryByRole('heading', { name: /solo en este dispositivo/ })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
+  it('hands focus to the page heading after a dialog import too', async () => {
+    const user = userEvent.setup()
+    await session.repository.saveTrip(newer(lisbon))
+    renderNotice()
+    await user.click(await screen.findByRole('button', add))
+    const dialog = await screen.findByRole('dialog', add)
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    })
   })
 
   it('keeps the notice with the error and retries without duplicates', async () => {
@@ -116,36 +132,53 @@ describe('LocalImportNotice', () => {
     expect(trips.map((t) => t.destination).sort()).toEqual(['Lisboa', 'Oporto'])
   })
 
-  it('shows the changed message when the account moved on and offers the choices again', async () => {
+  it('shows the changed message and refreshes the choices from the new review', async () => {
     const user = userEvent.setup()
+    // Lisboa conflicts at first; the account then drops Lisboa and gains Oporto.
     await session.repository.saveTrip(newer(lisbon))
     const first = await session.localImport.review()
-    // The account changes between the review and the write: the import answers with a replan.
+    const second = {
+      pending: [lisbon, porto],
+      existing: [newer(porto)],
+      retry: false,
+    }
+    const sent: Record<string, string>[] = []
     const run = vi
       .fn<LocalTripImport['run']>()
-      .mockResolvedValueOnce({ status: 'replan', review: first })
-      .mockImplementation((choices, copyName) => session.localImport.run(choices, copyName))
+      .mockResolvedValueOnce({ status: 'replan', review: second })
+      .mockImplementation((choices, copyName) => {
+        sent.push({ ...choices })
+        return session.localImport.run(choices, copyName)
+      })
     render(
       <RepositoryContext value={session.repository}>
         <SyncContext
           value={{
             status: session.status,
-            localImport: { review: () => session.localImport.review(), run },
+            localImport: { review: () => Promise.resolve(first), run },
           }}
         >
-          <LocalImportNotice onImported={onImported} />
+          <main>
+            <h1 tabIndex={-1}>Mis viajes</h1>
+            <LocalImportNotice onImported={onImported} />
+          </main>
         </SyncContext>
       </RepositoryContext>,
     )
     await user.click(await screen.findByRole('button', add))
     const dialog = await screen.findByRole('dialog', add)
+    // A pick for Lisboa, which will stop conflicting.
+    await user.click(within(dialog).getByRole('radio', { name: 'Reemplazar el actual' }))
     await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(strings.sync.import.changed)
-    expect(within(dialog).getByRole('radio', { name: 'Reemplazar el actual' })).toBeVisible()
+    const groups = within(dialog).getAllByRole('group')
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toHaveAccessibleName(/Oporto/)
     await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
     await waitFor(() => {
       expect(onImported).toHaveBeenCalled()
     })
+    expect(sent).toEqual([{}])
   })
 
   it('renders nothing when every local trip is already in the account', async () => {
