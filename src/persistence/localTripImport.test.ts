@@ -105,6 +105,31 @@ describe('local trip import', () => {
     expect(trips.map((t) => t.name)).toContain('Lisboa (copia)')
   })
 
+  it('replace is guarded by the account version that was reviewed, not the one at submit time', async () => {
+    const v2 = { ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z', notes: [] }
+    await accountWith(v2)
+    const review = await session.localImport.review()
+    const theirs = { ...v2, updatedAt: '2026-06-01T00:00:00.000Z', name: 'Otro dispositivo' }
+    await accountWith(theirs)
+    const writesBefore = fakeApi.requests.filter((r) => r.method !== 'GET').length
+    await expect(
+      session.localImport.run({ [lisbon.id]: 'replace' }, copyName, review.existing),
+    ).resolves.toMatchObject({ status: 'replan' })
+    expect(fakeApi.requests.filter((r) => r.method !== 'GET')).toHaveLength(writesBefore)
+    expect(await session.repository.getTrip(lisbon.id)).toMatchObject({ name: 'Otro dispositivo' })
+    expect(store.getItem(importPlanKey('acct-a')) ?? '').toBe('')
+  })
+
+  it('replace goes through when the account trip is the one that was reviewed', async () => {
+    const v2 = { ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z', notes: [] }
+    await accountWith(v2)
+    const review = await session.localImport.review()
+    await expect(
+      session.localImport.run({ [lisbon.id]: 'replace' }, copyName, review.existing),
+    ).resolves.toMatchObject({ status: 'done' })
+    expect((await session.repository.getTrip(lisbon.id))?.destination).toBe('Lisboa')
+  })
+
   it('a retry rejected as stale drops the plan and asks to plan again', async () => {
     await accountWith({ ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z' })
     failNextImport(500)

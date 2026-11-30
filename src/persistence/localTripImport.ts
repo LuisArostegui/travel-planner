@@ -32,6 +32,8 @@ export interface LocalTripImport {
   run(
     choices: Readonly<Record<Id, ImportChoice>>,
     copyName: (name: string) => string,
+    /** The account trips the person reviewed: a replaced trip must still be at that version. */
+    reviewedExisting?: readonly Trip[],
   ): Promise<LocalImportResult>
 }
 
@@ -51,6 +53,21 @@ export interface LocalTripImportDeps {
   repository: TripRepository
   accountId: () => Promise<string>
   createDeps?: Required<CreateDeps>
+}
+
+/** True when a trip chosen to be replaced is not at the version the person reviewed. */
+function replacedSinceReview(
+  pending: readonly Trip[],
+  choices: Readonly<Record<Id, ImportChoice>>,
+  reviewed: readonly Trip[],
+  current: readonly Trip[],
+): boolean {
+  return pending.some((trip) => {
+    if (choices[trip.id] !== 'replace') return false
+    const seen = reviewed.find((t) => t.id === trip.id)
+    const now = current.find((t) => t.id === trip.id)
+    return seen?.updatedAt !== now?.updatedAt
+  })
 }
 
 function readJson(store: KeyValueStore, key: string): unknown {
@@ -120,9 +137,9 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
       return reviewFor(account, readLegacy())
     },
 
-    run(choices, copyName) {
+    run(choices, copyName, reviewedExisting) {
       // A double click shares the run in flight instead of planning a second set of copies.
-      inFlight ??= runOnce(choices, copyName).finally(() => {
+      inFlight ??= runOnce(choices, copyName, reviewedExisting).finally(() => {
         inFlight = null
       })
       return inFlight
@@ -132,6 +149,7 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
   async function runOnce(
     choices: Readonly<Record<Id, ImportChoice>>,
     copyName: (name: string) => string,
+    reviewedExisting?: readonly Trip[],
   ): Promise<LocalImportResult> {
     const account = await accountId()
     const legacy = readLegacy()
@@ -150,6 +168,10 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
         plan = concurrent
       } else {
         const pending = pendingLocalTrips(legacy, existing, readImported(account))
+        if (reviewedExisting && replacedSinceReview(pending, choices, reviewedExisting, existing)) {
+          // Nothing is saved or sent: the person answers again against what the account has now.
+          return { status: 'replan', review: await reviewFor(account, legacy) }
+        }
         const writes = planImport(existing, pending, choices, createDeps, copyName)
         plan = {
           fingerprint: localFingerprint(legacy),

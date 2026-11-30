@@ -151,7 +151,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
     if (!localImport) return []
     let result
     try {
-      result = await localImport.run(choices, strings.backup.copyName)
+      result = await localImport.run(choices, strings.backup.copyName, review?.existing)
     } catch (error) {
       // The plan with these choices may be saved (and even applied): close the choices for good
       // and let the notice's button resend it.

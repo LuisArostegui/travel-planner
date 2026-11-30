@@ -210,6 +210,21 @@ describe('LocalImportNotice', () => {
     expect(sent).toEqual([{}])
   })
 
+  it('replace is refused when the other device edited the trip while the dialog was open', async () => {
+    const user = userEvent.setup()
+    await session.repository.saveTrip(newer(lisbon))
+    renderNotice()
+    await user.click(await screen.findByRole('button', add))
+    const dialog = await screen.findByRole('dialog', add)
+    await user.click(within(dialog).getByRole('radio', { name: 'Reemplazar el actual' }))
+    const theirs = { ...newer(lisbon), updatedAt: '2031-01-01T00:00:00.000Z', name: 'Otro' }
+    await session.repository.saveTrip(theirs, { expectedUpdatedAt: newer(lisbon).updatedAt })
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(strings.sync.import.changed)
+    expect(onImported).not.toHaveBeenCalled()
+    expect(await session.repository.getTrip(lisbon.id)).toMatchObject({ name: 'Otro' })
+  })
+
   describe('a failed import from the choices dialog', () => {
     const accountLisbon = (): Trip => ({ ...newer(lisbon), destination: 'Lisboa cuenta' })
 
