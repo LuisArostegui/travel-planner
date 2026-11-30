@@ -1,7 +1,7 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
-import { createSyncStatusStore, type LocalTripImport } from '../../persistence'
+import { createSyncStatusStore, serializeBackup, type LocalTripImport } from '../../persistence'
 import type { Trip } from '../../domain'
 import { createTrip } from '../../domain'
 import userEvent from '@testing-library/user-event'
@@ -88,27 +88,99 @@ describe('refresh on return', () => {
     expect((await repo.getTrip(lisbon.id))?.destination).toBe('Lisboa remota')
   })
 
-  it('My trips shows the local import notice', async () => {
-    const repo = await repositoryWith([lisbon])
-    const localImport: LocalTripImport = {
-      review: () => Promise.resolve({ pending: [porto], existing: [], retry: false }),
+  function localImportFor(repo: TripRepository, trip: Trip): LocalTripImport {
+    return {
+      review: () => Promise.resolve({ pending: [trip], existing: [], retry: false }),
       run: async () => {
-        await repo.saveTrip(porto)
-        return { status: 'done', written: [porto] }
+        await repo.saveTrip(trip)
+        return { status: 'done', written: [trip] }
       },
     }
+  }
+  function renderHome(repo: TripRepository, localImport: LocalTripImport) {
     window.history.pushState({}, '', '/')
     render(<App repository={repo} sync={{ status: createSyncStatusStore(), localImport }} />)
+  }
+  const statusTexts = () => screen.getAllByRole('status').map((el) => el.textContent)
+
+  it('My trips shows the local import notice and announces the import', async () => {
+    const repo = await repositoryWith([lisbon])
+    renderHome(repo, localImportFor(repo, porto))
     expect(
       await screen.findByRole('heading', { name: '1 viaje guardado solo en este dispositivo' }),
     ).toBeVisible()
-    await screen.findByRole('link', { name: /Lisboa/ })
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Añadir a mi cuenta' }))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Añadir a mi cuenta' }))
     expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
+    await waitFor(() => {
+      expect(statusTexts()).toContain('1 viaje añadido a tu cuenta')
+    })
+  })
+
+  it('the reload after a local import keeps the list on screen while it is pending', async () => {
+    const real = await repositoryWith([lisbon])
+    let release: () => void = () => {}
+    let defer = false
+    const repo: TripRepository = {
+      ...real,
+      listTrips: async () => {
+        const waits = defer
+        const trips = await real.listTrips()
+        if (waits) await new Promise<void>((resolve) => (release = resolve))
+        return trips
+      },
+    }
+    renderHome(repo, localImportFor(real, porto))
+    await screen.findByRole('link', { name: /Lisboa/ })
+    defer = true
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Añadir a mi cuenta' }))
+    await waitFor(() => {
+      expect(statusTexts()).toContain('1 viaje añadido a tu cuenta')
+    })
+    // The reload is still pending: the old list stays and no loading message replaces it.
+    expect(screen.getByRole('link', { name: /Lisboa/ })).toBeVisible()
     expect(screen.queryByText('Cargando tus viajes…')).toBeNull()
-    expect(
-      screen.getAllByRole('status').some((el) => el.textContent === '1 viaje añadido a tu cuenta'),
-    ).toBe(true)
+    act(() => {
+      release()
+    })
+    expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
+  })
+
+  it('a local import is announced even after a backup import', async () => {
+    const repo = await repositoryWith([lisbon])
+    const backed = createTrip({ destination: 'Sevilla' }, testDeps('2026-05-01T10:00:00.000Z'))
+    const user = userEvent.setup()
+    const { container } = render(
+      <App
+        repository={repo}
+        sync={{ status: createSyncStatusStore(), localImport: localImportFor(repo, porto) }}
+      />,
+    )
+    await screen.findByRole('link', { name: /Lisboa/ })
+    const file = new File([serializeBackup([backed])], 'copia.json', { type: 'application/json' })
+    await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file)
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
+    await waitFor(() => {
+      expect(statusTexts().some((t) => /importad/i.test(t ?? ''))).toBe(true)
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Añadir a mi cuenta' }))
+    await waitFor(() => {
+      expect(statusTexts()).toContain('1 viaje añadido a tu cuenta')
+    })
+    expect(statusTexts().some((t) => /importad/i.test(t ?? ''))).toBe(false)
+  })
+
+  it('a refresh while a delete confirmation is open keeps the version shown', async () => {
+    const repo = await repositoryWith([lisbon])
+    const { user } = renderAt(`/trips/${lisbon.id}`, repo)
+    await expandStop(user, 'Tranvía 28')
+    await user.click(screen.getByRole('button', { name: 'Borrar actividad…' }))
+    await screen.findByRole('dialog')
+    await repo.saveTrip(remoteEdit(lisbon, { destination: 'Lisboa remota' }))
+    fireVisible()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByRole('heading', { level: 1, name: 'Lisboa' })).toBeVisible()
   })
 
   it('a late refresh does not replace a version written meanwhile', async () => {

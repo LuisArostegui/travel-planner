@@ -57,7 +57,8 @@ export function HomePage() {
   // count still changes the live region's text.
   const [toAnnounce, setToAnnounce] = useState<Trip[] | null>(null)
   // Count of trips just added from this device to the account, announced in the status below.
-  const [localImported, setLocalImported] = useState(0)
+  const [localNote, setLocalNote] = useState(0)
+  const [localToAnnounce, setLocalToAnnounce] = useState<number | null>(null)
   // Reloads after a local import go through `useLoad`'s refresh, so the list never flashes the loading state.
   const [importReloads, setImportReloads] = useState(0)
   const list = useRef<HTMLDivElement>(null)
@@ -116,10 +117,20 @@ export function HomePage() {
     setToAnnounce(null)
   }, [toAnnounce])
 
+  // Same two-commit pattern for a local import, so a repeat with the same count is announced again.
+  useEffect(() => {
+    if (localToAnnounce === null) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate second commit
+    setLocalNote(localToAnnounce)
+    setLocalToAnnounce(null)
+  }, [localToAnnounce])
+
   function handleImported(written: Trip[]) {
     // The list unmounts while it reloads: park focus on the heading until the link exists.
     document.querySelector<HTMLElement>('main h1')?.focus()
     setRestored(null)
+    setLocalNote(0)
+    setLocalToAnnounce(null)
     setImported(null)
     setToAnnounce(written)
     setFocusImported(written[0]?.id ?? null)
@@ -134,7 +145,11 @@ export function HomePage() {
       {/* The notice already moved focus to the heading; only the list needs to reload. */}
       <LocalImportNotice
         onImported={(written) => {
-          setLocalImported(written.length)
+          // The most recent event wins: clear the backup message, then announce this one.
+          setImported(null)
+          setToAnnounce(null)
+          setLocalNote(0)
+          setLocalToAnnounce(written.length)
           setImportReloads((n) => n + 1)
         }}
       />
@@ -152,6 +167,8 @@ export function HomePage() {
           document.querySelector<HTMLElement>('main h1')?.focus()
           setImported(null)
           setToAnnounce(null)
+          setLocalNote(0)
+          setLocalToAnnounce(null)
           setFocusImported(null)
           setRestored(trip)
           setRefresh((n) => n + 1)
@@ -187,8 +204,8 @@ export function HomePage() {
         <p role="status" className="mt-2 text-meta text-pizarra empty:mt-0">
           {ready && imported
             ? strings.backup.imported(imported.length)
-            : ready && localImported > 0
-              ? strings.sync.import.done(localImported)
+            : ready && localNote > 0
+              ? strings.sync.import.done(localNote)
               : ''}
         </p>
         {trips.status === 'success' &&
