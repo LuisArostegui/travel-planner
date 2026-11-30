@@ -135,7 +135,11 @@ describe('Key-value adapter storage details', () => {
         throw new DOMException('Full', 'QuotaExceededError')
       },
     }
-    const replaced = { ...trip, destination: 'Lisboa centro' }
+    const replaced = {
+      ...trip,
+      destination: 'Lisboa centro',
+      updatedAt: '2026-03-05T00:00:00.000Z',
+    }
 
     await expect(
       createKeyValueTripRepository(full).importTrips([

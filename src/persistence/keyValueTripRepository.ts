@@ -1,17 +1,19 @@
 import { z } from 'zod'
-import { tripSchema, type Id, type ImportWrite, type Trip } from '../domain'
+import {
+  alreadyApplied,
+  guardFailure,
+  tripSchema,
+  type Id,
+  type ImportWrite,
+  type Trip,
+} from '../domain'
 import {
   emptyStoredData,
   parseStoredData,
   serializeStoredData,
   type StoredData,
 } from './storedData'
-import {
-  RepositoryError,
-  type ConflictReason,
-  type TripRepository,
-  type WriteOptions,
-} from './TripRepository'
+import { RepositoryError, type TripRepository, type WriteOptions } from './TripRepository'
 
 /** The subset of the Web Storage API the adapter needs; `localStorage` satisfies it. */
 export interface KeyValueStore {
@@ -52,16 +54,10 @@ function isQuotaError(cause: unknown): boolean {
 
 /** Throws `conflict` when the stored trip is not in the state the caller expected. */
 function check(data: StoredData, id: Id, expected: string | null | undefined): void {
-  if (expected === undefined) return
-  const stored = data.trips.find((trip) => trip.id === id)
-  let reason: ConflictReason | undefined
-  if (expected === null) {
-    if (stored) reason = 'exists'
-  } else if (!stored) {
-    reason = 'gone'
-  } else if (stored.updatedAt !== expected) {
-    reason = 'stale'
-  }
+  const reason = guardFailure(
+    data.trips.find((trip) => trip.id === id),
+    expected,
+  )
   if (reason)
     throw new RepositoryError('conflict', `Stored trip is not as expected: ${reason}`, { reason })
 }
@@ -179,19 +175,28 @@ export function createKeyValueTripRepository(
 
     importTrips(writes: readonly ImportWrite[]) {
       return Promise.resolve().then(() => {
-        const parsed = writes.map(({ trip }) => {
-          const result = tripSchema.safeParse(trip)
+        const parsed = writes.map((importWrite) => {
+          const result = tripSchema.safeParse(importWrite.trip)
           if (!result.success) throw new RepositoryError('invalid-trip', result.error.message)
-          return result.data
+          return { trip: result.data, expectedUpdatedAt: importWrite.expectedUpdatedAt }
         })
         // Guards are checked against one read, so two writes for one id would both pass.
-        if (new Set(parsed.map((trip) => trip.id)).size !== parsed.length) {
+        if (new Set(parsed.map(({ trip }) => trip.id)).size !== parsed.length) {
           throw new RepositoryError('invalid-trip', 'Duplicate trip ids in one import')
         }
         const data = read()
-        for (const { trip, expectedUpdatedAt } of writes) check(data, trip.id, expectedUpdatedAt)
+        // A write already applied (same stored version) is skipped, so a repeated import succeeds.
+        const pending = parsed.filter(
+          (importWrite) =>
+            !alreadyApplied(
+              data.trips.find((t) => t.id === importWrite.trip.id),
+              importWrite,
+            ),
+        )
+        for (const { trip, expectedUpdatedAt } of pending) check(data, trip.id, expectedUpdatedAt)
+        if (pending.length === 0) return
         const trips = [...data.trips]
-        for (const trip of parsed) {
+        for (const { trip } of pending) {
           const index = trips.findIndex((t) => t.id === trip.id)
           if (index === -1) trips.push(trip)
           else trips[index] = trip

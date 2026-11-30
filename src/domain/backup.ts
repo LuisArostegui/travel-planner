@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { stampNow } from './activityEdit'
 import { daysBetween, localIsoDate, type IsoDate } from './dates'
 import type { Id } from './ids'
@@ -12,6 +13,11 @@ export interface ImportWrite {
   trip: Trip
   expectedUpdatedAt: string | null
 }
+
+export const importWriteSchema: z.ZodType<ImportWrite> = z.object({
+  trip: tripSchema,
+  expectedUpdatedAt: z.string().nullable(),
+})
 
 /** Incoming trips whose id already exists, in file order. */
 export function conflictingTrips(existing: readonly Trip[], incoming: readonly Trip[]): Trip[] {

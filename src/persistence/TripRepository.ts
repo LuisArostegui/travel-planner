@@ -1,4 +1,4 @@
-import type { Id, ImportWrite, Trip } from '../domain'
+import type { GuardFailure, Id, ImportWrite, Trip } from '../domain'
 
 /**
  * The only way screens read and write trips. Every operation is asynchronous so browser
@@ -29,7 +29,8 @@ export interface TripRepository {
   setAsideDamagedData(): Promise<{ key: string } | null>
   /**
    * Validates every trip, checks every guard (`expectedUpdatedAt`, as in `WriteOptions`) and
-   * writes them all in one step. Any rejection (`invalid-trip`, `conflict`, `write-failed`)
+   * writes them all in one step. A write whose trip is already stored with exactly its
+   * `updatedAt` is skipped, so repeating an applied import succeeds. Any rejection (`invalid-trip`, `conflict`, `write-failed`)
    * leaves the stored data untouched.
    */
   importTrips(writes: readonly ImportWrite[]): Promise<void>
@@ -61,11 +62,15 @@ export type RepositoryErrorCode =
   | 'write-failed'
   /** A guarded write found the stored trip in another state than expected (see `reason`). */
   | 'conflict'
+  /** The network or the server cannot be reached; the cached data may still be shown. */
+  | 'offline'
+  /** The sign-in session ended; the person must sign in again before saving. */
+  | 'session-expired'
 
 /** Why a guarded write conflicted: changed elsewhere, deleted elsewhere, or already there. */
-export type ConflictReason = 'stale' | 'gone' | 'exists'
-/** Why the storage refused a write: out of space, or blocked by the browser. */
-export type WriteFailedReason = 'quota' | 'blocked'
+export type ConflictReason = GuardFailure
+/** Why a write failed: out of space, blocked by the browser, or refused by the server. */
+export type WriteFailedReason = 'quota' | 'blocked' | 'server'
 export type RepositoryErrorReason = ConflictReason | WriteFailedReason
 
 export class RepositoryError extends Error {
