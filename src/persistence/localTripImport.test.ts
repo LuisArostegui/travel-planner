@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createTrip, type Trip } from '../domain'
+import { createTrip, localFingerprint, type Trip } from '../domain'
 import { createFakeTripApi } from '../test/fakeTripApi'
 import { testDeps } from '../test/fixtures'
 import { memoryStore } from '../test/memoryStore'
 import { DEFAULT_STORAGE_KEY } from './keyValueTripRepository'
-import { importPlanKey, importedKey } from './localTripImport'
+import { createLocalTripImport, importPlanKey, importedKey } from './localTripImport'
 import { createSyncSession } from './syncSession'
 import { serializeStoredData } from './storedData'
 
@@ -165,6 +165,57 @@ describe('local trip import', () => {
       updatedAt: '2027-01-01T00:00:00.000Z',
     })
     expect((await session.localImport.review()).pending).toEqual([])
+  })
+
+  it('a double click imports each trip once and shares the result', async () => {
+    await accountWith({ ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z' })
+    const choices = { [lisbon.id]: 'copy' } as const
+    const results = await Promise.all([
+      session.localImport.run(choices, copyName),
+      session.localImport.run(choices, copyName),
+    ])
+    expect(results.map((r) => r.status)).toEqual(['done', 'done'])
+    const trips = await session.repository.listTrips()
+    expect(trips.filter((t) => t.name === 'Lisboa (copia)')).toHaveLength(1)
+  })
+
+  it('uses a plan another tab saved while the account was loading', async () => {
+    await accountWith({ ...lisbon, updatedAt: '2026-05-01T00:00:00.000Z' })
+    const copyId = '00000000-0000-4000-8000-0000000000aa'
+    const stamp = '2026-04-01T00:00:00.000Z'
+    const copy = {
+      ...lisbon,
+      id: copyId,
+      name: 'Lisboa (copia)',
+      createdAt: stamp,
+      updatedAt: stamp,
+    }
+    const plan = {
+      fingerprint: localFingerprint([lisbon, porto]),
+      writes: [
+        { trip: copy, expectedUpdatedAt: null },
+        { trip: porto, expectedUpdatedAt: null },
+      ],
+      sources: [lisbon, porto].map(({ id, updatedAt }) => ({ id, updatedAt })),
+    }
+    const inner = session.repository
+    const racing = createLocalTripImport({
+      store,
+      accountId: () => Promise.resolve('acct-a'),
+      repository: {
+        ...inner,
+        async listTrips() {
+          const trips = await inner.listTrips()
+          store.setItem(importPlanKey('acct-a'), JSON.stringify(plan))
+          return trips
+        },
+      },
+    })
+    await expect(racing.run({ [lisbon.id]: 'copy' }, copyName)).resolves.toMatchObject({
+      status: 'done',
+    })
+    const copies = (await inner.listTrips()).filter((t) => t.name === 'Lisboa (copia)')
+    expect(copies.map((t) => t.id)).toEqual([copyId])
   })
 
   it('never writes travel-planner:data', async () => {

@@ -74,6 +74,8 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
     now: () => new Date(),
   }
 
+  let inFlight: Promise<LocalImportResult> | null = null
+
   function readLegacy(): Trip[] {
     try {
       const result = parseStoredData(store.getItem(DEFAULT_STORAGE_KEY))
@@ -118,7 +120,20 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
       return reviewFor(account, readLegacy())
     },
 
-    async run(choices, copyName) {
+    run(choices, copyName) {
+      // A double click shares the run in flight instead of planning a second set of copies.
+      inFlight ??= runOnce(choices, copyName).finally(() => {
+        inFlight = null
+      })
+      return inFlight
+    },
+  }
+
+  async function runOnce(
+    choices: Readonly<Record<Id, ImportChoice>>,
+    copyName: (name: string) => string,
+  ): Promise<LocalImportResult> {
+    {
       const account = await accountId()
       const legacy = readLegacy()
       let plan = readPlan(account)
@@ -130,14 +145,20 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
 
       if (plan === null) {
         const existing = await repository.listTrips()
-        const pending = pendingLocalTrips(legacy, existing, readImported(account))
-        const writes = planImport(existing, pending, choices, createDeps, copyName)
-        plan = {
-          fingerprint: localFingerprint(legacy),
-          writes,
-          sources: pending.map(({ id, updatedAt }) => ({ id, updatedAt })),
+        // Another tab may have saved its plan while the list was loading: resend that one.
+        const concurrent = readPlan(account)
+        if (concurrent !== null && concurrent.fingerprint === localFingerprint(legacy)) {
+          plan = concurrent
+        } else {
+          const pending = pendingLocalTrips(legacy, existing, readImported(account))
+          const writes = planImport(existing, pending, choices, createDeps, copyName)
+          plan = {
+            fingerprint: localFingerprint(legacy),
+            writes,
+            sources: pending.map(({ id, updatedAt }) => ({ id, updatedAt })),
+          }
+          store.setItem(importPlanKey(account), JSON.stringify(plan))
         }
-        store.setItem(importPlanKey(account), JSON.stringify(plan))
       }
 
       try {
@@ -154,6 +175,6 @@ export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImpor
       store.setItem(importedKey(account), JSON.stringify(imported))
       dropPlan(account)
       return { status: 'done', written: plan.writes.map((write) => write.trip) }
-    },
+    }
   }
 }
