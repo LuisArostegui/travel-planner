@@ -101,6 +101,11 @@ describe('refresh on return', () => {
     window.history.pushState({}, '', '/')
     render(<App repository={repo} sync={{ status: createSyncStatusStore(), localImport }} />)
   }
+  function fileInput(container: HTMLElement): HTMLInputElement {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('no file input')
+    return input
+  }
   const statusTexts = () => screen.getAllByRole('status').map((el) => el.textContent)
 
   it('My trips shows the local import notice and announces the import', async () => {
@@ -157,18 +162,18 @@ describe('refresh on return', () => {
     )
     await screen.findByRole('link', { name: /Lisboa/ })
     const file = new File([serializeBackup([backed])], 'copia.json', { type: 'application/json' })
-    await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file)
+    await user.upload(fileInput(container), file)
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
     await waitFor(() => {
-      expect(statusTexts().some((t) => /importad/i.test(t ?? ''))).toBe(true)
+      expect(statusTexts().some((t) => /importad/i.test(t))).toBe(true)
     })
 
     await user.click(await screen.findByRole('button', { name: 'Añadir a mi cuenta' }))
     await waitFor(() => {
       expect(statusTexts()).toContain('1 viaje añadido a tu cuenta')
     })
-    expect(statusTexts().some((t) => /importad/i.test(t ?? ''))).toBe(false)
+    expect(statusTexts().some((t) => /importad/i.test(t))).toBe(false)
   })
 
   it('a refresh while a delete confirmation is open keeps the version shown', async () => {
