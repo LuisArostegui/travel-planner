@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { describeWriteFailure } from '../../persistence'
@@ -62,6 +62,9 @@ export function HomePage() {
   // Reloads after a local import go through `useLoad`'s refresh, so the list never flashes the loading state.
   const [importReloads, setImportReloads] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  // While a backup import dialog is open, the branch that holds its button stays on screen even
+  // if a refresh adds the first trip or removes the last one, so the dialog keeps its file.
+  const [importFrom, setImportFrom] = useState<'empty' | 'list' | null>(null)
   const { trip: offered } = useRecentlyDeleted()
   const [toastCovers, setToastCovers] = useState<number | null>(null)
   const location = useLocation()
@@ -137,6 +140,22 @@ export function HomePage() {
     setRefresh((n) => n + 1)
   }
 
+  const showList =
+    importFrom === null
+      ? trips.status === 'success' && trips.data.length > 0
+      : importFrom === 'list'
+  // Closing the dialog may swap the branch and unmount the button focus went back to: park focus
+  // on the heading instead of the body.
+  const shownList = useRef(showList)
+  useLayoutEffect(() => {
+    const swapped = shownList.current !== showList
+    shownList.current = showList
+    const active = document.activeElement
+    if (swapped && (active === null || active === document.body)) {
+      document.querySelector<HTMLElement>('main h1')?.focus()
+    }
+  }, [showList])
+
   return (
     <>
       <PageTitle className="font-display text-section">{strings.home.title}</PageTitle>
@@ -185,7 +204,7 @@ export function HomePage() {
       )}
       {/* One wrapper for loading and loaded, so the import status stays mounted while the list reloads. */}
       <div ref={list}>
-        {trips.status === 'success' && trips.data.length > 0 && (
+        {trips.status === 'success' && showList && (
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* Own line on phones, so both backup buttons stay side by side. */}
             <LastBackup refreshKey={backupKey} className="max-md:basis-full" />
@@ -196,7 +215,14 @@ export function HomePage() {
                 setBackupKey((n) => n + 1)
               }}
             />
-            <ImportButton inRow label={strings.backup.importOpen} onImported={handleImported} />
+            <ImportButton
+              inRow
+              label={strings.backup.importOpen}
+              onImported={handleImported}
+              onDialogChange={(open) => {
+                setImportFrom(open ? 'list' : null)
+              }}
+            />
           </div>
         )}
         {/* The import result stays visible: a replacement can leave the list looking the same. */}
@@ -209,8 +235,13 @@ export function HomePage() {
               : ''}
         </p>
         {trips.status === 'success' &&
-          (trips.data.length === 0 ? (
-            <EmptyState onImported={handleImported} />
+          (!showList ? (
+            <EmptyState
+              onImported={handleImported}
+              onDialogChange={(open) => {
+                setImportFrom(open ? 'empty' : null)
+              }}
+            />
           ) : (
             <TripGroupsView trips={trips.data} />
           ))}
@@ -257,7 +288,13 @@ function EmptyRoute() {
   )
 }
 
-function EmptyState({ onImported }: { onImported: (trips: Trip[]) => void }) {
+function EmptyState({
+  onImported,
+  onDialogChange,
+}: {
+  onImported: (trips: Trip[]) => void
+  onDialogChange: (open: boolean) => void
+}) {
   return (
     <section aria-labelledby="empty-title" className="mt-12 max-w-2xl">
       <EmptyRoute />
@@ -270,7 +307,11 @@ function EmptyState({ onImported }: { onImported: (trips: Trip[]) => void }) {
         <Link to="/trips/new" className={`${ui.primaryAction} hidden md:inline-flex`}>
           {strings.nav.newTrip}
         </Link>
-        <ImportButton label={strings.backup.importEmpty} onImported={onImported} />
+        <ImportButton
+          label={strings.backup.importEmpty}
+          onImported={onImported}
+          onDialogChange={onDialogChange}
+        />
       </div>
     </section>
   )

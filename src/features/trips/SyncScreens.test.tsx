@@ -238,6 +238,28 @@ describe('refresh on return', () => {
     expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
   })
 
+  it('a refresh that brings the first trip keeps the import dialog opened from the empty state', async () => {
+    const repo = await repositoryWith([])
+    const { user } = renderAt('/', repo)
+    await screen.findByRole('button', { name: 'Importar una copia' })
+    const backed = createTrip({ destination: 'Sevilla' }, testDeps('2026-05-01T10:00:00.000Z'))
+    const file = new File([serializeBackup([backed])], 'copia.json', { type: 'application/json' })
+    await user.upload(fileInput(document.body), file)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(/1 viaje/)
+    await repo.saveTrip(porto)
+    fireVisible()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(dialog).toHaveTextContent(/1 viaje/)
+    // Closing the dialog releases the page, which then shows the trip the refresh brought.
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mis viajes' })).toHaveFocus()
+  })
+
   it('a local import is announced even after a backup import', async () => {
     const repo = await repositoryWith([lisbon])
     const backed = createTrip({ destination: 'Sevilla' }, testDeps('2026-05-01T10:00:00.000Z'))

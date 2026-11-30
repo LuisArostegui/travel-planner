@@ -35,10 +35,13 @@ function rejectionText(rejection: BackupRejection): string {
 export function ImportButton({
   label,
   onImported,
+  onDialogChange,
   inRow = false,
 }: {
   label: string
   onImported: (trips: Trip[]) => void
+  /** Told when the import dialog opens and closes (or unmounts), so the page can keep it mounted. */
+  onDialogChange?: (open: boolean) => void
   /** Lay the button and alert out in the caller's flex-wrap row (no wrapper of its own). */
   inRow?: boolean
 }) {
@@ -57,6 +60,19 @@ export function ImportButton({
   useEffect(() => {
     if (rejected) alert.current?.focus()
   }, [rejected])
+
+  const dialogOpen = review !== null
+  const onDialogChangeRef = useRef(onDialogChange)
+  useEffect(() => {
+    onDialogChangeRef.current = onDialogChange
+  })
+  useEffect(() => {
+    if (!dialogOpen) return
+    onDialogChangeRef.current?.(true)
+    return () => {
+      onDialogChangeRef.current?.(false)
+    }
+  }, [dialogOpen])
 
   async function handlePick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
