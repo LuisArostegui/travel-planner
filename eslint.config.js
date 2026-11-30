@@ -30,17 +30,6 @@ export default defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/persistence/**'],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['**/worker/**'],
-              message: 'src/ must not import worker/ (docs/architecture.md).',
-            },
-          ],
-        },
-      ],
       'no-restricted-globals': [
         'error',
         { name: 'localStorage', message: 'Use a TripRepository from src/persistence.' },
@@ -52,6 +41,23 @@ export default defineConfig([
         { object: 'window', property: 'localStorage', message: 'Use a TripRepository.' },
         { object: 'window', property: 'sessionStorage', message: 'Use a TripRepository.' },
         { object: 'window', property: 'indexedDB', message: 'Use a TripRepository.' },
+      ],
+    },
+  },
+  {
+    // The app never imports the Worker, persistence included (docs/architecture.md).
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/worker/**'],
+              message: 'src/ must not import worker/ (docs/architecture.md).',
+            },
+          ],
+        },
       ],
     },
   },

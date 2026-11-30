@@ -32,4 +32,12 @@ describe('folder boundaries', () => {
     )
     expect(result?.messages.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true)
   })
+
+  it('src/persistence cannot import worker code', async () => {
+    const [result] = await eslint.lintText(
+      "import { resolveAccount } from '../../worker/auth.ts'\nexport const x = resolveAccount\n",
+      { filePath: 'src/persistence/TripRepository.ts' },
+    )
+    expect(result?.messages.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true)
+  })
 })
