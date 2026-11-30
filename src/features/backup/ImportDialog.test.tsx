@@ -15,6 +15,7 @@ import { strings } from '../../shared/strings'
 import { testDeps } from '../../test/fixtures'
 import { memoryStore } from '../../test/memoryStore'
 import { HomePage } from '../trips/HomePage'
+import { ImportDialog } from './ImportDialog'
 import { RecentlyDeletedProvider } from '../trips/recentlyDeleted'
 
 beforeEach(() => {
@@ -381,5 +382,44 @@ describe('overlapping picks', () => {
       '1 viaje',
     )
     expect(screen.getByRole('dialog')).not.toHaveTextContent('2 viajes')
+  })
+})
+
+describe('custom submit', () => {
+  it('uses a custom submit, title and conflict text', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const submit = vi
+      .fn<(choices: Record<string, string>) => Promise<Trip[]>>()
+      .mockRejectedValueOnce(new RepositoryError('conflict', 'stale', { reason: 'stale' }))
+      .mockResolvedValueOnce([lisboa])
+    const onImported = vi.fn()
+    const repository = createKeyValueTripRepository(memoryStore())
+    const importTrips = vi.spyOn(repository, 'importTrips')
+    render(
+      <RepositoryContext value={repository}>
+        <ImportDialog
+          trips={[lisboa]}
+          existing={[lisboa]}
+          title={strings.sync.import.dialogTitle}
+          confirmLabel={strings.sync.import.confirm}
+          conflictText={strings.sync.import.changed}
+          submit={submit}
+          onClose={() => {}}
+          onImported={onImported}
+        />
+      </RepositoryContext>,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: 'Añadir a mi cuenta' })
+    await user.click(within(dialog).getByRole('radio', { name: strings.backup.replace }))
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(strings.sync.import.changed)
+    expect(submit).toHaveBeenCalledWith({ [lisboa.id]: 'replace' })
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
+    await waitFor(() => {
+      expect(onImported).toHaveBeenCalledWith([lisboa])
+    })
+    expect(importTrips).not.toHaveBeenCalled()
   })
 })

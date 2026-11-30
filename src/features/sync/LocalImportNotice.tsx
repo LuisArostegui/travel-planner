@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useLocalTripImport } from '../../app/syncContext'
+import { conflictingTrips, type Id, type ImportChoice, type Trip } from '../../domain'
+import { RepositoryError, type LocalImportReview } from '../../persistence'
+import { strings } from '../../shared/strings'
+import { ui } from '../../shared/ui'
+import { ImportAlert } from '../backup/ImportAlert'
+import { ImportDialog } from '../backup/ImportDialog'
+import { writeFailureText } from '../trips/storageCopy'
+
+const copy = strings.sync.import
+
+/**
+ * Offers to add the trips stored only on this device to the account. Persistent while there is
+ * something to add: a failure keeps it, with the error, so the button can retry (a retry resends
+ * the saved plan, so nothing is duplicated). Conflicts by id go through the TP-15 import dialog.
+ */
+export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]) => void }) {
+  const localImport = useLocalTripImport()
+  const headingId = useId()
+  const [review, setReview] = useState<LocalImportReview | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const busyRef = useRef(false)
+
+  useEffect(() => {
+    if (!localImport) return
+    let active = true
+    // A failed read leaves the notice hidden: the list itself reports the connection problem.
+    localImport.review().then(
+      (loaded) => {
+        if (active) setReview(loaded)
+      },
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [localImport])
+
+  const done = useCallback(
+    (written: Trip[]) => {
+      setReview(null)
+      setDialogOpen(false)
+      onImported(written)
+    },
+    [onImported],
+  )
+
+  if (!localImport || !review || review.pending.length === 0) return null
+
+  const hasConflicts = !review.retry && conflictingTrips(review.existing, review.pending).length > 0
+
+  async function addDirectly() {
+    if (!localImport || busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    setFailure(null)
+    try {
+      // Retrying resends the saved plan and ignores new choices, hence the empty choices.
+      const result = await localImport.run({}, strings.backup.copyName)
+      if (result.status === 'done') {
+        done(result.written)
+        return
+      }
+      setReview(result.review)
+      if (conflictingTrips(result.review.existing, result.review.pending).length > 0) {
+        setDialogOpen(true)
+      }
+    } catch (error) {
+      setFailure(writeFailureText(error, '', copy.failedTitle))
+      // The failed attempt saved its plan: the button now says "retry" and resends it.
+      try {
+        setReview(await localImport.review())
+      } catch {
+        // Keep the notice as it was.
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
+  async function addWithChoices(choices: Record<Id, ImportChoice>): Promise<Trip[]> {
+    if (!localImport) return []
+    const result = await localImport.run(choices, strings.backup.copyName)
+    if (result.status === 'done') return result.written
+    setReview(result.review)
+    throw new RepositoryError('conflict', 'The account changed while choosing.', {
+      reason: 'stale',
+    })
+  }
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3 rounded-xl border-2 border-grava bg-papel p-4"
+    >
+      <h2 id={headingId} className="font-display text-card text-balance">
+        {copy.notice(review.pending.length)}
+      </h2>
+      <p className="text-pretty">{copy.body}</p>
+      {busy && (
+        <p role="status" className="font-bold">
+          {copy.adding}
+        </p>
+      )}
+      {failure && (
+        <ImportAlert>
+          {failure === copy.failedTitle ? failure : `${copy.failedTitle}. ${failure}`}
+        </ImportAlert>
+      )}
+      <button
+        ref={button}
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          if (hasConflicts) setDialogOpen(true)
+          else void addDirectly()
+        }}
+        className={`${ui.primaryAction} flex md:inline-flex md:self-start`}
+      >
+        {review.retry ? copy.retry : copy.add}
+      </button>
+      {dialogOpen && (
+        <ImportDialog
+          trips={review.pending}
+          existing={review.existing}
+          title={copy.dialogTitle}
+          confirmLabel={copy.confirm}
+          conflictText={copy.changed}
+          submit={addWithChoices}
+          onClose={() => {
+            setDialogOpen(false)
+            button.current?.focus()
+          }}
+          onImported={done}
+        />
+      )}
+    </section>
+  )
+}
