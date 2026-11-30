@@ -56,6 +56,10 @@ export function HomePage() {
   // Written trips waiting one commit before they are announced, so a repeat import with the same
   // count still changes the live region's text.
   const [toAnnounce, setToAnnounce] = useState<Trip[] | null>(null)
+  // Count of trips just added from this device to the account, announced in the status below.
+  const [localImported, setLocalImported] = useState(0)
+  // Reloads after a local import go through `useLoad`'s refresh, so the list never flashes the loading state.
+  const [importReloads, setImportReloads] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const { trip: offered } = useRecentlyDeleted()
   const [toastCovers, setToastCovers] = useState<number | null>(null)
@@ -65,7 +69,7 @@ export function HomePage() {
   const trips = useLoad(
     `trips:${location.key}:${String(refresh)}`,
     () => repository.listTrips(),
-    returned,
+    returned + importReloads,
   )
   // The flag is `true` when data was set aside and `false` when there was nothing to set aside.
   const hasReset = isObject(location.state) && typeof location.state.storageReset === 'boolean'
@@ -129,8 +133,9 @@ export function HomePage() {
 
       {/* The notice already moved focus to the heading; only the list needs to reload. */}
       <LocalImportNotice
-        onImported={() => {
-          setRefresh((n) => n + 1)
+        onImported={(written) => {
+          setLocalImported(written.length)
+          setImportReloads((n) => n + 1)
         }}
       />
 
@@ -180,7 +185,11 @@ export function HomePage() {
         {/* The import result stays visible: a replacement can leave the list looking the same. */}
         {/* Always rendered (no `display: none` while empty), so screen readers announce the text. */}
         <p role="status" className="mt-2 text-meta text-pizarra empty:mt-0">
-          {ready && imported ? strings.backup.imported(imported.length) : ''}
+          {ready && imported
+            ? strings.backup.imported(imported.length)
+            : ready && localImported > 0
+              ? strings.sync.import.done(localImported)
+              : ''}
         </p>
         {trips.status === 'success' &&
           (trips.data.length === 0 ? (

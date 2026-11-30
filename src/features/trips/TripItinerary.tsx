@@ -115,7 +115,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       panel !== null ||
       placing !== null ||
       stayDialog !== null ||
-      !!document.querySelector('main :is(input, textarea, select):focus'),
+      // Any open dialog (delete confirmations included) or a focused text field.
+      !!document.querySelector(
+        'dialog[open], [role="dialog"], [aria-modal="true"], main :is(input, textarea, select):focus',
+      ),
   })
   const [status, setStatus] = useState('')
   // Add buttons unmount while their form is open, so focus returns to the opener by its key.

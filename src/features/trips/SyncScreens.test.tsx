@@ -1,11 +1,13 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
 import { createSyncStatusStore, type LocalTripImport } from '../../persistence'
 import type { Trip } from '../../domain'
 import { createTrip } from '../../domain'
+import userEvent from '@testing-library/user-event'
+import type { TripRepository } from '../../persistence'
 import { lisbonTrip, testDeps } from '../../test/fixtures'
-import { repositoryWith, renderAt, expandStop } from '../../test/tripScreen'
+import { dayRegion, repositoryWith, renderAt, expandStop } from '../../test/tripScreen'
 
 const lisbon = lisbonTrip()
 const porto: Trip = createTrip({ destination: 'Oporto' }, testDeps('2026-04-01T10:00:00.000Z'))
@@ -90,15 +92,55 @@ describe('refresh on return', () => {
     const repo = await repositoryWith([lisbon])
     const localImport: LocalTripImport = {
       review: () => Promise.resolve({ pending: [porto], existing: [], retry: false }),
-      run: () => Promise.resolve({ ok: true, written: [porto] } as never),
+      run: async () => {
+        await repo.saveTrip(porto)
+        return { status: 'done', written: [porto] }
+      },
     }
     window.history.pushState({}, '', '/')
     render(<App repository={repo} sync={{ status: createSyncStatusStore(), localImport }} />)
     expect(
       await screen.findByRole('heading', { name: '1 viaje guardado solo en este dispositivo' }),
     ).toBeVisible()
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: /Lisboa/ })).toBeVisible()
+    await screen.findByRole('link', { name: /Lisboa/ })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Añadir a mi cuenta' }))
+    expect(await screen.findByRole('link', { name: /Oporto/ })).toBeVisible()
+    expect(screen.queryByText('Cargando tus viajes…')).toBeNull()
+    expect(
+      screen.getAllByRole('status').some((el) => el.textContent === '1 viaje añadido a tu cuenta'),
+    ).toBe(true)
+  })
+
+  it('a late refresh does not replace a version written meanwhile', async () => {
+    const real = await repositoryWith([lisbon])
+    let release: () => void = () => {}
+    let hold = false
+    const repo: TripRepository = {
+      ...real,
+      getTrip: async (id) => {
+        const waits = hold
+        const snapshot = await real.getTrip(id)
+        if (waits) await new Promise<void>((resolve) => (release = resolve))
+        return snapshot
+      },
+    }
+    const { user } = renderAt(`/trips/${lisbon.id}`, repo)
+    await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    hold = true
+    fireVisible()
+    hold = false
+    const region = await dayRegion(1)
+    await user.click(within(region).getByRole('button', { name: 'Añadir actividad' }))
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Paseo')
+    await user.click(within(region).getByRole('button', { name: 'Añadir' }))
+    await screen.findByText('Paseo')
+    await user.click(within(region).getByRole('button', { name: 'Cerrar' }))
+    // Nothing is being edited now, so only the write counter can reject the old snapshot.
+    act(() => {
+      release()
     })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByText('Paseo')).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lisboa')
   })
 })

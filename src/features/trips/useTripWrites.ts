@@ -36,6 +36,7 @@ export function useTripWrites(
   const [pending, setPending] = useState(false)
   const current = useRef(initial)
   const busy = useRef(false)
+  const writes = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -55,13 +56,19 @@ export function useTripWrites(
   useEffect(() => {
     if (refresh === first.current) return
     first.current = refresh
+    // A refresh requested while a write is pending or a form is open is dropped on purpose
+    // (D-94): the next return to the app asks again.
     if (busy.current || isHeld()) return
     const id = current.current.id
+    const writesAtStart = writes.current
     let active = true
     repository.getTrip(id).then(
       (latest) => {
         // Re-check: a write or an opened form since the read began also blocks the swap.
-        if (!active || !latest || busy.current || isHeld()) return
+        // A write since the read began makes the snapshot older than what the page shows.
+        if (!active || !latest || busy.current || writes.current !== writesAtStart || isHeld()) {
+          return
+        }
         if (latest.updatedAt === current.current.updatedAt) return
         current.current = latest
         setTrip(latest)
@@ -76,6 +83,7 @@ export function useTripWrites(
   async function write(next: Trip): Promise<WriteResult> {
     if (busy.current) return { ok: false, failure: { kind: 'busy' } }
     busy.current = true
+    writes.current += 1
     setPending(true)
     try {
       await repository.saveTrip(next, { expectedUpdatedAt: current.current.updatedAt })
