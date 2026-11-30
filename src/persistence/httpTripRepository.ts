@@ -82,9 +82,16 @@ export function createHttpTripRepository(
       throw error
     }
     const account = confirmedAccount
-    if (account === null) return
-    // The server takes the account from the token, which may have changed since the last read:
-    // the cache is updated only when it still belongs to the account that stored the write.
+    // Detached: the write is confirmed, so it resolves now whatever the cache step does.
+    if (account !== null) void refreshCache(account, updateCache)
+  }
+
+  /**
+   * The server takes the account from the token, which may have changed since the last read, so
+   * the cache is updated only when `me()` still names the account the cache belongs to. Never
+   * rejects.
+   */
+  async function refreshCache(account: string, updateCache: (account: string) => void) {
     try {
       const current = await api.me()
       if (current !== account) {
@@ -94,12 +101,12 @@ export function createHttpTripRepository(
         })
         return
       }
+      bestEffort(() => {
+        updateCache(account)
+      })
     } catch {
-      return
+      // Without a confirmed account the cache stays as it was.
     }
-    bestEffort(() => {
-      updateCache(account)
-    })
   }
 
   function checked(trip: Trip): Trip {

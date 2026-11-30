@@ -38,6 +38,7 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
   let expired = false
   let nextStatus: number | null = null
   let loseNext = false
+  let meGate: Promise<void> | null = null
   const repositories = new Map<string, TripRepository>()
   const requests: Request[] = []
 
@@ -81,6 +82,7 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
     const repo = repository()
 
     if (pathname === '/api/me') {
+      if (meGate) await meGate
       return method === 'GET' ? json(200, { accountId: account }) : json(405)
     }
     if (pathname === '/api/trips') {
@@ -170,6 +172,17 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
     },
     failNext(status: number) {
       nextStatus = status
+    },
+    /** Holds every `/api/me` answer until the returned function is called. */
+    holdMe(): () => void {
+      let release = () => {}
+      meGate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return () => {
+        meGate = null
+        release()
+      }
     },
     /** Applies the next request, then rejects as a dropped connection would. */
     loseNextResponse() {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTrip, type Trip } from '../domain'
 import { createFakeTripApi } from '../test/fakeTripApi'
 import { testDeps } from '../test/fixtures'
@@ -133,11 +133,17 @@ describe('HTTP adapter', () => {
     const repo = build()
     await repo.listTrips()
     await repo.saveTrip(lisbon)
+    await vi.waitFor(() => {
+      expect(store.entries.get('travel-planner:cache:acct-a')).toContain('Lisboa')
+    })
     api.setOffline(true)
     await expect(repo.listTrips()).resolves.toEqual([lisbon])
 
     api.setOffline(false)
     await repo.deleteTrip(lisbon.id)
+    await vi.waitFor(() => {
+      expect(store.entries.get('travel-planner:cache:acct-a')).not.toContain('Lisboa')
+    })
     api.setOffline(true)
     await expect(repo.listTrips()).resolves.toEqual([])
   })
@@ -149,9 +155,28 @@ describe('HTTP adapter', () => {
     api.setAccount('acct-b')
 
     await expect(repo.saveTrip(lisbon)).resolves.toBeUndefined()
+    // The follow-up me() runs after the save resolved: wait for it, then for its microtasks.
+    await vi.waitFor(() => {
+      expect(api.requests.filter((r) => r.url.endsWith('/api/me'))).toHaveLength(2)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(store.entries.get('travel-planner:cache:acct-a')).toBe(cacheA)
     expect(store.entries.get('travel-planner:cache:acct-b')).toBeUndefined()
+  })
+
+  it('a confirmed save resolves while the follow-up me() is still pending', async () => {
+    const repo = build()
+    await repo.listTrips()
+    const release = api.holdMe()
+
+    await expect(repo.saveTrip(lisbon)).resolves.toBeUndefined()
+    expect(store.entries.get('travel-planner:cache:acct-a')).not.toContain('Lisboa')
+
+    release()
+    await vi.waitFor(() => {
+      expect(store.entries.get('travel-planner:cache:acct-a')).toContain('Lisboa')
+    })
   })
 
   it('a list refreshes the cache for the account and offline reads return it read-only with its time', async () => {
