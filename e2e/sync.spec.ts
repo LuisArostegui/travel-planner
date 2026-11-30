@@ -58,6 +58,42 @@ test('computer → phone: an edit on the computer shows on the phone when it bec
   await expect(phonePage.getByRole('heading', { level: 1 })).toContainText('Oporto y Braga')
 })
 
+test('computer → phone with the service worker active: /api is never served from its cache', async ({
+  browser,
+  account,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Service workers: Chromium only')
+  const swContext = await browser.newContext({ ...devices['Desktop Chrome'] })
+  try {
+    await joinAccount(swContext, account)
+    const swPage = await swContext.newPage()
+    await swPage.goto('/')
+    await swPage.evaluate(async () => {
+      await navigator.serviceWorker.ready
+    })
+    // Prompt mode never claims the first page: after a reload the worker controls it.
+    await swPage.reload()
+    await expect
+      .poll(() => swPage.evaluate(() => navigator.serviceWorker.controller !== null))
+      .toBe(true)
+
+    const id = await createTrip(desktopPage, TRIP)
+    await swPage.goto(`/trips/${id}`)
+    await expect(swPage.getByRole('heading', { level: 1 })).toContainText('Oporto')
+
+    await desktopPage.goto(`/trips/${id}/edit`)
+    await desktopPage.getByLabel('Destino').fill('Oporto y Braga')
+    await desktopPage.getByRole('button', { name: 'Guardar cambios' }).click()
+    await desktopPage.waitForURL(`**/trips/${id}`)
+
+    await swPage.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(swPage.getByRole('heading', { level: 1 })).toContainText('Oporto y Braga')
+  } finally {
+    await swContext.close()
+  }
+})
+
 test('concurrent change: the second save says it changed elsewhere and keeps the first', async () => {
   const id = await createTrip(phonePage, TRIP)
   await phonePage.goto(`/trips/${id}/edit`)
@@ -155,10 +191,15 @@ test('local trips: import adds them once, a retry after a lost response leaves e
   await phonePage.goto('/')
   await phonePage.getByRole('button', { name: 'Añadir a mi cuenta' }).click()
   await expect(phonePage.getByRole('alert')).toBeVisible()
+  // The account already holds both trips, although the phone never heard back.
+  const afterLoss = await phoneContext.request.get('/api/trips')
+  expect(((await afterLoss.json()) as { trips: unknown[] }).trips).toHaveLength(2)
+
   await phonePage.getByRole('button', { name: 'Volver a intentarlo' }).click()
   await expect(
     phonePage.getByRole('status').filter({ hasText: '2 viajes añadidos a tu cuenta' }),
   ).toBeVisible()
+  expect(imports).toBe(2)
 
   const response = await phoneContext.request.get('/api/trips')
   const { trips } = (await response.json()) as { trips: { id: string; destination: string }[] }
@@ -191,3 +232,25 @@ async function createTripWithId(id: string) {
   })
   expect(response.status()).toBe(204)
 }
+
+test('local trips: choosing to replace keeps one trip with the local version', async () => {
+  const id = randomUUID()
+  await createTripWithId(id)
+  await seedLocalTrips(phonePage, [localTrip(id, 'Lisboa local')])
+
+  await phonePage.goto('/')
+  await phonePage.getByRole('button', { name: 'Añadir a mi cuenta' }).click()
+  const dialog = phonePage.getByRole('dialog', { name: 'Añadir a mi cuenta' })
+  await dialog.getByRole('radio', { name: 'Reemplazar el actual' }).check()
+  await expect(dialog.getByRole('status')).toContainText('Se perderán los datos actuales')
+  await dialog.getByRole('button', { name: 'Añadir', exact: true }).click()
+  await expect(
+    phonePage.getByRole('status').filter({ hasText: '1 viaje añadido a tu cuenta' }),
+  ).toBeVisible()
+
+  const response = await desktopContext.request.get('/api/trips')
+  const { trips } = (await response.json()) as { trips: { id: string; destination: string }[] }
+  expect(trips.filter((t) => t.id === id)).toHaveLength(1)
+  expect(trips).toHaveLength(1)
+  expect(trips[0]?.destination).toBe('Lisboa local')
+})
