@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepositoryContext } from '../../app/repositoryContext'
@@ -341,6 +341,21 @@ describe('LocalImportNotice', () => {
       const trips = await session.repository.listTrips()
       expect(trips.map((t) => t.destination).sort()).toEqual(['Lisboa', 'Oporto'])
     })
+  })
+
+  it('appears once the connection comes back after a failed first review', async () => {
+    fakeApi.setOffline(true)
+    renderNotice()
+    await waitFor(() => {
+      expect(fakeApi.requests.length).toBeGreaterThan(0)
+    })
+    expect(screen.queryByRole('heading', { name: heading2 })).toBeNull()
+    fakeApi.setOffline(false)
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(await screen.findByRole('heading', { name: heading2 })).toBeVisible()
+    expect(screen.getByRole('button', add)).toBeVisible()
   })
 
   it('renders nothing when every local trip is already in the account', async () => {

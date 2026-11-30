@@ -3,6 +3,7 @@ import { useLocalTripImport } from '../../app/syncContext'
 import { conflictingTrips, type Id, type ImportChoice, type Trip } from '../../domain'
 import { RepositoryError, type LocalImportReview } from '../../persistence'
 import { strings } from '../../shared/strings'
+import { useRefreshOnReturn } from '../../shared/useRefreshOnReturn'
 import { ui } from '../../shared/ui'
 import { ImportAlert } from '../backup/ImportAlert'
 import { ImportDialog } from '../backup/ImportDialog'
@@ -32,20 +33,32 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
   const handFocusOver = useRef(false)
   const focusButton = useRef(false)
 
+  const refresh = useRefreshOnReturn()
+  // Read by the review effect, which must not run again for these changes.
+  const loaded = useRef(false)
+  const dialogOpenRef = useRef(false)
+  useEffect(() => {
+    loaded.current = review !== null
+    dialogOpenRef.current = dialogOpen
+  })
+
   useEffect(() => {
     if (!localImport) return
+    // Reviewed again on return or reconnection until a review loads, never during an import or
+    // while the dialog is open.
+    if (loaded.current || busyRef.current || dialogOpenRef.current) return
     let active = true
     // A failed read leaves the notice hidden: the list itself reports the connection problem.
     localImport.review().then(
-      (loaded) => {
-        if (active) setReview(loaded)
+      (fresh) => {
+        if (active && !busyRef.current && !dialogOpenRef.current) setReview(fresh)
       },
       () => {},
     )
     return () => {
       active = false
     }
-  }, [localImport])
+  }, [localImport, refresh])
 
   // The notice leaves the page after a successful import. If focus was in it (or already lost to
   // the body when the dialog closed), hand it to the page heading instead of dropping it.
