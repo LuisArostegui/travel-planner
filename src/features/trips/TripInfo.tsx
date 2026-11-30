@@ -89,6 +89,7 @@ function InfoForm({
     <form
       noValidate
       data-info-form={kind}
+      data-holds-refresh
       aria-label={label}
       onKeyDown={onKeyDown}
       onSubmit={(event) => {

@@ -115,9 +115,11 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
       panel !== null ||
       placing !== null ||
       stayDialog !== null ||
-      // Any open dialog (delete confirmations included) or a focused text field.
+      // Any open dialog (delete confirmations included), an open edit form (notes, contacts),
+      // focus inside any form (its save button included) or a focused text field. Quick-add forms
+      // are always on the page, so they hold only while focused.
       !!document.querySelector(
-        'dialog[open], [role="dialog"], [aria-modal="true"], main :is(input, textarea, select):focus',
+        'dialog[open], [role="dialog"], [aria-modal="true"], [data-holds-refresh], main form:focus-within, main :is(input, textarea, select):focus',
       ),
   })
   const [status, setStatus] = useState('')

@@ -80,6 +80,41 @@ describe('refresh on return', () => {
     expect((await repo.getTrip(lisbon.id))?.destination).toBe('Lisboa remota')
   })
 
+  it('a refresh while a note form is open keeps the loaded version and the save reports stale', async () => {
+    const repo = await repositoryWith([lisbon])
+    const { user } = renderAt(`/trips/${lisbon.id}`, repo)
+    await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    await user.click(screen.getByRole('button', { name: 'Editar nota 1' }))
+    const save = screen.getByRole('button', { name: 'Guardar nota' })
+    save.focus()
+    const notes = lisbon.notes.map((note) => ({ ...note, text: 'Nota remota' }))
+    await repo.saveTrip(remoteEdit(lisbon, { destination: 'Lisboa remota', notes }))
+    fireVisible()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByRole('heading', { level: 1, name: 'Lisboa' })).toBeVisible()
+    await user.click(save)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Este viaje ha cambiado en otro dispositivo o pestaña',
+    )
+    expect((await repo.getTrip(lisbon.id))?.notes[0]?.text).toBe('Nota remota')
+  })
+
+  it('an open contact form holds the refresh even without focus', async () => {
+    const repo = await repositoryWith([lisbon])
+    const { user } = renderAt(`/trips/${lisbon.id}`, repo)
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Lisboa' })
+    await user.click(screen.getByRole('button', { name: 'Añadir contacto' }))
+    h1.focus()
+    await repo.saveTrip(remoteEdit(lisbon, { destination: 'Lisboa remota' }))
+    fireVisible()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByRole('heading', { level: 1, name: 'Lisboa' })).toBeVisible()
+  })
+
   it('Deshacer after a refresh adopted a newer version does not overwrite it', async () => {
     const withStays = lisbonTrip({ stays: true })
     const repo = await repositoryWith([withStays])
