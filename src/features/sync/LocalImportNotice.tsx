@@ -14,6 +14,10 @@ const copy = strings.sync.import
  * Offers to add the trips stored only on this device to the account. Persistent while there is
  * something to add: a failure keeps it, with the error, so the button can retry (a retry resends
  * the saved plan, so nothing is duplicated). Conflicts by id go through the TP-15 import dialog.
+ *
+ * A failure inside the dialog closes it: the attempt saved its plan with the chosen options, and
+ * a lost response may already have applied them, so the choices are never offered again for
+ * that plan. After any failure the button decides from a fresh review, never a stale one.
  */
 export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]) => void }) {
   const localImport = useLocalTripImport()
@@ -26,6 +30,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
   const busyRef = useRef(false)
   const section = useRef<HTMLElement>(null)
   const handFocusOver = useRef(false)
+  const focusButton = useRef(false)
 
   useEffect(() => {
     if (!localImport) return
@@ -51,6 +56,14 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
     }
   }, [review])
 
+  // After a failure closes the dialog, focus goes back to the notice's button.
+  useLayoutEffect(() => {
+    if (!dialogOpen && focusButton.current) {
+      focusButton.current = false
+      button.current?.focus()
+    }
+  }, [dialogOpen])
+
   const done = useCallback(
     (written: Trip[]) => {
       const active = document.activeElement
@@ -65,10 +78,25 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
 
   if (!localImport || !review || review.pending.length === 0) return null
 
-  const hasConflicts = !review.retry && conflictingTrips(review.existing, review.pending).length > 0
+  /** Shows the failure and refreshes the review, so the button reflects any saved plan. */
+  async function showFailure(error: unknown, fromDialog: boolean) {
+    if (!localImport) return
+    const text = writeFailureText(error, '', '')
+    setFailure({ text })
+    try {
+      const fresh = await localImport.review()
+      setReview(fresh)
+      // The saved plan keeps the options chosen in the dialog; say that the retry resends them.
+      if (fromDialog && fresh.retry) {
+        setFailure({ text: `${text} ${copy.retrySameChoices}`.trim() })
+      }
+    } catch {
+      // Keep the notice as it was; the next click reviews again before doing anything.
+    }
+  }
 
   async function addDirectly() {
-    if (!localImport || busyRef.current) return
+    if (!localImport) return
     busyRef.current = true
     setBusy(true)
     setFailure(null)
@@ -84,22 +112,54 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
         setDialogOpen(true)
       }
     } catch (error) {
-      setFailure({ text: writeFailureText(error, '', '') })
       // The failed attempt saved its plan: the button now says "retry" and resends it.
-      try {
-        setReview(await localImport.review())
-      } catch {
-        // Keep the notice as it was.
-      }
+      await showFailure(error, false)
     } finally {
       busyRef.current = false
       setBusy(false)
     }
   }
 
+  async function add() {
+    if (!localImport || !review || busyRef.current) return
+    let current = review
+    if (failure) {
+      // A failed attempt may have saved a plan the shown review does not know about.
+      busyRef.current = true
+      setBusy(true)
+      try {
+        current = await localImport.review()
+        setReview(current)
+      } catch (error) {
+        setFailure({ text: writeFailureText(error, '', '') })
+        return
+      } finally {
+        busyRef.current = false
+        setBusy(false)
+      }
+    }
+    if (current.pending.length === 0) return
+    if (!current.retry && conflictingTrips(current.existing, current.pending).length > 0) {
+      setFailure(null)
+      setDialogOpen(true)
+    } else {
+      await addDirectly()
+    }
+  }
+
   async function addWithChoices(choices: Record<Id, ImportChoice>): Promise<Trip[]> {
     if (!localImport) return []
-    const result = await localImport.run(choices, strings.backup.copyName)
+    let result
+    try {
+      result = await localImport.run(choices, strings.backup.copyName)
+    } catch (error) {
+      // The plan with these choices may be saved (and even applied): close the choices for good
+      // and let the notice's button resend it.
+      focusButton.current = true
+      setDialogOpen(false)
+      await showFailure(error, true)
+      throw error
+    }
     if (result.status === 'done') return result.written
     setReview(result.review)
     throw new RepositoryError('conflict', 'The account changed while choosing.', {
@@ -128,8 +188,7 @@ export function LocalImportNotice({ onImported }: { onImported: (written: Trip[]
         type="button"
         disabled={busy}
         onClick={() => {
-          if (hasConflicts) setDialogOpen(true)
-          else void addDirectly()
+          void add()
         }}
         className={`${ui.primaryAction} flex md:inline-flex md:self-start`}
       >

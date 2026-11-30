@@ -210,6 +210,124 @@ describe('LocalImportNotice', () => {
     expect(sent).toEqual([{}])
   })
 
+  describe('a failed import from the choices dialog', () => {
+    const accountLisbon = (): Trip => ({ ...newer(lisbon), destination: 'Lisboa cuenta' })
+
+    /** A session whose next import POST fails as `fault` says. */
+    function failingImportSession(fault: () => void) {
+      let armed = true
+      return createSyncSession({
+        fetch: (input, init) => {
+          const method = input instanceof Request ? input.method : (init?.method ?? 'GET')
+          if (method === 'POST' && armed) {
+            armed = false
+            fault()
+          }
+          return fakeApi.fetch(input, init)
+        },
+        store,
+      })
+    }
+
+    async function chooseAndFail(user: ReturnType<typeof userEvent.setup>, choice: string) {
+      await user.click(await screen.findByRole('button', add))
+      const dialog = await screen.findByRole('dialog', add)
+      await user.click(within(dialog).getByRole('radio', { name: choice }))
+      await user.click(within(dialog).getByRole('button', { name: 'Añadir' }))
+    }
+
+    it('closes the choices, says the retry resends them and retries the saved replace', async () => {
+      const user = userEvent.setup()
+      await session.repository.saveTrip(accountLisbon())
+      session = failingImportSession(() => {
+        fakeApi.failNext(500)
+      })
+      renderNotice()
+      await chooseAndFail(user, 'Reemplazar el actual')
+
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('No se han podido añadir los viajes')
+      expect(alert).toHaveTextContent(strings.sync.writeFailure.server)
+      expect(alert).toHaveTextContent(strings.sync.import.retrySameChoices)
+      // The choices can no longer change: no dialog and no radio to switch to a copy.
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByRole('radio')).toBeNull()
+      const retry = screen.getByRole('button', { name: 'Volver a intentarlo' })
+      expect(retry).toHaveFocus()
+
+      await user.click(retry)
+      await waitFor(() => {
+        expect(onImported).toHaveBeenCalled()
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      const trips = await session.repository.listTrips()
+      expect(trips.map((t) => t.destination).sort()).toEqual(['Lisboa', 'Oporto'])
+    })
+
+    it('retries a saved copy as a copy', async () => {
+      const user = userEvent.setup()
+      await session.repository.saveTrip(accountLisbon())
+      session = failingImportSession(() => {
+        fakeApi.failNext(500)
+      })
+      renderNotice()
+      await chooseAndFail(user, 'Importar como copia')
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        strings.sync.import.retrySameChoices,
+      )
+      await user.click(screen.getByRole('button', { name: 'Volver a intentarlo' }))
+      await waitFor(() => {
+        expect(onImported).toHaveBeenCalled()
+      })
+      const trips = await session.repository.listTrips()
+      expect(trips.map((t) => t.destination).sort()).toEqual(['Lisboa', 'Lisboa cuenta', 'Oporto'])
+    })
+
+    it('decides from a fresh review before reopening anything after a failure', async () => {
+      const user = userEvent.setup()
+      await session.repository.saveTrip(accountLisbon())
+      // The import fails, and so does every read after it, so the review cannot refresh either.
+      let readsDown = false
+      let armed = true
+      session = createSyncSession({
+        fetch: (input, init) => {
+          const method = input instanceof Request ? input.method : (init?.method ?? 'GET')
+          if (method === 'POST' && armed) {
+            armed = false
+            readsDown = true
+            fakeApi.failNext(500)
+          } else if (method === 'GET' && readsDown) {
+            return Promise.resolve(new Response(null, { status: 500 }))
+          }
+          return fakeApi.fetch(input, init)
+        },
+        store,
+      })
+      renderNotice()
+      await chooseAndFail(user, 'Reemplazar el actual')
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No se han podido añadir los viajes',
+      )
+      expect(screen.queryByRole('dialog')).toBeNull()
+
+      // Reads still fail: the button cannot know the saved plan, so it opens no choices.
+      await user.click(screen.getByRole('button', add))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No se han podido añadir los viajes',
+      )
+      expect(screen.queryByRole('dialog')).toBeNull()
+
+      readsDown = false
+      await user.click(screen.getByRole('button', add))
+      await waitFor(() => {
+        expect(onImported).toHaveBeenCalled()
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      const trips = await session.repository.listTrips()
+      expect(trips.map((t) => t.destination).sort()).toEqual(['Lisboa', 'Oporto'])
+    })
+  })
+
   it('renders nothing when every local trip is already in the account', async () => {
     await session.repository.saveTrip(lisbon)
     await session.repository.saveTrip(porto)

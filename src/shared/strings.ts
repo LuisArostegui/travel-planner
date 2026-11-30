@@ -646,6 +646,8 @@ export const strings = {
       confirm: 'Añadir',
       changed:
         'Algún viaje ha cambiado en tu cuenta mientras tanto. Revisa las opciones y vuelve a pulsar «Añadir».',
+      /** After a failed attempt from the choices dialog: its saved plan is resent unchanged. */
+      retrySameChoices: 'Al volver a intentarlo se enviarán las mismas opciones que elegiste.',
     },
   },
   backToTrips: 'Volver a Mis viajes',
