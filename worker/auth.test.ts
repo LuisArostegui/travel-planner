@@ -31,6 +31,7 @@ describe('resolveAccount', () => {
   it.each([
     ['no token', undefined],
     ['expired', () => access.sign('s', { exp: Math.floor(Date.now() / 1000) - 60 })],
+    ['no exp claim', () => access.sign('s', { exp: null })],
     ['wrong audience', () => access.sign('s', { aud: 'other' })],
     ['wrong issuer', () => access.sign('s', { iss: 'https://evil.cloudflareaccess.com' })],
     ['empty sub', () => access.sign('')],

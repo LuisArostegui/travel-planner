@@ -5,7 +5,7 @@ import { SignJWT, exportJWK, generateKeyPair } from 'jose'
 export interface FakeAccess {
   teamDomain: string
   audience: 'test-aud'
-  sign(sub: string, claims?: { exp?: number; aud?: string; iss?: string }): Promise<string>
+  sign(sub: string, claims?: { exp?: number | null; aud?: string; iss?: string }): Promise<string>
   close(): Promise<void>
 }
 
@@ -30,14 +30,16 @@ export async function startFakeAccess(): Promise<FakeAccess> {
     teamDomain,
     audience: 'test-aud',
     sign(sub, claims = {}) {
-      return new SignJWT({})
+      const jwt = new SignJWT({})
         .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
         .setSubject(sub)
         .setIssuer(claims.iss ?? teamDomain)
         .setAudience(claims.aud ?? 'test-aud')
         .setIssuedAt()
-        .setExpirationTime(claims.exp ?? Math.floor(Date.now() / 1000) + 300)
-        .sign(privateKey)
+      // `exp: null` omits the claim, to test that the Worker requires it.
+      if (claims.exp !== null)
+        jwt.setExpirationTime(claims.exp ?? Math.floor(Date.now() / 1000) + 300)
+      return jwt.sign(privateKey)
     },
     close() {
       return new Promise<void>((resolve) => {

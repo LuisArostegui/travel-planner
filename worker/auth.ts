@@ -77,6 +77,7 @@ export async function verifyAccessJwt(
     issuer: config.teamDomain,
     audience: config.audience,
     algorithms: ['RS256'],
+    requiredClaims: ['exp'],
   })
   if (typeof payload.sub !== 'string' || payload.sub === '') throw new MissingSubjectError()
   return payload.sub
