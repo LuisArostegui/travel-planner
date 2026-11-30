@@ -69,8 +69,8 @@ Fixed order, with no fallback to `localStorage`: a misconfigured API shows its e
 
 - [ ] The owner creates the D1 database `travel-planner` and puts its `database_id` in `wrangler.jsonc` in the PR, replacing `00000000-…`.
 - [ ] The owner sets `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`) and `ACCESS_AUD` (the Access application's AUD tag) as Worker variables in the dashboard.
-- [ ] The owner changes the Workers Builds deploy command and checks that the build token can edit D1. Without that the migration fails and stops the deploy.
-- [ ] Check the account's D1 plan limits: an import sends about three statements per trip in one Worker invocation, and the Workers Free plan allows 50 D1 queries per invocation, so importing more than ~15 local trips at once may fail on the free plan. Confirm the plan, or import in smaller batches.
+- [ ] The owner changes the Workers Builds deploy command and checks that the build token can edit D1. Without that the migration fails and stops the deploy. Change the command immediately before merging, and merge nothing else to `main` in between: until the D1 binding is on `main`, any other push would fail its deploy at the migration step. If the merge is postponed, revert the command.
+- [ ] Confirm the account's D1 plan limits, or plan to import in smaller batches: an import sends about three statements per trip in one Worker invocation, and the Workers Free plan allows 50 D1 queries per invocation, so importing more than ~15 local trips at once may fail on the free plan.
 - [ ] Merge only after the steps above, with the owner's authorization.
 - [ ] After the deploy: `curl -sI <URL>/api/trips` gives a `302` to `*.cloudflareaccess.com`. The app loads the account's trips, the local import works, and phone → computer → phone works on the real devices.
 
@@ -94,11 +94,19 @@ npm run test:e2e
 npx wrangler deploy --dry-run
 ```
 
-The dry run packages `dist/` with `wrangler.jsonc` and uploads nothing (`npm run deploy:dry-run` builds first). To try the production routing and headers locally, `npm run preview:worker` serves `dist/` through Wrangler at `http://localhost:8787`, and the same E2E specs run against it:
+The dry run packages `dist/` with `wrangler.jsonc` and uploads nothing (`npm run deploy:dry-run` builds first).
+
+`npm run test:e2e` already covers the API locally: its server (`npm run preview:e2e`) applies the migrations to a local D1 and sets the dev account, so it needs no setup.
+
+To try the production routing and headers by hand, `npm run preview:worker` serves `dist/` through Wrangler at `http://localhost:8787`. It does not apply the D1 migrations, and without `DEV_ACCOUNT_ID` the API answers `500` on localhost. Apply the migrations and copy the dev account first:
 
 ```bash
-BASE_URL=http://localhost:8787 npx playwright test --project=chromium
+npx wrangler d1 migrations apply DB --local
+cp .dev.vars.example .dev.vars
+npm run preview:worker
 ```
+
+The E2E specs can then run against it with `BASE_URL=http://localhost:8787 npx playwright test --project=chromium`. `e2e/sync.spec.ts` is skipped when `BASE_URL` is set, because it needs the local dev account that the default server provides.
 
 ## Checks after each deploy
 

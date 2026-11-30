@@ -27,7 +27,7 @@ npm run dev    # start the dev server at http://localhost:5173
 | `npm run deploy:dry-run` | Build and package the Worker with `wrangler deploy --dry-run` without publishing. |
 | `npm run preview:worker` | Build and serve `dist/` through Wrangler's local Workers runtime (`http://localhost:8787`), with the production SPA fallback and `_headers`. |
 
-For the API locally, copy `.dev.vars.example` to `.dev.vars` (gitignored). It sets `DEV_ACCOUNT_ID`, the local account the Worker uses when the Access variables are not set; the deployed Worker reads `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` from the Cloudflare dashboard instead. See [docs/release.md](docs/release.md).
+For the API locally, copy `.dev.vars.example` to `.dev.vars` (gitignored). It sets `DEV_ACCOUNT_ID`, the local account the Worker uses when the Access variables are not set, and only for requests to `localhost` or `127.0.0.1`; the deployed Worker reads `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` from the Cloudflare dashboard instead. See [docs/release.md](docs/release.md).
 
 ### Continuous integration
 
