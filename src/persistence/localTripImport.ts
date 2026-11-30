@@ -1,0 +1,159 @@
+import { z } from 'zod'
+import {
+  importWriteSchema,
+  localFingerprint,
+  pendingLocalTrips,
+  planImport,
+  tripVersionSchema,
+  type CreateDeps,
+  type Id,
+  type ImportChoice,
+  type Trip,
+  type TripVersion,
+} from '../domain'
+import { DEFAULT_STORAGE_KEY, type KeyValueStore } from './keyValueTripRepository'
+import { parseStoredData } from './storedData'
+import { RepositoryError, type TripRepository } from './TripRepository'
+
+export interface LocalImportReview {
+  /** Local trips not yet in the account. */
+  pending: Trip[]
+  /** The trips the account already has, to detect conflicts by id. */
+  existing: Trip[]
+  /** A previous attempt failed and its saved plan will be resent as it is. */
+  retry: boolean
+}
+
+export type LocalImportResult =
+  { status: 'done'; written: Trip[] } | { status: 'replan'; review: LocalImportReview }
+
+export interface LocalTripImport {
+  review(): Promise<LocalImportReview>
+  run(
+    choices: Readonly<Record<Id, ImportChoice>>,
+    copyName: (name: string) => string,
+  ): Promise<LocalImportResult>
+}
+
+export const importedKey = (accountId: string) => `travel-planner:imported:${accountId}`
+export const importPlanKey = (accountId: string) => `travel-planner:import-plan:${accountId}`
+
+const importedSchema = z.array(tripVersionSchema)
+const planSchema = z.object({
+  fingerprint: z.string(),
+  writes: z.array(importWriteSchema),
+  sources: z.array(tripVersionSchema),
+})
+type SavedPlan = z.infer<typeof planSchema>
+
+export interface LocalTripImportDeps {
+  store: KeyValueStore
+  repository: TripRepository
+  accountId: () => Promise<string>
+  createDeps?: Required<CreateDeps>
+}
+
+function readJson(store: KeyValueStore, key: string): unknown {
+  try {
+    const raw = store.getItem(key)
+    return raw === null || raw === '' ? undefined : (JSON.parse(raw) as unknown)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Imports the trips stored only in this browser (`travel-planner:data`, never written here) into
+ * the account. The plan, with its copy ids, is saved before it is sent, so a retry after a lost
+ * response or a failure resends exactly the same writes and no trip is duplicated.
+ */
+export function createLocalTripImport(deps: LocalTripImportDeps): LocalTripImport {
+  const { store, repository, accountId } = deps
+  const createDeps: Required<CreateDeps> = deps.createDeps ?? {
+    createId: () => crypto.randomUUID(),
+    now: () => new Date(),
+  }
+
+  function readLegacy(): Trip[] {
+    try {
+      const result = parseStoredData(store.getItem(DEFAULT_STORAGE_KEY))
+      return result.ok ? result.data.trips : []
+    } catch {
+      return []
+    }
+  }
+
+  function readImported(account: string): TripVersion[] {
+    const parsed = importedSchema.safeParse(readJson(store, importedKey(account)))
+    return parsed.success ? parsed.data : []
+  }
+
+  function readPlan(account: string): SavedPlan | null {
+    const parsed = planSchema.safeParse(readJson(store, importPlanKey(account)))
+    return parsed.success ? parsed.data : null
+  }
+
+  function dropPlan(account: string): void {
+    store.setItem(importPlanKey(account), '')
+  }
+
+  function versionKey(version: TripVersion): string {
+    return `${version.id}@${version.updatedAt}`
+  }
+
+  async function reviewFor(account: string, legacy: Trip[]): Promise<LocalImportReview> {
+    const existing = await repository.listTrips()
+    const plan = readPlan(account)
+    if (plan !== null && plan.fingerprint === localFingerprint(legacy)) {
+      const sources = new Set(plan.sources.map(versionKey))
+      return { pending: legacy.filter((t) => sources.has(versionKey(t))), existing, retry: true }
+    }
+    const pending = pendingLocalTrips(legacy, existing, readImported(account))
+    return { pending, existing, retry: false }
+  }
+
+  return {
+    async review() {
+      const account = await accountId()
+      return reviewFor(account, readLegacy())
+    },
+
+    async run(choices, copyName) {
+      const account = await accountId()
+      const legacy = readLegacy()
+      let plan = readPlan(account)
+
+      if (plan !== null && plan.fingerprint !== localFingerprint(legacy)) {
+        dropPlan(account)
+        return { status: 'replan', review: await reviewFor(account, legacy) }
+      }
+
+      if (plan === null) {
+        const existing = await repository.listTrips()
+        const pending = pendingLocalTrips(legacy, existing, readImported(account))
+        const writes = planImport(existing, pending, choices, createDeps, copyName)
+        plan = {
+          fingerprint: localFingerprint(legacy),
+          writes,
+          sources: pending.map(({ id, updatedAt }) => ({ id, updatedAt })),
+        }
+        store.setItem(importPlanKey(account), JSON.stringify(plan))
+      }
+
+      try {
+        await repository.importTrips(plan.writes)
+      } catch (error) {
+        if (error instanceof RepositoryError && error.code === 'conflict') {
+          dropPlan(account)
+          return { status: 'replan', review: await reviewFor(account, legacy) }
+        }
+        throw error
+      }
+
+      const imported = [...readImported(account), ...plan.sources]
+      store.setItem(importedKey(account), JSON.stringify(imported))
+      dropPlan(account)
+      return { status: 'done', written: plan.writes.map((write) => write.trip) }
+    },
+  }
+}
