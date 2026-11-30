@@ -80,6 +80,27 @@ describe('refresh on return', () => {
     expect((await repo.getTrip(lisbon.id))?.destination).toBe('Lisboa remota')
   })
 
+  it('Deshacer after a refresh adopted a newer version does not overwrite it', async () => {
+    const withStays = lisbonTrip({ stays: true })
+    const repo = await repositoryWith([withStays])
+    const { user } = renderAt(`/trips/${withStays.id}`, repo)
+    const day4 = await dayRegion(4)
+    await user.click(within(day4).getByRole('button', { name: /Salida · Hotel Alfama/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Hotel Alfama' })
+    await user.click(within(sheet).getByRole('button', { name: 'Borrar estancia' }))
+    expect(await screen.findByText('Estancia borrada')).toBeVisible()
+    const saved = await repo.getTrip(withStays.id)
+    if (!saved) throw new Error('trip missing')
+    await repo.saveTrip(remoteEdit(saved, { destination: 'Lisboa remota' }))
+    fireVisible()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lisboa remota' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Deshacer' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido deshacer')
+    const stored = await repo.getTrip(withStays.id)
+    expect(stored?.destination).toBe('Lisboa remota')
+    expect(stored?.stays).toHaveLength(1)
+  })
+
   it('the edit trip form is not refreshed and its save reports stale', async () => {
     const repo = await repositoryWith([lisbon])
     const { user } = renderAt(`/trips/${lisbon.id}/edit`, repo)

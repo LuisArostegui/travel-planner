@@ -109,7 +109,7 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   const refresh = useRefreshOnReturn()
   // A newer version is adopted only when nothing is being edited: no form or dialog is open and no
   // text field in the page has focus (D-94). Read when the refresh starts and when it arrives.
-  const { trip, pending, write } = useTripWrites(loaded, {
+  const { trip, pending, write, adopted } = useTripWrites(loaded, {
     refresh,
     hold: () =>
       panel !== null ||
@@ -247,7 +247,11 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   }
 
   /** Shows a notice; "Cerrar aviso" later returns focus to where it is now. */
+  // Newer versions adopted when the current notice was shown: its "Deshacer" holds copies of the
+  // older version and must not be applied over a version adopted since.
+  const noticeAdopted = useRef(0)
   function showNotice(next: Notice) {
+    noticeAdopted.current = adopted
     setNotice({ returnFocus: document.activeElement as HTMLElement | null, ...next })
   }
 
@@ -355,6 +359,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   }
 
   async function undo({ apply, focus, tab: home }: NonNullable<Notice['undo']>) {
+    if (noticeAdopted.current !== adopted) {
+      showNotice({ text: strings.notice.undoFailed, tone: 'error' })
+      return
+    }
     let next: Trip
     try {
       next = apply(trip)

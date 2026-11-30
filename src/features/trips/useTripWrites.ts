@@ -32,11 +32,14 @@ export function useTripWrites(
   trip: Trip
   pending: boolean
   write: (next: Trip) => Promise<WriteResult>
+  /** Counts the newer versions adopted from a refresh, so callers can drop what was built on the old one. */
+  adopted: number
 } {
   const repository = useTripRepository()
   const { status } = useContext(SyncContext)
   const [trip, setTrip] = useState(initial)
   const [pending, setPending] = useState(false)
+  const [adopted, setAdopted] = useState(0)
   const current = useRef(initial)
   const busy = useRef(false)
   const writes = useRef(0)
@@ -77,6 +80,7 @@ export function useTripWrites(
         if (latest.updatedAt === current.current.updatedAt) return
         current.current = latest
         setTrip(latest)
+        setAdopted((n) => n + 1)
       },
       () => {},
     )
@@ -113,5 +117,5 @@ export function useTripWrites(
     }
   }
 
-  return { trip, pending, write }
+  return { trip, pending, write, adopted }
 }
