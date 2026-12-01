@@ -67,14 +67,14 @@ There is no manual deploy script: production changes only through `main`. CI (`.
 
 Fixed order, with no fallback to `localStorage`: a misconfigured API shows its error instead of silently keeping trips on the device.
 
-- [ ] The owner creates the D1 database `travel-planner` and puts its `database_id` in `wrangler.jsonc` in the PR, replacing `00000000-…`.
-- [ ] The owner sets `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`) and `ACCESS_AUD` (the Access application's AUD tag) as Worker variables in the dashboard.
-- [ ] The owner changes the Workers Builds deploy command and checks that the build token can edit D1. Without that the migration fails and stops the deploy. Change the command immediately before merging, and merge nothing else to `main` in between: until the D1 binding is on `main`, any other push would fail its deploy at the migration step. If the merge is postponed, revert the command.
+- [x] The owner creates the D1 database `travel-planner` and puts its `database_id` in `wrangler.jsonc` in the PR, replacing `00000000-…`. Done 2026-12-01.
+- [x] The owner sets `ACCESS_TEAM_DOMAIN` (`https://<team>.cloudflareaccess.com`) and `ACCESS_AUD` (the Access application's AUD tag) as Worker variables in the dashboard. Done 2026-12-01. The dashboard blocked runtime variables on a static-assets-only Worker, so both live in Settings → Builds → Variables and secrets and the deploy command passes them with `--var` (below). The team domain must include `https://`: without it the Worker answers `500` to every signed-in API call.
+- [x] The owner changes the Workers Builds deploy command and checks that the build token can edit D1. Done 2026-12-01, with `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy --var "ACCESS_TEAM_DOMAIN:$ACCESS_TEAM_DOMAIN" --var "ACCESS_AUD:$ACCESS_AUD"`. Without that the migration fails and stops the deploy. Change the command immediately before merging, and merge nothing else to `main` in between: until the D1 binding is on `main`, any other push would fail its deploy at the migration step. If the merge is postponed, revert the command.
 - D1 plan limits: no action needed. A `db.batch()` call counts as one query against the per-invocation limit, whatever its statement count (Cloudflare D1 limits, "Batch limits"), so an import is a few queries whatever its number of trips. Per-statement limits still apply (SQL statement length, bound parameters per query, row size); the statements are short, bind at most five parameters, and each trip row stays below `MAX_TRIP_BYTES` (1 MB).
-- [ ] Merge only after the steps above, with the owner's authorization.
-- [ ] After the deploy: `curl -sI <URL>/api/trips` gives a `302` to `*.cloudflareaccess.com`. The app loads the account's trips, the local import works, and phone → computer → phone works on the real devices.
+- [x] Merge only after the steps above, with the owner's authorization. PR #26 merged as `170e1b6`; Workers Build applied migrations `0001` and `0002` and deployed it at 100 %.
+- [x] After the deploy: `curl -sI <URL>/api/trips` gives a `302` to `*.cloudflareaccess.com`. The app loads the account's trips, the local import works, and phone → computer → phone works on the real devices. Checked 2026-12-01: `302` without a session, `/api/me` returns `accountId` when signed in, and the owner confirmed sync between iPhone and computer and offline reading on the iPhone. The local import was not checked separately (pending below).
 
-Manual checks still pending (carried over, not done): the MVP checks on a physical iPhone (TP-16/TP-18), the VoiceOver pass on the trip checklist (TP-26), and for TP-27 the real-device round trip through Access and the expired session in the home-screen app.
+Manual checks still pending (carried over, not done): the MVP checks on a physical iPhone (TP-16/TP-18), the VoiceOver pass on the trip checklist (TP-26), and for TP-27 the save error in airplane mode, the local import with real device data, and the expired session in the home-screen app. The real-device round trip through Access passed on 2026-12-01.
 
 ## Local checks before merging to main
 
