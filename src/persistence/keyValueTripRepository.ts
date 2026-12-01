@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { tripSchema, type Id, type ImportWrite, type Trip } from '../domain'
+import {
+  alreadyApplied,
+  guardFailure,
+  tripSchema,
+  type Id,
+  type ImportWrite,
+  type Trip,
+} from '../domain'
 import {
   emptyStoredData,
   parseStoredData,
@@ -8,7 +15,7 @@ import {
 } from './storedData'
 import {
   RepositoryError,
-  type ConflictReason,
+  type ImportOptions,
   type TripRepository,
   type WriteOptions,
 } from './TripRepository'
@@ -37,6 +44,13 @@ export function lastExportKey(key: string): string {
   return `${key}:last-export`
 }
 
+/** Holds the ids of the imports already stored (`ImportOptions`), beside the main document. */
+export function importReceiptsKey(key: string): string {
+  return `${key}:import-receipts`
+}
+
+const importReceiptsSchema = z.array(z.uuid())
+
 const MAX_COPY_KEY_ATTEMPTS = 5
 
 function isQuotaError(cause: unknown): boolean {
@@ -52,16 +66,10 @@ function isQuotaError(cause: unknown): boolean {
 
 /** Throws `conflict` when the stored trip is not in the state the caller expected. */
 function check(data: StoredData, id: Id, expected: string | null | undefined): void {
-  if (expected === undefined) return
-  const stored = data.trips.find((trip) => trip.id === id)
-  let reason: ConflictReason | undefined
-  if (expected === null) {
-    if (stored) reason = 'exists'
-  } else if (!stored) {
-    reason = 'gone'
-  } else if (stored.updatedAt !== expected) {
-    reason = 'stale'
-  }
+  const reason = guardFailure(
+    data.trips.find((trip) => trip.id === id),
+    expected,
+  )
   if (reason)
     throw new RepositoryError('conflict', `Stored trip is not as expected: ${reason}`, { reason })
 }
@@ -87,6 +95,17 @@ export function createKeyValueTripRepository(
     const copyKey = readItem(setAsideMarkerKey(key))
     if (copyKey === null || !copyKey.startsWith(`${key}:damaged-`)) return null
     return readItem(copyKey) === raw ? copyKey : null
+  }
+
+  /** Receipts of stored imports; an unreadable record counts as none. */
+  function readReceipts(): string[] {
+    try {
+      const raw = readItem(importReceiptsKey(key))
+      const parsed = importReceiptsSchema.safeParse(raw === null ? [] : JSON.parse(raw))
+      return parsed.success ? parsed.data : []
+    } catch {
+      return []
+    }
   }
 
   function read(): StoredData {
@@ -177,26 +196,51 @@ export function createKeyValueTripRepository(
       })
     },
 
-    importTrips(writes: readonly ImportWrite[]) {
+    importTrips(writes: readonly ImportWrite[], options?: ImportOptions) {
       return Promise.resolve().then(() => {
-        const parsed = writes.map(({ trip }) => {
-          const result = tripSchema.safeParse(trip)
+        const importId = options?.importId
+        if (importId !== undefined && !z.uuid().safeParse(importId).success) {
+          throw new RepositoryError('invalid-trip', 'The import id is not a uuid')
+        }
+        const receipts = readReceipts()
+        if (importId !== undefined && receipts.includes(importId)) return
+        const parsed = writes.map((importWrite) => {
+          const result = tripSchema.safeParse(importWrite.trip)
           if (!result.success) throw new RepositoryError('invalid-trip', result.error.message)
-          return result.data
+          return { trip: result.data, expectedUpdatedAt: importWrite.expectedUpdatedAt }
         })
         // Guards are checked against one read, so two writes for one id would both pass.
-        if (new Set(parsed.map((trip) => trip.id)).size !== parsed.length) {
+        if (new Set(parsed.map(({ trip }) => trip.id)).size !== parsed.length) {
           throw new RepositoryError('invalid-trip', 'Duplicate trip ids in one import')
         }
         const data = read()
-        for (const { trip, expectedUpdatedAt } of writes) check(data, trip.id, expectedUpdatedAt)
-        const trips = [...data.trips]
-        for (const trip of parsed) {
-          const index = trips.findIndex((t) => t.id === trip.id)
-          if (index === -1) trips.push(trip)
-          else trips[index] = trip
+        // A write already applied (same stored version) is skipped, so a repeated import succeeds.
+        const pending = parsed.filter(
+          (importWrite) =>
+            !alreadyApplied(
+              data.trips.find((t) => t.id === importWrite.trip.id),
+              importWrite,
+            ),
+        )
+        for (const { trip, expectedUpdatedAt } of pending) check(data, trip.id, expectedUpdatedAt)
+        if (pending.length > 0) {
+          const trips = [...data.trips]
+          for (const { trip } of pending) {
+            const index = trips.findIndex((t) => t.id === trip.id)
+            if (index === -1) trips.push(trip)
+            else trips[index] = trip
+          }
+          write({ ...data, trips })
         }
-        write({ ...data, trips })
+        // Written after the trips, so a receipt never stands for an import that was not stored.
+        // Best effort: without it a retry is checked against the guards again.
+        if (importId !== undefined) {
+          try {
+            store.setItem(importReceiptsKey(key), JSON.stringify([...receipts, importId]))
+          } catch {
+            // Storage refused the receipt; the trips are stored.
+          }
+        }
       })
     },
 

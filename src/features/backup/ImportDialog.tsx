@@ -21,8 +21,8 @@ import { ImportAlert } from './ImportAlert'
 const copy = strings.backup
 
 /** A conflict has its own copy; storage problems reuse the shared texts. */
-function failureText(error: unknown): string {
-  if (error instanceof RepositoryError && error.code === 'conflict') return copy.conflict
+function failureText(error: unknown, conflictText: string): string {
+  if (error instanceof RepositoryError && error.code === 'conflict') return conflictText
   return writeFailureText(error, '', copy.invalid)
 }
 
@@ -39,9 +39,19 @@ export function ImportDialog({
   existing,
   onClose,
   onImported,
+  title = copy.dialogTitle,
+  confirmLabel = copy.confirm,
+  conflictText = copy.conflict,
+  submit: customSubmit,
 }: {
   trips: readonly Trip[]
   existing: readonly Trip[]
+  /** Overrides for other imports (local trips into the account); the defaults are TP-15's. */
+  title?: string
+  confirmLabel?: string
+  conflictText?: string
+  /** Replaces the default write; resolves with the written trips, rejects like the repository. */
+  submit?: (choices: Record<Id, ImportChoice>) => Promise<Trip[]>
   onClose: () => void
   onImported: (written: Trip[]) => void
 }) {
@@ -73,17 +83,27 @@ export function ImportDialog({
     setFailure(null)
     let written: Trip[] | null = null
     try {
-      const writes = planImport(
-        existing,
-        trips,
-        choices,
-        { createId, now: () => new Date() },
-        copy.copyName,
-      )
-      await repository.importTrips(writes)
-      written = writes.map((write) => write.trip)
+      if (customSubmit) {
+        // Only the choices for trips that conflict now; earlier picks for others are stale.
+        const current: Record<Id, ImportChoice> = {}
+        for (const trip of conflicts) {
+          const choice = choices[trip.id]
+          if (choice) current[trip.id] = choice
+        }
+        written = await customSubmit(current)
+      } else {
+        const writes = planImport(
+          existing,
+          trips,
+          choices,
+          { createId, now: () => new Date() },
+          copy.copyName,
+        )
+        await repository.importTrips(writes)
+        written = writes.map((write) => write.trip)
+      }
     } catch (error) {
-      if (mounted.current) setFailure(failureText(error))
+      if (mounted.current) setFailure(failureText(error, conflictText))
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(false)
@@ -120,7 +140,7 @@ export function ImportDialog({
           tabIndex={-1}
           className="font-display text-card text-balance wrap-anywhere"
         >
-          {copy.dialogTitle}
+          {title}
         </h2>
         <p className="tabular-nums">{copy.summary(importSummary(trips))}</p>
 
@@ -178,7 +198,7 @@ export function ImportDialog({
             disabled={busy}
             className={`${ui.primaryAction} flex md:inline-flex`}
           >
-            {copy.confirm}
+            {confirmLabel}
           </button>
           <button
             type="button"

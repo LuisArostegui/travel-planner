@@ -9,11 +9,13 @@ import { RepositoryError, type TripRepository } from './TripRepository'
  */
 export function describeTripRepositoryContract(
   name: string,
-  setup: () => { repository: TripRepository; corruptStorage: () => void },
+  setup: () => { repository: TripRepository; corruptStorage?: () => void },
+  options: { localDocument?: boolean } = {},
 ) {
+  const localDocument = options.localDocument ?? true
   describe(`${name} fulfils the TripRepository contract`, () => {
     let repository: TripRepository
-    let corruptStorage: () => void
+    let corruptStorage: (() => void) | undefined
     let lisbon: Trip
     let porto: Trip
 
@@ -75,8 +77,8 @@ export function describeTripRepositoryContract(
       await expect(repository.listTrips()).resolves.toEqual([])
     })
 
-    it('reports corrupt stored data and refuses to overwrite it', async () => {
-      corruptStorage()
+    it.runIf(localDocument)('reports corrupt stored data and refuses to overwrite it', async () => {
+      corruptStorage?.()
 
       await expect(repository.listTrips()).rejects.toBeInstanceOf(RepositoryError)
       await expect(repository.listTrips()).rejects.toMatchObject({ code: 'corrupt-data' })
@@ -146,7 +148,11 @@ export function describeTripRepositoryContract(
 
     it('imports new trips and replaces a guarded one in one call', async () => {
       await repository.saveTrip(lisbon)
-      const replaced = { ...lisbon, destination: 'Lisboa centro' }
+      const replaced = {
+        ...lisbon,
+        destination: 'Lisboa centro',
+        updatedAt: '2026-03-05T00:00:00.000Z',
+      }
 
       await repository.importTrips([
         { trip: replaced, expectedUpdatedAt: lisbon.updatedAt },
@@ -165,7 +171,7 @@ export function describeTripRepositoryContract(
         repository.importTrips([
           { trip: porto, expectedUpdatedAt: null },
           {
-            trip: { ...lisbon, destination: 'Otro' },
+            trip: { ...lisbon, destination: 'Otro', updatedAt: '2026-03-06T00:00:00.000Z' },
             expectedUpdatedAt: '2000-01-01T00:00:00.000Z',
           },
           { trip: extra, expectedUpdatedAt: null },
@@ -190,7 +196,10 @@ export function describeTripRepositoryContract(
       await expect(
         repository.importTrips([
           { trip: porto, expectedUpdatedAt: null },
-          { trip: { ...lisbon, destination: 'Otro' }, expectedUpdatedAt: null },
+          {
+            trip: { ...lisbon, destination: 'Otro', updatedAt: '2026-03-06T00:00:00.000Z' },
+            expectedUpdatedAt: null,
+          },
         ]),
       ).rejects.toMatchObject({ code: 'conflict', reason: 'exists' })
       await expect(repository.listTrips()).resolves.toEqual([lisbon])
@@ -206,6 +215,77 @@ export function describeTripRepositoryContract(
       await expect(repository.listTrips()).resolves.toEqual([])
     })
 
+    it('an import repeated after it was applied succeeds and stores each trip once', async () => {
+      await repository.saveTrip(lisbon)
+      const replaced = {
+        ...lisbon,
+        destination: 'Lisboa centro',
+        updatedAt: '2026-03-05T00:00:00.000Z',
+      }
+      const writes = [
+        { trip: replaced, expectedUpdatedAt: lisbon.updatedAt },
+        { trip: porto, expectedUpdatedAt: null },
+      ]
+      await repository.importTrips(writes)
+      await expect(repository.importTrips(writes)).resolves.toBeUndefined()
+      await expect(repository.listTrips()).resolves.toEqual([replaced, porto])
+    })
+
+    it('a repeated import still rejects a different version as a conflict', async () => {
+      await repository.saveTrip(porto)
+      await expect(
+        repository.importTrips([
+          { trip: { ...porto, updatedAt: '2026-05-01T00:00:00.000Z' }, expectedUpdatedAt: null },
+        ]),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'exists' })
+    })
+
+    it('a second replacement of the same version with the same stamp but other content rejects conflict stale', async () => {
+      await repository.saveTrip(lisbon)
+      const stamp = '2026-03-05T00:00:00.000Z'
+      const first = { ...lisbon, destination: 'Lisboa centro', updatedAt: stamp }
+      const second = { ...lisbon, destination: 'Lisboa Belém', updatedAt: stamp }
+      await repository.importTrips([{ trip: first, expectedUpdatedAt: lisbon.updatedAt }])
+      await expect(
+        repository.importTrips([{ trip: second, expectedUpdatedAt: lisbon.updatedAt }]),
+      ).rejects.toMatchObject({ code: 'conflict', reason: 'stale' })
+      await expect(repository.listTrips()).resolves.toEqual([first])
+    })
+
+    it('an import repeated with its importId succeeds without writing, even after an edit', async () => {
+      const importId = '00000000-0000-4000-8000-00000000abcd'
+      await repository.importTrips([{ trip: porto, expectedUpdatedAt: null }], { importId })
+      const edited = {
+        ...porto,
+        destination: 'Oporto editado',
+        updatedAt: '2026-07-01T00:00:00.000Z',
+      }
+      await repository.saveTrip(edited, { expectedUpdatedAt: porto.updatedAt })
+      await expect(
+        repository.importTrips([{ trip: porto, expectedUpdatedAt: null }], { importId }),
+      ).resolves.toBeUndefined()
+      await expect(repository.getTrip(porto.id)).resolves.toEqual(edited)
+    })
+
+    it('a refused import records no receipt, so its retry is checked again', async () => {
+      const importId = '00000000-0000-4000-8000-00000000abce'
+      await repository.saveTrip(porto)
+      const writes = [
+        {
+          trip: { ...porto, destination: 'Otro', updatedAt: '2026-07-01T00:00:00.000Z' },
+          expectedUpdatedAt: null,
+        },
+      ]
+      await expect(repository.importTrips(writes, { importId })).rejects.toMatchObject({
+        code: 'conflict',
+        reason: 'exists',
+      })
+      await expect(repository.importTrips(writes, { importId })).rejects.toMatchObject({
+        code: 'conflict',
+        reason: 'exists',
+      })
+    })
+
     it('remembers the last export time', async () => {
       await expect(repository.lastExportAt()).resolves.toBeNull()
 
@@ -214,8 +294,8 @@ export function describeTripRepositoryContract(
       await expect(repository.lastExportAt()).resolves.toBe('2026-11-27T10:00:00.000Z')
     })
 
-    it('sets damaged data aside and starts empty', async () => {
-      corruptStorage()
+    it.runIf(localDocument)('sets damaged data aside and starts empty', async () => {
+      corruptStorage?.()
 
       await expect(repository.setAsideDamagedData()).resolves.toEqual({
         key: expect.any(String) as string,

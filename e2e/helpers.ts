@@ -1,4 +1,27 @@
-import { expect, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test'
+
+export { expect }
+
+/** Puts a browser context in the dev account `id`; local `wrangler dev` reads it from this cookie. */
+export async function joinAccount(context: BrowserContext, id: string): Promise<void> {
+  await context.addCookies([{ name: 'tp-dev-account', value: id, domain: 'localhost', path: '/' }])
+}
+
+/**
+ * Every test gets its own account, so tests that share one local D1 never see each other's trips.
+ * Contexts a test creates itself join it with `joinAccount`.
+ */
+export const test = base.extend<{ account: string }>({
+  account: [
+    async ({ context }, use) => {
+      const id = randomUUID()
+      await joinAccount(context, id)
+      await use(id)
+    },
+    { auto: true },
+  ],
+})
 
 /** Every test runs at this local time: the trip is 10-12 June, so it is "upcoming". */
 export const FIXED_NOW = new Date('2026-06-01T10:00:00')

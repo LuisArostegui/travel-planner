@@ -653,9 +653,9 @@ describe('another tab changed the trip', () => {
     await user.click(save())
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Este viaje ha cambiado en otra pestaña')
+    expect(alert).toHaveTextContent('Este viaje ha cambiado en otro dispositivo o pestaña')
     expect(alert).toHaveTextContent(
-      'No hemos guardado tus cambios para no pisar los de la otra pestaña. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
+      'No hemos guardado tus cambios para no pisar los que se hicieron allí. Recarga el viaje para ver la versión actual y vuelve a hacerlos.',
     )
     expect(saveTrip).toHaveBeenCalledTimes(1)
     expect(await stored(real, trip.id)).toStrictEqual(theirs)
@@ -686,7 +686,9 @@ describe('another tab changed the trip', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Este viaje ya no existe')
-    expect(alert).toHaveTextContent('Se ha borrado en otra pestaña. No hemos guardado tus cambios.')
+    expect(alert).toHaveTextContent(
+      'Se ha borrado en otro dispositivo o pestaña. No hemos guardado tus cambios.',
+    )
     expect(within(alert).getByRole('link', { name: 'Ir a Mis viajes' })).toHaveAttribute(
       'href',
       '/',

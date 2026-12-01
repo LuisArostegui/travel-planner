@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { strings } from '../shared/strings'
 import { ui } from '../shared/ui'
 import { OfflineNotice } from './OfflineNotice'
+import { SessionExpiredNotice } from './SessionExpiredNotice'
 import { UpdatePrompt } from './UpdatePrompt'
 
 function RouteMark() {
@@ -70,6 +71,7 @@ export function AppLayout() {
       </header>
       <div className={ui.page}>
         <OfflineNotice />
+        <SessionExpiredNotice />
         <UpdatePrompt />
       </div>
       <main

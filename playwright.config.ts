@@ -23,9 +23,12 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+          // The Worker with a local D1 serves the built app and /api on one origin, as in production.
+          command: 'npm run build && npm run preview:e2e',
           url: baseURL,
-          reuseExistingServer: !process.env.CI,
+          // Never reuse: a leftover `vite preview` on this port would answer 200 for the page and
+          // for /api/me (SPA fallback), so a readiness check cannot tell it from the Worker.
+          reuseExistingServer: false,
           timeout: 180_000,
         },
         // Simulated Cloudflare Access in front of the preview, for e2e/session.spec.ts (TP-18).

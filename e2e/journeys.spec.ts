@@ -1,6 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
-import { addActivity, createTrip, exportTrip, fixClock } from './helpers.ts'
+import type { Page } from '@playwright/test'
+import {
+  addActivity,
+  createTrip,
+  exportTrip,
+  expect,
+  fixClock,
+  joinAccount,
+  test,
+} from './helpers.ts'
 
 const TRIP = { destination: 'Lisboa', start: '2026-06-10', end: '2026-06-12' }
 
@@ -51,6 +60,8 @@ const EXTRAS = {
 
 /** Phones show one trip section at a time from a bottom tab bar; desktop shows them all. */
 async function openSection(page: Page, name: 'Ruta' | 'Ideas' | 'Info'): Promise<void> {
+  // The trip loads from the account, so the tab bar only exists once the page has its heading.
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
   const tab = page.getByRole('navigation', { name: 'Secciones del viaje' }).getByRole('button', {
     name,
   })
@@ -85,7 +96,9 @@ async function planExtras(page: Page): Promise<void> {
     await page.getByRole('button', { name: 'Añadir tarea' }).click()
     await expect(page.getByRole('checkbox', { name: task })).toBeVisible()
   }
-  await page.getByRole('checkbox', { name: EXTRAS.tasks.done }).check()
+  // The checkbox follows the saved state, so wait for it instead of expecting an instant change.
+  await page.getByRole('checkbox', { name: EXTRAS.tasks.done }).click()
+  await expect(page.getByRole('checkbox', { name: EXTRAS.tasks.done })).toBeChecked()
 
   await openSection(page, 'Ruta')
   await page
@@ -168,8 +181,10 @@ test('backup: export then import into clean storage reproduces the trip', async 
     expect(saved[key]).toHaveLength(key === 'checklist' ? 2 : 1)
 
   // A new context starts with empty storage, as a second device or a cleared browser would.
+  // It gets its own new account, so it is a second, empty one.
   const fresh = await browser.newContext(test.info().project.use)
   try {
+    await joinAccount(fresh, randomUUID())
     const other = await fresh.newPage()
     await fixClock(other)
     await other.goto('/')

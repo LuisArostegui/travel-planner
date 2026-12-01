@@ -2,15 +2,19 @@ import { createKeyValueTripRepository, type KeyValueStore } from './keyValueTrip
 import type { TripRepository } from './TripRepository'
 
 /**
- * The app's repository over `window.localStorage`. Access goes through functions, so a
- * browser that blocks storage surfaces as a `RepositoryError` instead of crashing on load.
+ * `window.localStorage` behind functions, so a browser that blocks storage surfaces as an error
+ * from the adapter that uses it instead of crashing on load.
  */
-export function createBrowserTripRepository(): TripRepository {
-  const store: KeyValueStore = {
+export function browserKeyValueStore(): KeyValueStore {
+  return {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => {
       window.localStorage.setItem(key, value)
     },
   }
-  return createKeyValueTripRepository(store)
+}
+
+/** The legacy repository over `window.localStorage`. */
+export function createBrowserTripRepository(): TripRepository {
+  return createKeyValueTripRepository(browserKeyValueStore())
 }

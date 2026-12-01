@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { useTripRepository } from '../../app/repositoryContext'
 import { isTripId } from '../../domain'
@@ -26,6 +26,16 @@ function LoadedTrip({ tripId }: { tripId: string }) {
   const [reloads, setReloads] = useState(0)
   const trip = useLoad(`trip:${tripId}:${String(reloads)}`, () => repository.getTrip(tripId))
   const refocus = useRef(false)
+  // A refresh found the trip deleted elsewhere. Focus follows to the not-found heading only when
+  // it was on the page that went away.
+  const [gone, setGone] = useState<{ hadFocus: boolean } | null>(null)
+  const onGone = useCallback(() => {
+    setGone({ hadFocus: document.activeElement?.closest('main') != null })
+  }, [])
+
+  useEffect(() => {
+    if (gone?.hadFocus) document.querySelector<HTMLElement>('main h1')?.focus()
+  }, [gone])
 
   useEffect(() => {
     // The reload button unmounted with the old itinerary.
@@ -44,11 +54,12 @@ function LoadedTrip({ tripId }: { tripId: string }) {
 
   if (trip.status === 'loading') return <LoadingMessage>{strings.trip.loading}</LoadingMessage>
   if (trip.status === 'error') return <TripLoadError error={trip.error} />
-  if (!trip.data) return <TripNotFound />
+  if (!trip.data || gone) return <TripNotFound />
   return (
     <TripItinerary
       key={reloads}
       trip={trip.data}
+      onGone={onGone}
       onReload={() => {
         refocus.current = true
         setReloads((n) => n + 1)

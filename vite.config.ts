@@ -41,25 +41,46 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Always from the network (TP-18): /sign-in, so Cloudflare Access can ask to sign in, and
         // Cloudflare's own /cdn-cgi/ paths, where Access completes the sign-in and sets its cookie.
-        navigateFallbackDenylist: [/^\/sign-in(\.html)?$/, /^\/cdn-cgi\//],
+        navigateFallbackDenylist: [/^\/sign-in(\.html)?$/, /^\/cdn-cgi\//, /^\/api\//],
         globIgnores: ['**/node_modules/**', 'sign-in.html'],
         cleanupOutdatedCaches: true,
       },
     }),
   ],
+  server: {
+    proxy: { '/api': 'http://localhost:8787' },
+  },
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
     // Playwright owns e2e/ (TP-16); Vitest would otherwise collect its *.spec.ts files.
     exclude: [...configDefaults.exclude, 'e2e/**'],
-    // The virtual module only exists in the Vite build; tests control it through a stub.
-    alias: {
-      'virtual:pwa-register/react': fileURLToPath(
-        new URL('./src/test/pwaRegisterStub.ts', import.meta.url),
-      ),
-    },
-    restoreMocks: true,
-    // A fixed non-UTC zone, so local-date tests catch UTC mistakes on CI (which runs in UTC).
-    env: { TZ: 'Pacific/Auckland' },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'app',
+          include: ['src/**/*.test.{ts,tsx}'],
+          environment: 'jsdom',
+          setupFiles: ['./src/test/setup.ts'],
+          // The virtual module only exists in the Vite build; tests control it through a stub.
+          alias: {
+            'virtual:pwa-register/react': fileURLToPath(
+              new URL('./src/test/pwaRegisterStub.ts', import.meta.url),
+            ),
+          },
+          restoreMocks: true,
+          // A fixed non-UTC zone, so local-date tests catch UTC mistakes on CI (which runs in UTC).
+          env: { TZ: 'Pacific/Auckland' },
+        },
+      },
+      {
+        test: {
+          name: 'worker',
+          include: ['worker/**/*.test.ts'],
+          environment: 'node',
+          testTimeout: 30_000,
+          hookTimeout: 120_000,
+        },
+      },
+    ],
   },
 })

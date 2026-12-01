@@ -92,11 +92,7 @@ describe('delete trip section', () => {
       'Se borrarán 4 actividades, 2 estancias, 1 idea, 1 nota y 1 contacto.',
     )
     expect(within(dialog).getByText('12–16 de marzo de 2026')).toBeVisible()
-    expect(
-      within(dialog).getByText(
-        'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.',
-      ),
-    ).toBeVisible()
+    expect(within(dialog).getByText('Podrás deshacerlo durante 10 segundos.')).toBeVisible()
   })
 
   it('an empty undated trip says it has nothing inside', async () => {
@@ -334,7 +330,7 @@ describe('another tab changed the trip', () => {
 
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent('Este viaje ya no existe')
-    expect(alert).toHaveTextContent('Se ha borrado en otra pestaña.')
+    expect(alert).toHaveTextContent('Se ha borrado en otro dispositivo o pestaña.')
     expect(within(alert).getByRole('link', { name: 'Ir a Mis viajes' })).toHaveAttribute(
       'href',
       '/',
@@ -354,7 +350,7 @@ describe('another tab changed the trip', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Borrar viaje' }))
 
     const alert = await within(dialog).findByRole('alert')
-    expect(alert).toHaveTextContent('El viaje ha cambiado en otra pestaña')
+    expect(alert).toHaveTextContent('El viaje ha cambiado en otro dispositivo o pestaña')
     expect(alert).toHaveTextContent(
       'No lo hemos borrado. Recarga el viaje para ver la versión actual antes de borrarlo.',
     )
@@ -431,10 +427,8 @@ describe('time limit for undoing', () => {
     expect(noLimit(dialog)).toHaveAccessibleDescription(
       'Solo hay un «Deshacer» a la vez: si borras otro viaje o recargas la página, este ya no se podrá recuperar.',
     )
-    const limited =
-      'Podrás deshacerlo durante 10 segundos. Tus viajes solo se guardan en este navegador.'
-    const unlimited =
-      'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.'
+    const limited = 'Podrás deshacerlo durante 10 segundos.'
+    const unlimited = 'Podrás deshacerlo hasta que cierres el aviso.'
     expect(within(dialog).getByText(limited)).toBeVisible()
 
     await user.click(noLimit(dialog))
@@ -459,11 +453,7 @@ describe('time limit for undoing', () => {
     await repository.saveTrip(trip)
     const again = await openDialog(user)
     expect(noLimit(again)).toBeChecked()
-    expect(
-      within(again).getByText(
-        'Podrás deshacerlo hasta que cierres el aviso. Tus viajes solo se guardan en este navegador.',
-      ),
-    ).toBeVisible()
+    expect(within(again).getByText('Podrás deshacerlo hasta que cierres el aviso.')).toBeVisible()
   })
 })
 

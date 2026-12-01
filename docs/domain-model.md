@@ -94,7 +94,7 @@ Every operation is asynchronous, even over synchronous storage, so IndexedDB or 
 
 Without `options` a write is unguarded. With `expectedUpdatedAt` the adapter compares the stored trip first and refuses the write when it differs. `setAsideDamagedData` resolves the new key, or `null` when nothing is stored, the data is readable or it comes from a newer version; nothing is touched then.
 
-`importTrips` takes one `ImportWrite` (`{ trip, expectedUpdatedAt }`, guarded as in `WriteOptions`) per trip. It validates every trip, checks every guard against one read and writes the whole collection once, so any `invalid-trip`, `conflict` or `write-failed` leaves the stored data untouched. `recordExport` never rejects: a refused write only keeps the previous time.
+`importTrips` takes one `ImportWrite` (`{ trip, expectedUpdatedAt }`, guarded as in `WriteOptions`) per trip. It validates every trip, checks every guard against one read and writes the whole collection once, so any `invalid-trip`, `conflict` or `write-failed` leaves the stored data untouched. A write whose trip is already stored with exactly its `updatedAt` is skipped before the guards are checked, so repeating an import that was applied succeeds and stores each trip once; a different stored version still conflicts. `recordExport` never rejects: a refused write only keeps the previous time.
 
 Failures reject with a `RepositoryError` whose `code` (and, for two codes, `reason`) tells the interface what to say:
 
@@ -106,6 +106,10 @@ Failures reject with a `RepositoryError` whose `code` (and, for two codes, `reas
 | `unavailable` | — | Storage cannot be read (blocked, private mode). | Names the cause: storage blocked or unreadable. |
 | `write-failed` | `quota` | Storage is full. | Persistent message "storage full"; the form or offer stays so the person can retry. |
 | `write-failed` | `blocked` | The browser blocked the write. | Persistent message "storage blocked"; same retry. |
+| `write-failed` | `server` | The sync server refused or failed a write (HTTP adapter). | Persistent message "could not save on the server"; same retry. |
+| `unavailable` | `server` | The sync server failed a read. | Same message as a failed write, worded for reading. |
+| `offline` | — | The network or server cannot be reached (HTTP adapter). | Shows the cached trips read-only and says they may be out of date. |
+| `session-expired` | — | The sign-in session ended (401 or an Access redirect). | Asks to sign in again; nothing is lost on screen. |
 | `conflict` | `stale` | The stored trip has another `updatedAt`: changed elsewhere. | Tells the person it changed elsewhere; the pending change stays on screen. |
 | `conflict` | `gone` | The trip was expected but is missing: deleted elsewhere. | Same, worded for a deleted trip. |
 | `conflict` | `exists` | A trip with this id must not exist yet but does. | New trip shows the generic save-failure message. Undo treats an identical stored trip as restored; otherwise it shows the restore failure. |

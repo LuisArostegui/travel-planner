@@ -128,3 +128,16 @@ export function currencySymbol(currency: string): string {
       .find((part) => part.type === 'currency')?.value ?? currency
   )
 }
+
+/** "30 nov, 10:42"; when the offline copy was saved, in the device's time zone. */
+export function formatCopyTime(iso: string): string {
+  // Built per call so it reads the device time zone as it is now.
+  return new Intl.DateTimeFormat(strings.locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+    .format(new Date(iso))
+    .replace(/\./g, '')
+}

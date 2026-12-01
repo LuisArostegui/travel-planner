@@ -77,7 +77,11 @@ describe('My trips dashboard', () => {
 
     const region = await screen.findByRole('region', { name: 'Tu primera ruta empieza aquí' })
     expect(within(region).getByText(/Crea un viaje con su destino/)).toBeVisible()
-    expect(within(region).getByText('Tus viajes se guardan en este navegador.')).toBeVisible()
+    expect(
+      within(region).getByText(
+        'Tus viajes se guardan en tu cuenta: los verás en el móvil y en el ordenador.',
+      ),
+    ).toBeVisible()
     const links = within(region).getAllByRole('link')
     expect(links).toHaveLength(1)
     expect(links[0]).toHaveAccessibleName('Nuevo viaje')

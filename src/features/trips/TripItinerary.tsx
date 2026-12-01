@@ -49,6 +49,7 @@ import { TripInfo } from './TripInfo'
 import { ExportButton } from '../backup/ExportButton'
 import { TripNotice, type Notice } from './TripNotice'
 import { useActivityFind } from './useActivityFind'
+import { useRefreshOnReturn } from '../../shared/useRefreshOnReturn'
 import { useTripWrites, type WriteResult } from './useTripWrites'
 
 /** Longest route drawing: 360 ms per segment plus 12 staggered steps of 90 ms (index.css). */
@@ -91,10 +92,49 @@ function focusActivity(id: Id, options: { scroll?: boolean } = {}): boolean {
  * trip in progress opens on today (scroll, and focus when the app just navigated here) and
  * offers a "Hoy" button. `LoadedTrip` keys it by the reload counter, so "Recargar el viaje" restarts it.
  */
-export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload: () => void }) {
-  const { trip, pending, write } = useTripWrites(loaded)
+export function TripItinerary({
+  trip: loaded,
+  onReload,
+  onGone,
+}: {
+  trip: Trip
+  onReload: () => void
+  /** A refresh found the trip deleted elsewhere: the page shows its not-found state. */
+  onGone?: () => void
+}) {
   const [panel, setPanel] = useState<OpenPanel>(null)
+  // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
+  const [placing, setPlacing] = useState<{
+    idea: Activity
+    details: ActivityDetails
+    opener: HTMLElement
+  } | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [highlightedId, setHighlightedId] = useState<Id>()
+  const [stayDialog, setStayDialog] = useState<{
+    mode: StayDialogMode
+    opener: HTMLElement
+  } | null>(null)
+  const refresh = useRefreshOnReturn()
+  // A newer version is adopted only when nothing is being edited: no form or dialog is open and no
+  // text field in the page has focus (D-94). Read when the refresh starts and when it arrives.
+  const { trip, pending, write, adopted, gone } = useTripWrites(loaded, {
+    refresh,
+    hold: () =>
+      panel !== null ||
+      placing !== null ||
+      stayDialog !== null ||
+      // Any open dialog (delete confirmations included), an open edit form (notes, contacts),
+      // focus inside any form (its save button included) or a focused text field. Quick-add forms
+      // are always on the page, so they hold only while focused.
+      !!document.querySelector(
+        'dialog[open], [role="dialog"], [aria-modal="true"], [data-holds-refresh], main form:focus-within, main :is(input, textarea, select):focus',
+      ),
+  })
   const [status, setStatus] = useState('')
+  useEffect(() => {
+    if (gone) onGone?.()
+  }, [gone, onGone])
   // Add buttons unmount while their form is open, so focus returns to the opener by its key.
   const openerKey = useRef<string | null>(null)
   const name = tripDisplayName(trip)
@@ -122,18 +162,6 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
     setRouteDrawn(true)
     setTab(next)
   }
-  // `idea` already carries the draft from its edit form; `details` is that draft, saved with the move.
-  const [placing, setPlacing] = useState<{
-    idea: Activity
-    details: ActivityDetails
-    opener: HTMLElement
-  } | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [highlightedId, setHighlightedId] = useState<Id>()
-  const [stayDialog, setStayDialog] = useState<{
-    mode: StayDialogMode
-    opener: HTMLElement
-  } | null>(null)
   const { attachBar, style: barClearance } = useFixedBarClearance()
 
   const today = localIsoDate(new Date())
@@ -233,7 +261,11 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   }
 
   /** Shows a notice; "Cerrar aviso" later returns focus to where it is now. */
+  // Newer versions adopted when the current notice was shown: its "Deshacer" holds copies of the
+  // older version and must not be applied over a version adopted since.
+  const noticeAdopted = useRef(0)
   function showNotice(next: Notice) {
+    noticeAdopted.current = adopted
     setNotice({ returnFocus: document.activeElement as HTMLElement | null, ...next })
   }
 
@@ -341,6 +373,10 @@ export function TripItinerary({ trip: loaded, onReload }: { trip: Trip; onReload
   }
 
   async function undo({ apply, focus, tab: home }: NonNullable<Notice['undo']>) {
+    if (noticeAdopted.current !== adopted) {
+      showNotice({ text: strings.notice.undoFailed, tone: 'error' })
+      return
+    }
     let next: Trip
     try {
       next = apply(trip)

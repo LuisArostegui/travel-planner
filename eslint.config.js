@@ -45,6 +45,47 @@ export default defineConfig([
     },
   },
   {
+    // The app never imports the Worker, persistence included (docs/architecture.md).
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/worker/**'],
+              message: 'src/ must not import worker/ (docs/architecture.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The Worker only shares the domain with the app (docs/architecture.md).
+    files: ['worker/**/*.ts'],
+    languageOptions: { globals: globals.worker },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/src/features/**',
+                '**/src/app/**',
+                '**/src/persistence/**',
+                '**/src/shared/**',
+                '**/src/test/**',
+              ],
+              message: 'worker/ may import only src/domain (docs/architecture.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },

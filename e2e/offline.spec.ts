@@ -1,12 +1,11 @@
-import { expect, test } from '@playwright/test'
-import { addActivity, createTrip, fixClock } from './helpers.ts'
+import { addActivity, createTrip, expect, fixClock, test } from './helpers.ts'
 
 // Airplane mode against the production build (TP-25). Chromium only: Playwright's service-worker
 // support is reliable there; iPhone Safari is checked by hand on the device.
 test.skip(({ browserName }) => browserName !== 'chromium', 'Service workers: Chromium only')
 
-const OFFLINE =
-  'Sin conexión. Tus viajes están disponibles; los enlaces y mapas necesitan conexión.'
+// While offline, every page shows the copy of the account's trips with its date (TP-27).
+const OFFLINE_COPY = /^Sin conexión\. Estás viendo la copia de tus viajes del /
 
 test('offline: after one online visit, saved trips open from My trips and a deep link', async ({
   page,
@@ -41,29 +40,51 @@ test('offline: after one online visit, saved trips open from My trips and a deep
   await fixClock(offline)
 
   await offline.goto('/')
-  await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
+  await expect(offline.getByRole('status').filter({ hasText: OFFLINE_COPY })).toBeVisible()
   await expect(offline.locator(`a[href="/trips/${id}"]`).first()).toContainText('Oporto')
 
   await offline.goto(`/trips/${id}`)
   await expect(offline.getByRole('heading', { level: 1 })).toContainText('Oporto')
   await expect(offline.getByRole('heading', { level: 3, name: 'Librería Lello' })).toBeVisible()
-  await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeVisible()
+  await expect(offline.getByRole('status').filter({ hasText: OFFLINE_COPY })).toBeVisible()
 
-  // Writing works offline: a task added and checked is still checked after a reload.
+  // Offline the trips are read-only: a task cannot be saved, and it is gone after a reload.
   const info = offline
     .getByRole('navigation', { name: 'Secciones del viaje' })
     .getByRole('button', { name: 'Info' })
   if (await info.isVisible()) await info.click()
   await offline.getByRole('textbox', { name: 'Nueva tarea' }).fill('Llevar el pasaporte')
   await offline.getByRole('button', { name: 'Añadir tarea' }).click()
-  await offline.getByRole('checkbox', { name: 'Llevar el pasaporte' }).check()
+  await expect(offline.getByRole('alert')).toContainText(
+    'Sin conexión no se pueden guardar cambios.',
+  )
   await offline.reload()
   if (await info.isVisible()) await info.click()
-  await expect(offline.getByRole('checkbox', { name: 'Llevar el pasaporte' })).toBeChecked()
+  await expect(offline.getByRole('checkbox', { name: 'Llevar el pasaporte' })).toHaveCount(0)
 
   // Back online, the notice goes away without a reload.
   await context.setOffline(false)
-  await expect(offline.getByRole('status').filter({ hasText: OFFLINE })).toBeHidden()
+  await expect(offline.getByRole('status').filter({ hasText: OFFLINE_COPY })).toBeHidden()
+})
+
+test('while offline, /api is not answered by the service worker', async ({ page, context }) => {
+  await fixClock(page)
+  await page.goto('/')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  await page.close()
+  const offline = await context.newPage()
+  await offline.goto('/')
+  expect(
+    await offline.evaluate(() =>
+      fetch('/api/trips').then(
+        () => 'answered',
+        () => 'failed',
+      ),
+    ),
+  ).toBe('failed')
 })
 
 // Behind Cloudflare Access the manifest must be fetched with the Access cookie, or the browser

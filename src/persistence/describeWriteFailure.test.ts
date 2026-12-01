@@ -17,6 +17,16 @@ describe('describeWriteFailure', () => {
     expect(describeWriteFailure(new RepositoryError('conflict', 'm', { reason: 'stale' }))).toBe(
       'conflict',
     )
+    expect(describeWriteFailure(new RepositoryError('offline', 'x'))).toBe('offline')
+    expect(describeWriteFailure(new RepositoryError('session-expired', 'x'))).toBe(
+      'session-expired',
+    )
+    expect(
+      describeWriteFailure(new RepositoryError('write-failed', 'x', { reason: 'server' })),
+    ).toBe('server')
+    expect(
+      describeWriteFailure(new RepositoryError('unavailable', 'x', { reason: 'server' })),
+    ).toBe('server')
     expect(describeWriteFailure(new RepositoryError('invalid-trip', 'm'))).toBe('other')
     expect(describeWriteFailure(new Error('x'))).toBe('other')
     expect(describeWriteFailure('x')).toBe('other')
