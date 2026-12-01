@@ -13,7 +13,7 @@
       "binding": "DB",
       // The owner replaces this placeholder id with the real database id (docs/release.md).
       "database_name": "travel-planner",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "0fcea2db-0d6c-44e8-af32-53bde759356c",
       "migrations_dir": "migrations",
     },
   ],
