@@ -9,7 +9,7 @@ import {
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useNow } from '../../shared/useNow'
-import { focusedElement, lostFocus } from '../../shared/focusLoss'
+import { CLOCK_OWNED, focusedWithin, lostFocus } from '../../shared/focusLoss'
 import { LinkList } from './LinkList'
 import { LocationActions } from './LocationActions'
 import { useCopyText } from './useCopyText'
@@ -31,7 +31,10 @@ export function NextActivity({
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   // Read while rendering, before the commit, so the effect knows what this update removed.
-  const focusedBefore = focusedElement()
+  // Only this summary's own controls count; a stop removed by the same refresh does not.
+  const focusedBefore = focusedWithin(
+    typeof document === 'undefined' ? null : document.getElementById(headingId)?.closest('section'),
+  )
   const now = useNow('minute')
   // The day clock and this minute clock can tick in either order around midnight: before this
   // day nothing has passed, after it nothing is left.
@@ -56,6 +59,7 @@ export function NextActivity({
   return (
     <section
       aria-labelledby={headingId}
+      {...{ [CLOCK_OWNED]: '' }}
       className="flex flex-col gap-3 rounded-2xl border-2 border-abismo bg-papel p-4"
     >
       <h3 id={headingId} ref={heading} tabIndex={-1} className="self-start rounded-full">

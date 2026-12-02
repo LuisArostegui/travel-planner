@@ -252,6 +252,38 @@ describe('Next activity (today)', () => {
     expect(region.compareDocumentPosition(stay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('does not take focus when one sync removes an outside stop and changes the next activity', async () => {
+    setClock(2026, 5, 1, 10, 0)
+    const first = onDay1('Primera', '11:00')
+    const museum = onDay1('Museo', '15:00')
+    const t = trip(first, onDay1('Segunda', '11:30'), museum)
+    const repository = await repositoryWith([t])
+    renderAt(`/trips/${t.id}`, repository)
+    const region = await summary()
+    expect(within(region).getByText('Primera')).toBeVisible()
+    act(() => {
+      screen.getByRole('button', { name: /Museo/ }).focus()
+    })
+
+    // Another device deletes the focused stop and moves "Primera" after "Segunda".
+    await repository.saveTrip({
+      ...t,
+      activities: t.activities
+        .filter((a) => a.id !== museum.id)
+        .map((a) => (a.id === first.id ? { ...a, time: '12:00' } : a)),
+      updatedAt: '2026-06-01T09:00:00.000Z',
+    })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await Promise.resolve()
+    })
+
+    expect(await within(region).findByText('Segunda')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Museo/ })).not.toBeInTheDocument()
+    expect(document.body).toHaveFocus()
+  })
+
   it('does not take focus on the minute for a control another update removed', async () => {
     setClock(2026, 5, 1, 10, 59, 30)
     const museum = onDay1('Museo', '15:00')

@@ -36,7 +36,7 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useNow } from '../../shared/useNow'
-import { focusedElement, lostFocus } from '../../shared/focusLoss'
+import { CLOCK_OWNED, focusedInClockOwned, lostFocus } from '../../shared/focusLoss'
 
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
@@ -226,7 +226,8 @@ export function TripItinerary({
   // or yesterday's summary): only then does focus land on today's heading, else the trip title,
   // without scrolling. Otherwise the change of day leaves focus where it is.
   // Read while rendering, before the commit, so the effect knows what this update removed.
-  const focusedBefore = focusedElement()
+  // Only the "Hoy" button and the summaries count; other controls are not the clock's to rescue.
+  const focusedBefore = focusedInClockOwned()
   const shownToday = useRef(todayDay?.number)
   useLayoutEffect(() => {
     if (shownToday.current === todayDay?.number) return
@@ -521,6 +522,7 @@ export function TripItinerary({
           <button
             type="button"
             onClick={goToToday}
+            {...{ [CLOCK_OWNED]: '' }}
             className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-abismo bg-senal-clara px-4 font-bold md:order-4"
           >
             <span
