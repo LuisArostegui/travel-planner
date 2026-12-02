@@ -104,13 +104,16 @@ function compareCreatedAt(a: Activity, b: Activity): number {
 }
 
 /**
- * Default order within a day: by time, then untimed activities last, each group in
- * creation order. Manual ordering within a day is an open decision (see docs/domain-model.md).
+ * Default order within a day: by `time ?? approxTime`, then activities without either last.
+ * At the same minute a fixed time goes before an approximate one; remaining ties follow
+ * creation order, then id.
  */
 export function compareByDefaultOrder(a: Activity, b: Activity): number {
-  if (a.time !== undefined && b.time !== undefined && a.time !== b.time) {
-    return a.time < b.time ? -1 : 1
-  }
+  const keyA = a.time ?? a.approxTime
+  const keyB = b.time ?? b.approxTime
+  if (keyA !== undefined && keyB !== undefined && keyA !== keyB) return keyA < keyB ? -1 : 1
+  if (keyA !== undefined && keyB === undefined) return -1
+  if (keyA === undefined && keyB !== undefined) return 1
   if (a.time !== undefined && b.time === undefined) return -1
   if (a.time === undefined && b.time !== undefined) return 1
   const byCreation = compareCreatedAt(a, b)

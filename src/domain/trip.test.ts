@@ -134,6 +134,58 @@ describe('default order within a day', () => {
       'Miradouro',
     ])
   })
+
+  it('places an approximate time among fixed times', () => {
+    const deps = testDeps()
+    const day = '2026-03-12'
+    const mercado = {
+      ...createActivity({ title: 'Mercado', date: day }, deps),
+      approxTime: '14:00',
+    }
+    const almuerzo = createActivity({ title: 'Almuerzo', date: day, time: '12:00' }, deps)
+    const museo = createActivity({ title: 'Museo', date: day, time: '16:00' }, deps)
+    const pasteis = createActivity({ title: 'Pastéis', date: day }, deps)
+    const trip = lisbonTrip({ activities: [pasteis, museo, mercado, almuerzo] })
+
+    expect(activitiesOnDay(trip, day).map((a) => a.title)).toEqual([
+      'Almuerzo',
+      'Mercado',
+      'Museo',
+      'Pastéis',
+    ])
+  })
+
+  it('puts the fixed time first at the same minute', () => {
+    const deps = testDeps()
+    const day = '2026-03-12'
+    const mercado = {
+      ...createActivity({ title: 'Mercado', date: day }, deps),
+      approxTime: '14:00',
+    }
+    const tren = createActivity({ title: 'Tren', date: day, time: '14:00' }, deps)
+    const trip = lisbonTrip({ activities: [mercado, tren] })
+
+    expect(activitiesOnDay(trip, day).map((a) => a.title)).toEqual(['Tren', 'Mercado'])
+  })
+
+  it('orders equal approximate times by creation, then id', () => {
+    const base = {
+      ...createActivity({ title: 'A', date: '2026-03-12' }, testDeps()),
+      approxTime: '14:00',
+    }
+    const one = { ...base, id: '00000000-0000-4000-8000-000000000001' }
+    const two = { ...base, id: '00000000-0000-4000-8000-000000000002' }
+
+    expect([one, two].sort(compareByDefaultOrder).map((a) => a.id)).toEqual([one.id, two.id])
+    expect([two, one].sort(compareByDefaultOrder).map((a) => a.id)).toEqual([one.id, two.id])
+
+    const earlier = { ...two, createdAt: '2026-03-01T09:00:00Z' }
+    const later = { ...one, createdAt: '2026-03-01T10:00:00Z' }
+    expect([later, earlier].sort(compareByDefaultOrder).map((a) => a.id)).toEqual([
+      earlier.id,
+      later.id,
+    ])
+  })
 })
 
 describe('ideas', () => {
@@ -216,6 +268,36 @@ describe('trip rules', () => {
     })
 
     expect(tripSchema.safeParse(trip).success).toBe(true)
+  })
+
+  it('keeps an approximate time on a dated activity and on an idea', () => {
+    const dated = {
+      ...createActivity({ title: 'Mercado', date: '2026-03-13' }, deps),
+      approxTime: '14:00',
+    }
+    const idea = { ...createActivity({ title: 'Idea', date: null }, deps), approxTime: '14:00' }
+    const parsed = tripSchema.parse(lisbonTrip({ activities: [dated, idea] }))
+
+    expect(parsed.activities.map((a) => a.approxTime)).toEqual(['14:00', '14:00'])
+  })
+
+  it('rejects a fixed and an approximate time together', () => {
+    const both = {
+      ...createActivity({ title: 'X', date: '2026-03-13', time: '10:00' }, deps),
+      approxTime: '14:00',
+    }
+    const result = tripSchema.safeParse(lisbonTrip({ activities: [both] }))
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.some((i) => i.path.join('.') === 'activities.0.approxTime')).toBe(
+      true,
+    )
+  })
+
+  it('rejects an invalid approximate time', () => {
+    const bad = { ...createActivity({ title: 'X', date: '2026-03-13' }, deps), approxTime: '25:00' }
+
+    expect(tripSchema.safeParse(lisbonTrip({ activities: [bad] })).success).toBe(false)
   })
 
   it.each([

@@ -14,6 +14,14 @@ function activity(overrides: Partial<Activity> & Pick<Activity, 'id' | 'title'>)
 }
 
 describe('nextTimedActivity', () => {
+  it('ignores approximate times', () => {
+    const mercado = activity({ id: '1', title: 'Mercado', approxTime: '11:00' })
+    const museo = activity({ id: '2', title: 'Museo', time: '13:00' })
+
+    expect(nextTimedActivity({ activities: [mercado, museo] }, day, '10:15')?.title).toBe('Museo')
+    expect(nextTimedActivity({ activities: [mercado] }, day, '10:15')).toBeUndefined()
+  })
+
   it('picks the first timed activity at or after the minute', () => {
     const trip = {
       activities: [
