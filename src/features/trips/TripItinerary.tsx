@@ -18,7 +18,6 @@ import {
   type Stay,
   type Activity,
   type ActivityDetails,
-  localIsoDate,
   tripDayCount,
   tripDays,
   tripDisplayName,
@@ -36,6 +35,7 @@ import { PageTitle } from '../../shared/PageTitle'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+import { useNow } from '../../shared/useNow'
 
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
@@ -164,7 +164,7 @@ export function TripItinerary({
   }
   const { attachBar, style: barClearance } = useFixedBarClearance()
 
-  const today = localIsoDate(new Date())
+  const today = useNow('day').date
   const days = tripDays(trip, ROUTE_DAY_LIMIT)
   const found = todayInTrip(trip, today)
   const todayDay = found && found.number <= ROUTE_DAY_LIMIT ? found : undefined
