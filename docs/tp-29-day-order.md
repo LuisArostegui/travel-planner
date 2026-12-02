@@ -1,6 +1,6 @@
 # TP-29 — Placing untimed activities in the day ("Hacia las…")
 
-Status: proposal, 2026-12-02, waiting for the owner's approval. Approach B chosen by the owner on 2026-12-02. Prepares the day map (TP-30, D-18) and builds on the default order from TP-12 and TP-14, the ideas from TP-21 (D-19), the "Siguiente" summary from [TP-28](tp-28-today-next-activity.md) and the sync from [TP-27](tp-27-trip-sync.md). See also the [domain model](domain-model.md) ("manual ordering within a day is an open decision") and the [design foundations](design-foundations.md).
+Status: design approved by the owner on 2026-12-02 (approach B chosen the same day). Prepares the day map (TP-30, D-18) and builds on the default order from TP-12 and TP-14, the ideas from TP-21 (D-19), the "Siguiente" summary from [TP-28](tp-28-today-next-activity.md) and the sync from [TP-27](tp-27-trip-sync.md). See also the [domain model](domain-model.md) ("manual ordering within a day is an open decision") and the [design foundations](design-foundations.md).
 
 ## Intent
 
@@ -28,7 +28,7 @@ The day map will number the stops in the itinerary's order, so the itinerary mus
 | | A. Manual position with "Subir" / "Bajar" | **B. "Hacia las…": optional approximate time (chosen)** |
 | --- | --- | --- |
 | Existing trips | Data migration to schema v3 that computes a position for every activity of every day | Additive optional field; no stored order changes. Schema v3 still needed so older clients cannot drop it |
-| Keyboard and phone | Two more 44 px controls per stop, position announcements, focus following the moved stop; many taps for long moves | One more time field in the form, native picker on iOS; no new controls on the route |
+| Keyboard and phone | Two more 44 px controls per stop, position announcements, focus following the moved stop; many taps for long moves | One more time field in the form, with the numeric keypad like "Hora"; no new controls on the route |
 | Map order | Any order, including between untimed activities; needs a rule for moving a 16:00 stop above a 12:00 one | Deterministic and always equal to the list; untimed activities without an approximate time stay last |
 
 B matches the owner's example directly, keeps the chronological order the route already has and adds nothing to the route on the phone.
@@ -41,6 +41,7 @@ B matches the owner's example directly, keeps the chronological order the route 
 - An activity never has both: the schema rejects `time` and `approxTime` together.
 - Like `time`, `approxTime` is kept when the activity goes back to ideas (D-19) and when it is placed on a day.
 - `compareByDefaultOrder`: the sort key is `time ?? approxTime`. At the same minute, a fixed time comes before an approximate one; then creation order and id, as now. Activities with neither stay last.
+- `dayStops` (the route with stay check-out and check-in stops, D-32) merges approximate-time activities by `approxTime`, so the route always matches this order. Placing an idea with a fixed time drops its approximate time (D-108, D-109).
 - `nextTimedActivity` (TP-28) keeps reading only `time`: "Siguiente" never picks an approximate time.
 
 ### Persistence and sync
@@ -71,7 +72,7 @@ Real `<label>` and hint linked with `aria-describedby`, the error with `role="al
 - [ ] Trips saved before this change open with the same order as before (v2 → v3 migration, local and remote).
 - [ ] A write from a client with an older schema version is refused by the Worker, and the app says an update is needed without losing the form.
 - [ ] Unit tests (order, schema, migration, Worker version check), component tests (form, stop) and the existing E2E pass; `npm run check` passes.
-- [ ] Checked by the owner on the iPhone: set "Hacia las" with the native picker and see the stop move.
+- [ ] Checked by the owner on the iPhone: set "Hacia las" with the numeric keypad and see the stop move.
 
 ## Left to the builder
 
