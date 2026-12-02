@@ -151,6 +151,30 @@ test('first trip: three days with five activities in time order', async ({ page 
   await expectItinerary(page)
 })
 
+test('day order: "hacia las 14:00" sits between 12:00 and 16:00', async ({ page }) => {
+  await createTrip(page, TRIP)
+  await addActivity(page, 'Día 1', { title: 'Cena', time: '16:00' })
+  await addActivity(page, 'Día 1', { title: 'Mercado', time: '12:00' })
+
+  await addActivity(page, 'Día 1', { title: 'Paseo' })
+
+  // An untimed stop ends the day until "Hacia las" places it.
+  const day = page.getByRole('region', { name: /^Día 1\b/ })
+  await expect(day.getByRole('heading', { level: 3 })).toHaveText(['Mercado', 'Cena', 'Paseo'])
+  await day.getByRole('button', { name: 'Paseo' }).click()
+  await day.getByRole('textbox', { name: /^Hacia las/ }).fill('14:00')
+  await day.getByRole('button', { name: 'Guardar cambios' }).click()
+
+  const order = ['Mercado', 'Paseo', 'Cena']
+  const stops = day.getByRole('heading', { level: 3 })
+  await expect(stops).toHaveText(order)
+  await expect(day.getByText('hacia las 14:00')).toBeVisible()
+
+  await page.reload()
+  await expect(day.getByRole('heading', { level: 3 })).toHaveText(order)
+  await expect(day.getByText('hacia las 14:00')).toBeVisible()
+})
+
 test('persistence: activities, ideas, stays and trip info survive a reload', async ({ page }) => {
   const id = await planLisbon(page)
   await planExtras(page)

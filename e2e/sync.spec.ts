@@ -16,6 +16,9 @@ const phone = Object.fromEntries(
   Object.entries(devices['iPhone 13']).filter(([key]) => key !== 'defaultBrowserType'),
 )
 
+// Raw API writes must send the current schema version (SCHEMA_VERSION in src/domain/sync.ts).
+const SCHEMA_VERSION_HEADER = { 'x-schema-version': '3' }
+
 const TRIP = { destination: 'Oporto', start: '2026-06-10', end: '2026-06-11' }
 
 let phoneContext: BrowserContext
@@ -225,6 +228,7 @@ test('local trips: a conflicting id follows the copy choice', async () => {
 /** The account already has a trip with this id (an earlier import from another device). */
 async function createTripWithId(id: string) {
   const response = await desktopContext.request.put(`/api/trips/${id}`, {
+    headers: SCHEMA_VERSION_HEADER,
     data: {
       trip: { ...localTrip(id, 'Lisboa'), updatedAt: '2026-05-02T10:00:00.000Z' },
       expectedUpdatedAt: null,
@@ -232,6 +236,24 @@ async function createTripWithId(id: string) {
   })
   expect(response.status()).toBe(204)
 }
+
+test('a write without the schema version is refused and changes nothing', async () => {
+  const id = randomUUID()
+  await createTripWithId(id)
+
+  const response = await desktopContext.request.put(`/api/trips/${id}`, {
+    data: {
+      trip: { ...localTrip(id, 'Cambiado'), updatedAt: '2026-05-03T10:00:00.000Z' },
+      expectedUpdatedAt: '2026-05-02T10:00:00.000Z',
+    },
+  })
+  expect(response.status()).toBe(426)
+  expect(await response.json()).toEqual({ error: 'outdated-client' })
+
+  const list = await desktopContext.request.get('/api/trips')
+  const { trips } = (await list.json()) as { trips: { id: string; destination: string }[] }
+  expect(trips.filter((t) => t.id === id).map((t) => t.destination)).toEqual(['Lisboa'])
+})
 
 test('local trips: choosing to replace keeps one trip with the local version', async () => {
   const id = randomUUID()
