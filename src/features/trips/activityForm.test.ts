@@ -11,6 +11,7 @@ import {
 const base: ActivityFormValues = {
   title: 'Belém',
   time: '',
+  approxTime: '',
   cost: '',
   category: '',
   location: '',
@@ -54,6 +55,7 @@ describe('validateActivityForm', () => {
     const result = validateActivityForm({
       title: ' Belém ',
       time: '',
+      approxTime: '',
       cost: ' ',
       category: '',
       location: '  ',
@@ -68,6 +70,7 @@ describe('validateActivityForm', () => {
     const result = validateActivityForm({
       title: 'Almuerzo',
       time: '09:30',
+      approxTime: '',
       cost: '12,50',
       category: 'food',
       location: '38.7139, -9.1334',
@@ -273,6 +276,45 @@ describe('activityValues', () => {
     ])
   })
 
+  it('reads an approximate time like a fixed one', () => {
+    expect(validateActivityForm({ ...base, approxTime: '1400' })).toEqual({
+      ok: true,
+      details: { title: 'Belém', approxTime: '14:00', links: [] },
+    })
+  })
+
+  it('refuses a fixed and an approximate time together', () => {
+    expect(validateActivityForm({ ...base, time: '09:30', approxTime: '14:00' })).toEqual({
+      ok: false,
+      errors: { approxTime: 'timeAndApprox' },
+    })
+  })
+
+  it('reports an invalid approximate time', () => {
+    expect(validateActivityForm({ ...base, approxTime: '99' })).toEqual({
+      ok: false,
+      errors: { approxTime: 'timeInvalid' },
+    })
+  })
+
+  it('an invalid fixed time is reported alone', () => {
+    expect(validateActivityForm({ ...base, time: '99', approxTime: '14:00' })).toEqual({
+      ok: false,
+      errors: { time: 'timeInvalid' },
+    })
+  })
+
+  it('fills the approximate time of a stored activity', () => {
+    const activity = {
+      id: 'a1',
+      title: 'Torre',
+      date: '2026-05-01',
+      approxTime: '14:00',
+      links: [],
+    } as unknown as Activity
+    expect(activityValues(activity, 'EUR').approxTime).toBe('14:00')
+  })
+
   it('maps absent optional fields to empty strings', () => {
     const activity = {
       id: 'a1',
@@ -283,6 +325,7 @@ describe('activityValues', () => {
     expect(activityValues(activity, 'EUR')).toEqual({
       title: 'Torre',
       time: '',
+      approxTime: '',
       cost: '',
       category: '',
       location: '',
@@ -292,6 +335,7 @@ describe('activityValues', () => {
     expect(emptyActivityValues).toEqual({
       title: '',
       time: '',
+      approxTime: '',
       cost: '',
       category: '',
       location: '',
