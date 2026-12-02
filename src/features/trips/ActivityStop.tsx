@@ -78,6 +78,8 @@ interface FieldIds {
   name: string
   time: string
   timeHelp: string
+  approx: string
+  approxHelp: string
   cost: string
   costHelp: string
   location: string
@@ -112,9 +114,16 @@ function EditFields({
   announce: (text: string) => void
 }) {
   const { values, errors, change, blur } = form
-  const { title: titleRef, time: timeRef, cost: costRef, location: locationRef } = form.refs
+  const {
+    title: titleRef,
+    time: timeRef,
+    approxTime: approxRef,
+    cost: costRef,
+    location: locationRef,
+  } = form.refs
   const nameErrorId = `${ids.name}-error`
   const timeErrorId = `${ids.time}-error`
+  const approxErrorId = `${ids.approx}-error`
   const costErrorId = `${ids.cost}-error`
   const locationErrorId = `${ids.location}-error`
   const optional = <span className="font-normal text-pizarra">{copy.optional}</span>
@@ -187,6 +196,34 @@ function EditFields({
         <p id={ids.timeHelp}>{copy.timeFormat}</p>
         <p id={ids.costHelp}>{copy.costHelp}</p>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="min-w-0">
+          <label htmlFor={ids.approx} className="text-meta font-bold">
+            {copy.approxTimeLabel} {optional}
+          </label>
+          <input
+            ref={approxRef}
+            id={ids.approx}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={copy.timePlaceholder}
+            value={values.approxTime}
+            onChange={change('approxTime')}
+            onBlur={blur('approxTime')}
+            readOnly={saving}
+            aria-invalid={errors.approxTime ? true : undefined}
+            aria-describedby={`${ids.timeHelp} ${ids.approxHelp}${errors.approxTime ? ` ${approxErrorId}` : ''}`}
+            className={`${ui.field} tabular-nums`}
+          />
+          <p id={ids.approxHelp} className="mt-1 text-meta text-pizarra">
+            {copy.approxTimeHelp}
+          </p>
+        </div>
+      </div>
+      {errors.approxTime && (
+        <FieldError id={approxErrorId}>{copy.errors[errors.approxTime]}</FieldError>
+      )}
       <div>
         <label htmlFor={ids.category} className="text-meta font-bold">
           {copy.categoryLabel} {optional}
@@ -299,6 +336,8 @@ function EditForm({
     name: useId(),
     time: useId(),
     timeHelp: useId(),
+    approx: useId(),
+    approxHelp: useId(),
     cost: useId(),
     costHelp: useId(),
     location: useId(),
@@ -524,7 +563,7 @@ export function ActivityStop(props: ActivityStopProps) {
   const category = activity.category
   const hasCost = activity.cost !== undefined
   // An idea without a time shows none: "Sin hora" is about the order within a day.
-  const showTime = activity.time !== undefined || day !== null
+  const showTime = activity.time !== undefined || activity.approxTime !== undefined || day !== null
   const describedBy = [showTime && timeId, category && categoryId, hasCost && costId]
     .filter(Boolean)
     .join(' ')
@@ -551,8 +590,10 @@ export function ActivityStop(props: ActivityStopProps) {
           </time>
         ) : (
           showTime && (
-            <p id={timeId} className="w-16 shrink-0 text-meta font-bold text-pizarra">
-              {strings.trip.untimed}
+            <p id={timeId} className="w-16 shrink-0 text-meta font-bold text-pizarra tabular-nums">
+              {activity.approxTime
+                ? strings.trip.approxAt(activity.approxTime)
+                : strings.trip.untimed}
             </p>
           )
         )}
