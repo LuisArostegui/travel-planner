@@ -16,7 +16,7 @@ Status: proposed in ticket TP-06 (2026-11-23). Builds on the [product vision](vi
 | --- | --- | --- |
 | Trip | `id`, `destination`, `name?`, `dates` (`{ start, end }` or `null`), `currency`, `activities`, `stays`, `notes`, `contacts`, `dismissedNights`, `checklist`, `createdAt`, `updatedAt` | `name` defaults to the destination for display. `currency` is an ISO 4217 code, `EUR` by default (D-28). An undated trip (`dates: null`) holds only ideas and trip info (D-29). `checklist` is the trip's task list (TP-26). |
 | Day | `date`, `number` | **Derived**, not stored: one day per date from `start` to `end`. A day has no data of its own, so changing the trip dates never leaves orphan days. |
-| Activity | `id`, `date` (a trip date or `null`), `title`, `time?`, `category?`, `cost?`, `location?`, `links`, `bookingCode?`, `note?`, `createdAt` | Quick-add needs only `title` and an optional `time` (D-26). |
+| Activity | `id`, `date` (a trip date or `null`), `title`, `time?`, `approxTime?`, `category?`, `cost?`, `location?`, `links`, `bookingCode?`, `note?`, `createdAt` | Quick-add needs only `title` and an optional `time` (D-26). `approxTime` ("Hacia las", `HH:MM`) is a rough time for ordering and display; an activity never has both `time` and `approxTime` (D-104). Placing an activity with a fixed time drops its `approxTime` (D-108). |
 | Idea | An activity with `date: null` | Moving an activity back to ideas only clears `date`; every other field, including `time`, is kept (D-19). |
 | Stay | `id`, `name`, `checkIn`, `checkOut`, `checkInTime?`, `checkOutTime?`, `location?`, `phone?`, `bookingCode?`, `links`, `cost?`, `note?`, `createdAt` | Covers the nights from `checkIn` to the night before `checkOut` (D-20). Check-in and check-out stops are derived from it, not stored (D-32). |
 | Pinned note | `id`, `text`, `createdAt` | Trip info; independent of the trip dates (D-22, D-40). |
@@ -65,9 +65,9 @@ For TP-24, `src/domain/tripInfo.ts` adds, updates, removes and restores pinned n
 
 ## Order within a day
 
-**Default (decided):** activities with a time first, in time order; activities without a time last, in creation order (`compareByDefaultOrder`). When two creation instants are equal, the activity `id` decides, so the order is total and never depends on array order (TP-14). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset.
+**Default (decided):** activities are ordered by `time ?? approxTime`, earliest first; at the same minute a fixed `time` comes before an `approxTime`. Activities with neither come last, in creation order (`compareByDefaultOrder`). When two creation instants are equal, the activity `id` decides, so the order is total and never depends on array order (TP-14). Ideas are listed newest first. Creation order compares the instants of `createdAt`, not its text, because stored timestamps may carry a UTC offset. `dayStops` merges approximate stops among the stay check-out and check-in stops (D-109). "Siguiente" (TP-28) ignores approximate times. Details: [TP-29](tp-29-day-order.md).
 
-**Manual order (open):** whether a person can place an activity at a chosen position within a day, for example an untimed activity between two timed ones, is still undecided. It matters for the later per-day map (D-18). The model does **not** include a position field yet. Adding one later is a schema migration from version 2 to 3 (an explicit `position` per activity, initialised from the default order), which the versioned format below already supports. Version 2 is taken by the checklist (TP-26), so the ordering migration is not 1 to 2. Until the decision is made, the default order applies everywhere.
+**Manual order (decided, TP-29, D-104):** there is no position field. A person places an untimed activity between timed ones by giving it an approximate time ("Hacia las"), so the order stays derived and the model needs no ordering migration.
 
 ## Persistence contract
 
@@ -121,13 +121,14 @@ The contract is a shared test suite (`describeTripRepositoryContract`) that ever
 All trips are stored as one versioned document:
 
 ```json
-{ "schemaVersion": 2, "trips": [ … ] }
+{ "schemaVersion": 3, "trips": [ … ] }
 ```
 
 Versions:
 
 - **1 (MVP):** trips without `checklist`.
 - **2 (TP-26):** every trip has a `checklist` array (possibly empty). Migration 1 → 2 gives each version 1 trip `checklist: []` and leaves the other fields untouched. Other values are not rewritten, so a malformed trip still fails validation. Reading a version 1 document never writes it: the stored bytes stay as they were until the next successful save, which writes version 2. Backups follow the same rule: a version 1 backup imports with empty checklists, and a version 2 backup keeps every task and its state. The version boundary stops an older tab from saving an envelope whose checklist it cannot preserve, so it refuses version 2 data as newer.
+- **3 (TP-29):** activities may carry `approxTime`. Migration 2 → 3 is the identity: no stored value changes, and old trips keep their order. Version 3 data is refused by older tabs as newer. The server enforces the same boundary on writes: every API write sends `x-schema-version`, and the Worker answers 426 `outdated-client` when it is missing or lower (D-110). Reads are not affected.
 
 Reading runs: JSON parse → version check (newer versions are refused) → migrations from the stored version up to the current one → full schema validation. A missing value (nothing saved yet) is an empty collection. JSON backups (TP-15) are this envelope in a downloaded file: exporting serializes it, and importing runs the same parse, version check, migrations and validation, plus a check that trip ids, activity ids and checklist task ids are unique. A file with no trips is refused (`empty`) and a zero-byte file is `not-a-backup`; the import button refuses files over 20 MB (`too-large`) before reading them.
 

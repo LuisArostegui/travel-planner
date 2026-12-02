@@ -3,7 +3,7 @@ import { SCHEMA_VERSION, tripSchema, type Trip } from '../domain'
 
 /**
  * Versioned envelope for persisted trips. The same shape will serve JSON backups (TP-15).
- * Bump `CURRENT_SCHEMA_VERSION` and add a migration whenever the stored shape changes.
+ * Bump `SCHEMA_VERSION` in `src/domain/sync.ts` and add a migration whenever the stored shape changes.
  */
 export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION
 

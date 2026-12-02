@@ -150,6 +150,11 @@ A release is ready only when every line has evidence:
 
 Trips live in your account (TP-27), so Safari and the home-screen app should show the same trips once signed in (to confirm on the device). The phone keeps a read-only copy for offline viewing. Saves wait for the account to confirm them: a checklist tick or a new activity appears as saved only after the save returns, by design, so nothing is shown as saved before the account stores it. Offline or with an expired session, saves are refused with a message. Trips saved only on this device before sync can be moved into the account from the notice that appears.
 
+## TP-29 deploy note
+
+- After the deploy, an installed app that has not pressed "Actualizar" cannot save: the Worker answers 426 `outdated-client` (D-110), and the old app shows the generic "Tu cuenta no ha podido guardarlo…" until it updates. Reads keep working. No D1 migration is needed.
+- The owner updates the iPhone app right after the deploy (open it online, tap "Actualizar") and checks the "Hacia las" field with the numeric keypad.
+
 ## Deployments
 
 | Date | Commit | URL | Access applied | Verified |
