@@ -189,7 +189,8 @@ export type DayStop =
 
 /**
  * A day's list (D-32): `activities` (already in the default order) with the automatic check-out
- * and check-in stops of the stays. Timed stops go in time order (a check-out before activities
+ * and check-in stops of the stays. An activity with only an approximate time merges by it (D-109),
+ * ranked like a fixed one. Timed stops go in time order (a check-out before activities
  * at the same time, a check-in after them); an untimed check-out opens the day and an untimed
  * check-in closes it. With `byTime: false` (another sort) every check-out opens the day and
  * every check-in closes it.
@@ -215,8 +216,8 @@ export function dayStops(
   const timed: Keyed[] = []
   const untimedActivities: DayStop[] = []
   activities.forEach((activity, order) => {
-    if (activity.time)
-      timed.push({ stop: { kind: 'activity', activity }, time: activity.time, rank: 1, order })
+    const key = activity.time ?? activity.approxTime
+    if (key) timed.push({ stop: { kind: 'activity', activity }, time: key, rank: 1, order })
     else untimedActivities.push({ kind: 'activity', activity })
   })
   outs.forEach((stay, order) => {

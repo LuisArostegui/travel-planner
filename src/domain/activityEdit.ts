@@ -13,6 +13,8 @@ import { createActivity, type CreateDeps } from './trip'
 export interface ActivityDetails {
   title: string
   time?: LocalTime
+  /** "Hacia las": places an untimed activity in the day's order; refused together with `time`. */
+  approxTime?: LocalTime
   /** Minor units of the trip currency; absent means no cost, which is not 0. */
   cost?: number
   category?: ActivityCategory
@@ -65,7 +67,7 @@ export function updateActivity(
 ): Trip {
   const current = findActivity(trip, id)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { time, cost, category, location, bookingCode, ...kept } = current
+  const { time, approxTime, cost, category, location, bookingCode, ...kept } = current
   const updated = { ...kept, ...details }
   return tripSchema.parse({
     ...trip,
@@ -85,7 +87,8 @@ export function removeActivity(trip: Trip, id: Id, deps: CreateDeps = {}): Trip 
 
 /**
  * Places an activity (usually an idea) on a trip date with the chosen time, or untimed when
- * `time` is absent (TP-21). Every other field is kept. Throws when the date is outside the trip.
+ * `time` is absent (TP-21). A fixed `time` replaces the approximate time (D-108); without one,
+ * `approxTime` is kept. Every other field is kept. Throws when the date is outside the trip.
  */
 export function placeActivity(
   trip: Trip,
@@ -95,8 +98,10 @@ export function placeActivity(
   deps: CreateDeps = {},
 ): Trip {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { time: _previous, ...current } = findActivity(trip, id)
-  const placed = { ...current, date, ...(time ? { time } : {}) }
+  const { time: _previous, ...found } = findActivity(trip, id)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { approxTime, ...withoutApprox } = found
+  const placed = time ? { ...withoutApprox, date, time } : { ...found, date }
   return tripSchema.parse({
     ...trip,
     activities: trip.activities.map((a) => (a.id === id ? placed : a)),
@@ -104,7 +109,7 @@ export function placeActivity(
   })
 }
 
-/** Moves an activity back to ideas: only `date` is cleared, the time is kept (D-19). */
+/** Moves an activity back to ideas: only `date` is cleared, the time and the approximate time are kept (D-19). */
 export function returnToIdeas(trip: Trip, id: Id, deps: CreateDeps = {}): Trip {
   const current = findActivity(trip, id)
   return tripSchema.parse({

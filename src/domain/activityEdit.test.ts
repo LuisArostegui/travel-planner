@@ -33,6 +33,38 @@ describe('addActivity', () => {
 })
 
 describe('updateActivity', () => {
+  it('sets an approximate time and clears it when absent', () => {
+    const trip = lisbonTrip()
+    const id = byTitle(trip, 'Cena de despedida').id
+    const set = updateActivity(trip, id, { title: 'Cena', approxTime: '14:00' }, testDeps(STAMP))
+    expect(byTitle(set, 'Cena')).toMatchObject({ approxTime: '14:00' })
+    expect(byTitle(set, 'Cena').time).toBeUndefined()
+    const cleared = updateActivity(set, id, { title: 'Cena' }, testDeps('2026-04-02T08:00:00.000Z'))
+    expect(byTitle(cleared, 'Cena').approxTime).toBeUndefined()
+  })
+
+  it('a fixed time replaces the approximate one', () => {
+    const trip = lisbonTrip()
+    const id = byTitle(trip, 'Cena de despedida').id
+    const approx = updateActivity(trip, id, { title: 'Cena', approxTime: '14:00' }, testDeps(STAMP))
+    const fixed = updateActivity(
+      approx,
+      id,
+      { title: 'Cena', time: '12:00' },
+      testDeps('2026-04-02T08:00:00.000Z'),
+    )
+    expect(byTitle(fixed, 'Cena').time).toBe('12:00')
+    expect(byTitle(fixed, 'Cena').approxTime).toBeUndefined()
+  })
+
+  it('refuses both together', () => {
+    const trip = lisbonTrip()
+    const id = byTitle(trip, 'Cena de despedida').id
+    expect(() =>
+      updateActivity(trip, id, { title: 'Cena', time: '12:00', approxTime: '14:00' }),
+    ).toThrow()
+  })
+
   it('replaces title and time and drops the optional fields that are absent', () => {
     const trip = lisbonTrip()
     const before = byTitle(trip, 'Cena de despedida')

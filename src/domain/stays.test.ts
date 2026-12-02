@@ -190,6 +190,52 @@ describe('stays (TP-23)', () => {
     ])
   })
 
+  describe('approximate-time activities among stay stops', () => {
+    const timedStays = () => {
+      const trip = withStays()
+      return {
+        ...trip,
+        stays: trip.stays.map((s) =>
+          s.name === 'Hotel Alfama'
+            ? { ...s, checkOutTime: '11:00' }
+            : { ...s, checkInTime: '15:00' },
+        ),
+      }
+    }
+    const act = (title: string, extra: Partial<Activity> = {}) => ({
+      id: title,
+      title,
+      date: '2026-03-15',
+      links: [],
+      createdAt: STAMP,
+      ...extra,
+    })
+    const names = (items: ReturnType<typeof dayStops>) =>
+      items.map((item) =>
+        item.kind === 'activity' ? item.activity.title : `${item.kind}:${item.stay.name}`,
+      )
+
+    it('merges an approximate-time activity among timed stay stops', () => {
+      const activities = [act('A', { time: '10:00' }), act('B', { approxTime: '13:00' }), act('C')]
+      expect(names(dayStops(timedStays(), '2026-03-15', activities))).toEqual([
+        'A',
+        'checkOut:Hotel Alfama',
+        'B',
+        'checkIn:Apartamento Belém',
+        'C',
+      ])
+    })
+
+    it('an approximate stop at the check-out minute follows the check-out', () => {
+      const activities = [act('B', { approxTime: '11:00' })]
+      expect(names(dayStops(timedStays(), '2026-03-15', activities))).toEqual([
+        'checkOut:Hotel Alfama',
+        'B',
+        'checkIn:Apartamento Belém',
+      ])
+    })
+  })
+
   it('counts adjacent and overlapping stays once (review)', () => {
     const base = { ...lisbonTrip(), dismissedNights: [] }
     const stay = (checkIn: string, checkOut: string) =>
