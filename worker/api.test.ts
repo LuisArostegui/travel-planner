@@ -444,7 +444,7 @@ describe('schema version on writes', () => {
 
   it('refuses an older or malformed version', async () => {
     const a = freshAccount('a')
-    for (const version of ['2', 'abc']) {
+    for (const version of ['2', 'abc', '0', '', '3.5']) {
       const headers = { 'x-schema-version': version }
       for (const res of [await putRaw(a, headers), await deleteRaw(a, headers)]) {
         expect(res.status).toBe(426)
@@ -458,6 +458,13 @@ describe('schema version on writes', () => {
     for (const version of ['3', '4']) {
       expect((await putRaw(a, { 'x-schema-version': version })).status).toBe(204)
     }
+    expect((await importRaw(a, { 'x-schema-version': '4' })).status).toBe(204)
+  })
+
+  it('refuses an import from an older version', async () => {
+    const a = freshAccount('a')
+    expect((await importRaw(a, { 'x-schema-version': '2' })).status).toBe(426)
+    expect(await c.list(a)).toEqual([])
   })
 
   it('reads need no version', async () => {
@@ -473,5 +480,39 @@ describe('schema version on writes', () => {
     expect(anonymous.status).toBe(401)
     expect((await api.fetch('/api/me', { as: a, method: 'POST' })).status).toBe(405)
     expect((await api.fetch('/api/import', { as: a })).status).toBe(405)
+    const noToken = (path: string, init: RequestInit) => api.fetch(path, init)
+    const del = await noToken(`/api/trips/${lisbon.id}`, { method: 'DELETE' })
+    expect(del.status).toBe(401)
+    const imp = await noToken('/api/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(imp.status).toBe(401)
+  })
+
+  it('the cross-site check comes before the version check', async () => {
+    const a = freshAccount('a')
+    const res = await putRaw(a, { 'sec-fetch-site': 'cross-site' })
+    expect(res.status).toBe(403)
+  })
+
+  it('the version check comes before the content type and body checks', async () => {
+    const a = freshAccount('a')
+    const text = await api.fetch(`/api/trips/${lisbon.id}`, {
+      method: 'PUT',
+      as: a,
+      headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({ trip: lisbon }),
+    })
+    expect(text.status).toBe(426)
+    const big = await api.fetch(`/api/trips/${lisbon.id}`, {
+      method: 'PUT',
+      as: a,
+      headers: { 'content-type': 'application/json' },
+      body: 'x'.repeat(20 * 1024 * 1024 + 1),
+    })
+    expect(big.status).toBe(426)
+    expect(await c.list(a)).toEqual([])
   })
 })
