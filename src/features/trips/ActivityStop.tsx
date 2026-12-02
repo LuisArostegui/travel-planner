@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { flushSync } from 'react-dom'
 import {
   ACTIVITY_CATEGORIES,
   removeActivity,
@@ -14,13 +15,14 @@ import { currencySymbol, formatMoney } from '../../shared/format'
 import { Select } from '../../shared/Select'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
-import { activityValues } from './activityForm'
+import { activityValues, type ActivityField } from './activityForm'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { LinkList } from './LinkList'
 import { LinkListEditor } from './LinkListEditor'
 import { LocationActions } from './LocationActions'
+import { focusStayedOn } from './focusStayedOn'
 import { FieldError } from './TripFormFields'
-import { useActivityForm, type ActivityForm } from './useActivityForm'
+import { firstInvalidField, useActivityForm, type ActivityForm } from './useActivityForm'
 import type { ShownFailure, WriteResult } from './useTripWrites'
 import { WriteFailureMessage } from './WriteFailureMessage'
 
@@ -362,6 +364,9 @@ function EditForm({
   const [failure, setFailure] = useState<ShownFailure>()
   const [copyNote, setCopyNote] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  // The field whose error an Enter left unread (focus already on it); read while it still applies.
+  const [announced, setAnnounced] = useState<ActivityField>()
+  const announcedError = announced && form.errors[announced]
 
   useEffect(() => {
     mountedRef.current = true
@@ -373,8 +378,20 @@ function EditForm({
   async function submit() {
     if (savingRef.current) return
     setFailure(undefined)
+    const focusedBefore = document.activeElement
     const validated = form.validateForSubmit()
-    if (!validated.ok) return
+    if (!validated.ok) {
+      // `validateForSubmit` focused the first invalid field; if it already had focus, read its error.
+      const field = firstInvalidField(validated.errors)
+      if (field && focusStayedOn(focusedBefore, form.refs[field].current)) {
+        // Cleared first, so the same error is read again on a repeated Enter.
+        flushSync(() => {
+          setAnnounced(undefined)
+        })
+        setAnnounced(field)
+      }
+      return
+    }
     savingRef.current = true
     setSaving(true)
     try {
@@ -459,6 +476,10 @@ function EditForm({
         noValidate
         onSubmit={onSubmit}
         onKeyDown={onKeyDown}
+        // Any edit settles what an Enter announced: the field and its error are read as usual.
+        onChange={() => {
+          setAnnounced(undefined)
+        }}
         className="flex flex-col gap-3 border-t border-grava px-4 pt-3 pb-4"
       >
         <EditFields
@@ -528,7 +549,7 @@ function EditForm({
           </button>
         </div>
         <p role="status" className="sr-only">
-          {saving ? copy.saving : ''}
+          {saving ? copy.saving : announcedError ? copy.errors[announcedError] : ''}
         </p>
         {failure && <WriteFailureMessage failure={failure} onReload={onReload} />}
       </form>
