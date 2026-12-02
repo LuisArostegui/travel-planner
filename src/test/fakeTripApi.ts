@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { importWriteSchema, tripSchema } from '../domain'
+import {
+  acceptsClientVersion,
+  importWriteSchema,
+  SCHEMA_VERSION_HEADER,
+  tripSchema,
+} from '../domain'
 import { createKeyValueTripRepository } from '../persistence/keyValueTripRepository'
 import { RepositoryError, type TripRepository } from '../persistence/TripRepository'
 import { memoryStore } from './memoryStore'
@@ -76,6 +81,11 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
     }
   }
 
+  /** Like the Worker, a write that does not declare a current schema version is refused. */
+  function outdated(request: Request): boolean {
+    return !acceptsClientVersion(request.headers.get(SCHEMA_VERSION_HEADER))
+  }
+
   async function route(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url)
     const method = request.method
@@ -96,6 +106,7 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
         return trip ? json(200, { trip }) : json(404, { error: 'not-found' })
       }
       if (method === 'PUT') {
+        if (outdated(request)) return json(426, { error: 'outdated-client' })
         const body = await bodyOf(request)
         const envelope = body.ok ? putBodySchema.safeParse(body.value) : undefined
         if (!envelope?.success) return json(400, { error: 'invalid-trip' })
@@ -110,6 +121,7 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
         )
       }
       if (method === 'DELETE') {
+        if (outdated(request)) return json(426, { error: 'outdated-client' })
         const body = await bodyOf(request)
         let expected: string | null | undefined
         if (body.ok && body.value !== undefined) {
@@ -127,6 +139,7 @@ export function createFakeTripApi(options: { accountId?: string } = {}) {
     }
     if (pathname === '/api/import') {
       if (method !== 'POST') return json(405)
+      if (outdated(request)) return json(426, { error: 'outdated-client' })
       const body = await bodyOf(request)
       const envelope = body.ok ? importBodySchema.safeParse(body.value) : undefined
       if (!envelope?.success) return json(400, { error: 'invalid-trip' })

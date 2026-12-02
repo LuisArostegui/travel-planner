@@ -78,8 +78,11 @@ export type RepositoryErrorCode =
 
 /** Why a guarded write conflicted: changed elsewhere, deleted elsewhere, or already there. */
 export type ConflictReason = GuardFailure
-/** Why a write failed: out of space, blocked by the browser, or refused by the server. */
-export type WriteFailedReason = 'quota' | 'blocked' | 'server'
+/**
+ * Why a write failed: out of space, blocked by the browser, refused by the server, or sent by an
+ * app older than the server's schema.
+ */
+export type WriteFailedReason = 'quota' | 'blocked' | 'server' | 'outdated'
 export type RepositoryErrorReason = ConflictReason | WriteFailedReason
 
 export class RepositoryError extends Error {

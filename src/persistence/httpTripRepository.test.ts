@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTrip, type Trip } from '../domain'
+import { createTrip, SCHEMA_VERSION, SCHEMA_VERSION_HEADER, type Trip } from '../domain'
 import { createFakeTripApi } from '../test/fakeTripApi'
 import { testDeps } from '../test/fixtures'
 import { memoryStore } from '../test/memoryStore'
@@ -75,6 +75,60 @@ describe('HTTP adapter', () => {
     for (const request of writes) {
       expect(request.headers.get('content-type')).toBe('application/json')
     }
+  })
+
+  it('sends the schema version on every write and none on reads', async () => {
+    const repo = build()
+    await repo.listTrips()
+    await repo.saveTrip(lisbon, { expectedUpdatedAt: null })
+    await repo.importTrips([
+      { trip: { ...lisbon, id: crypto.randomUUID() }, expectedUpdatedAt: null },
+    ])
+    await repo.deleteTrip(lisbon.id, { expectedUpdatedAt: lisbon.updatedAt })
+
+    const writes = api.requests.filter((request) => request.method !== 'GET')
+    expect(writes).toHaveLength(3)
+    for (const request of writes) {
+      expect(request.headers.get(SCHEMA_VERSION_HEADER)).toBe(String(SCHEMA_VERSION))
+    }
+    for (const request of api.requests.filter((request) => request.method === 'GET')) {
+      expect(request.headers.has(SCHEMA_VERSION_HEADER)).toBe(false)
+    }
+  })
+
+  it('a write refused as outdated rejects write-failed outdated, keeps the cache and does not flag the session', async () => {
+    const repo = build()
+    await repo.listTrips()
+    const before = store.entries.get('travel-planner:cache:acct-a')
+    api.failNext(426)
+
+    await expect(repo.saveTrip(lisbon, { expectedUpdatedAt: null })).rejects.toMatchObject({
+      code: 'write-failed',
+      reason: 'outdated',
+    })
+
+    expect(store.entries.get('travel-planner:cache:acct-a')).toBe(before)
+    expect(status.get().sessionExpired).toBe(false)
+  })
+
+  it('the fake API refuses a write without the version', async () => {
+    const body = JSON.stringify({ trip: lisbon, expectedUpdatedAt: null })
+    const headers = { 'content-type': 'application/json' }
+    const url = `/api/trips/${lisbon.id}`
+
+    const refused = await api.fetch(url, { method: 'PUT', headers, body })
+    expect(refused.status).toBe(426)
+    await expect(refused.json()).resolves.toEqual({ error: 'outdated-client' })
+    expect((await api.fetch(url, { method: 'DELETE' })).status).toBe(426)
+    expect((await api.fetch('/api/import', { method: 'POST', headers, body })).status).toBe(426)
+    expect((await api.fetch('/api/trips')).status).toBe(200)
+
+    const accepted = await api.fetch(url, {
+      method: 'PUT',
+      headers: { ...headers, [SCHEMA_VERSION_HEADER]: String(SCHEMA_VERSION) },
+      body,
+    })
+    expect(accepted.status).toBe(204)
   })
 
   it('a save answered by an Access redirect rejects session-expired, changes no cache and flags the session', async () => {
