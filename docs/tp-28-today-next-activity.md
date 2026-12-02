@@ -8,7 +8,7 @@ During the trip the owner opens the app on the phone, often offline, and needs t
 
 ## Scope
 
-- **Where:** at the top of today's day section, inside "Ruta", above the stay rows and the stops. On desktop it spans the stops and the stay band, beside the day label column. Navigation and the approved design are unchanged.
+- **Where:** at the top of today's day section, inside "Ruta", above the stay rows and the stops. From 900 px it heads the stops column, so the stay band runs beside it without a gap (D-41); below 900 px it comes first, above the stay rows. Owner decision on 2026-12-02 after review, replacing a full-width card that split the band. Navigation and the approved design are unchanged.
 - **Which activity:** the first activity of today, in the itinerary's default order (`compareByDefaultOrder`: time, then creation), whose time is equal to or later than the current minute. Ties keep the itinerary order. Untimed activities are never picked and stay on the route.
 - **What it shows:** a "Siguiente" tag, the time and the name. When the activity has them: the address or location with "Abrir en…" (`LocationActions`), its links (`LinkList`) and its booking code with "Copiar código".
 - **Offline:** the summary reads the same trip the screen shows, so it works from the last local copy (TP-27). Time, address and code stay readable and the code can be copied; maps and links show the existing "needs connection" notes.

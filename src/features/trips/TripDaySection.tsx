@@ -185,83 +185,68 @@ export function TripDaySection({
           </h2>
         </div>
 
-        <div className="mt-3 flex min-w-0 flex-col gap-4 md:order-3 md:mt-0 md:flex-1">
-          {isToday && !filtering && (
-            <NextActivity trip={trip} date={day.date} announce={announce} />
-          )}
-          <div className="flex min-w-0 flex-col gap-2 stay:flex-row stay:gap-4">
-            {/* Stays of the night: rows at the top below 900 px, a band column from it (D-47). */}
-            <div
-              className={`flex flex-col gap-2 max-stay:empty:hidden stay:order-last stay:shrink-0 stay:flex-row stay:gap-1 ${lanes.count > 1 ? 'stay:w-72' : 'stay:w-44'}`}
-            >
-              {nightStays.length > 0 &&
-                Array.from({ length: lanes.count }, (_, lane) => {
-                  const stay = nightStays.find((s) => lanes.lanes.get(s.id) === lane)
-                  return stay ? (
-                    <StayNight
-                      key={stay.id}
-                      stay={stay}
-                      date={day.date}
-                      overlapping={nightStays.length > 1}
-                      onOpen={openStay(stay)}
-                    />
-                  ) : (
-                    // A free lane keeps the other bands in place (desktop only).
-                    // Same border and padding as a band: flex sizes from them, so widths match.
-                    <div
-                      key={`lane-${String(lane)}`}
-                      className="hidden border-l-4 border-transparent px-3 stay:block stay:min-w-0 stay:flex-1"
-                    />
-                  )
-                })}
-              {toCover && !filtering && (
-                <NightSlot
-                  date={day.date}
-                  pending={pending}
-                  onAdd={(opener) => {
-                    onOpenStay({ kind: 'new', checkIn: day.date }, opener)
-                  }}
-                  onDismiss={() => {
-                    onDismissNight(day.date)
-                  }}
-                />
-              )}
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              {activities.length === 0 &&
-                !filtering &&
-                stayStops.map((stop) => (
-                  <StayStop
-                    key={`${stop.kind}-${stop.stay.id}`}
-                    stay={stop.stay}
-                    kind={stop.kind}
-                    onOpen={openStay(stop.stay)}
+        <div className="mt-3 flex min-w-0 flex-col gap-2 md:order-3 md:mt-0 md:flex-1 stay:flex-row stay:gap-4">
+          {/* Stays of the night: rows at the top below 900 px, a band column from it (D-47). */}
+          <div
+            className={`flex flex-col gap-2 max-stay:empty:hidden stay:order-last stay:shrink-0 stay:flex-row stay:gap-1 ${lanes.count > 1 ? 'stay:w-72' : 'stay:w-44'}`}
+          >
+            {nightStays.length > 0 &&
+              Array.from({ length: lanes.count }, (_, lane) => {
+                const stay = nightStays.find((s) => lanes.lanes.get(s.id) === lane)
+                return stay ? (
+                  <StayNight
+                    key={stay.id}
+                    stay={stay}
+                    date={day.date}
+                    overlapping={nightStays.length > 1}
+                    onOpen={openStay(stay)}
                   />
-                ))}
-              {activities.length === 0 && filtering ? (
-                <>
-                  <p className="text-meta text-pizarra">{strings.find.noMatchesDay}</p>
-                  {!adding && (
-                    <div>
-                      <button
-                        type="button"
-                        data-opener={opener}
-                        aria-disabled={pending || undefined}
-                        onClick={(event) => {
-                          openAdd(event.currentTarget)
-                        }}
-                        className={`${addButton} -ml-3`}
-                      >
-                        <PlusIcon className="stroke-abismo" />
-                        {strings.activity.add}
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : activities.length === 0 ? (
-                <div className="flex flex-col items-start gap-1 rounded-2xl border-2 border-dashed border-grava p-4">
-                  <p className="font-bold">{strings.trip.emptyDay}</p>
-                  {!adding && (
+                ) : (
+                  // A free lane keeps the other bands in place (desktop only).
+                  // Same border and padding as a band: flex sizes from them, so widths match.
+                  <div
+                    key={`lane-${String(lane)}`}
+                    className="hidden border-l-4 border-transparent px-3 stay:block stay:min-w-0 stay:flex-1"
+                  />
+                )
+              })}
+            {toCover && !filtering && (
+              <NightSlot
+                date={day.date}
+                pending={pending}
+                onAdd={(opener) => {
+                  onOpenStay({ kind: 'new', checkIn: day.date }, opener)
+                }}
+                onDismiss={() => {
+                  onDismissNight(day.date)
+                }}
+              />
+            )}
+          </div>
+          {/* Below 900 px this column dissolves into the one above (display: contents), so today's
+              summary can sit first, above the stay rows; from 900 px it heads the stops column and
+              the stay band runs beside it without a gap (D-41, TP-28). */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2 max-stay:contents">
+            {isToday && !filtering && (
+              <div className="empty:hidden max-stay:order-first max-stay:mb-2 stay:mb-2">
+                <NextActivity trip={trip} date={day.date} announce={announce} />
+              </div>
+            )}
+            {activities.length === 0 &&
+              !filtering &&
+              stayStops.map((stop) => (
+                <StayStop
+                  key={`${stop.kind}-${stop.stay.id}`}
+                  stay={stop.stay}
+                  kind={stop.kind}
+                  onOpen={openStay(stop.stay)}
+                />
+              ))}
+            {activities.length === 0 && filtering ? (
+              <>
+                <p className="text-meta text-pizarra">{strings.find.noMatchesDay}</p>
+                {!adding && (
+                  <div>
                     <button
                       type="button"
                       data-opener={opener}
@@ -269,63 +254,18 @@ export function TripDaySection({
                       onClick={(event) => {
                         openAdd(event.currentTarget)
                       }}
-                      className="mt-1 inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-full bg-abismo px-4 text-left font-bold text-papel wrap-anywhere aria-disabled:cursor-not-allowed aria-disabled:bg-pizarra"
+                      className={`${addButton} -ml-3`}
                     >
-                      <PlusIcon className="stroke-senal" />
-                      {strings.activity.addFirst}
+                      <PlusIcon className="stroke-abismo" />
+                      {strings.activity.add}
                     </button>
-                  )}
-                </div>
-              ) : (
-                stops.map((stop) => {
-                  if (stop.kind !== 'activity') {
-                    return (
-                      <StayStop
-                        key={`${stop.kind}-${stop.stay.id}`}
-                        stay={stop.stay}
-                        kind={stop.kind}
-                        onOpen={openStay(stop.stay)}
-                      />
-                    )
-                  }
-                  const { activity } = stop
-                  return (
-                    <ActivityStop
-                      key={activity.id}
-                      trip={trip}
-                      activity={activity}
-                      day={day}
-                      matches={matches}
-                      expanded={openPanel?.kind === 'edit' && openPanel.id === activity.id}
-                      pending={pending}
-                      onToggle={(button) => {
-                        if (openPanel?.kind === 'edit' && openPanel.id === activity.id) onClose()
-                        else onOpen({ kind: 'edit', id: activity.id }, button)
-                      }}
-                      onClose={onClose}
-                      write={write}
-                      announce={announce}
-                      onReload={onReload}
-                      focusDayHeading={() => document.getElementById(headingId)?.focus()}
-                      onReturn={(details) => onReturn(activity, details)}
-                      highlighted={activity.id === highlightedId}
-                    />
-                  )
-                })
-              )}
-              {adding && (
-                <QuickAddForm
-                  trip={trip}
-                  day={day}
-                  matches={matches}
-                  write={write}
-                  announce={announce}
-                  onClose={onClose}
-                  onReload={onReload}
-                />
-              )}
-              {activities.length > 0 && !adding && (
-                <div>
+                  </div>
+                )}
+              </>
+            ) : activities.length === 0 ? (
+              <div className="flex flex-col items-start gap-1 rounded-2xl border-2 border-dashed border-grava p-4">
+                <p className="font-bold">{strings.trip.emptyDay}</p>
+                {!adding && (
                   <button
                     type="button"
                     data-opener={opener}
@@ -333,14 +273,77 @@ export function TripDaySection({
                     onClick={(event) => {
                       openAdd(event.currentTarget)
                     }}
-                    className={`${addButton} -ml-3`}
+                    className="mt-1 inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-full bg-abismo px-4 text-left font-bold text-papel wrap-anywhere aria-disabled:cursor-not-allowed aria-disabled:bg-pizarra"
                   >
-                    <PlusIcon className="stroke-abismo" />
-                    {strings.activity.add}
+                    <PlusIcon className="stroke-senal" />
+                    {strings.activity.addFirst}
                   </button>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            ) : (
+              stops.map((stop) => {
+                if (stop.kind !== 'activity') {
+                  return (
+                    <StayStop
+                      key={`${stop.kind}-${stop.stay.id}`}
+                      stay={stop.stay}
+                      kind={stop.kind}
+                      onOpen={openStay(stop.stay)}
+                    />
+                  )
+                }
+                const { activity } = stop
+                return (
+                  <ActivityStop
+                    key={activity.id}
+                    trip={trip}
+                    activity={activity}
+                    day={day}
+                    matches={matches}
+                    expanded={openPanel?.kind === 'edit' && openPanel.id === activity.id}
+                    pending={pending}
+                    onToggle={(button) => {
+                      if (openPanel?.kind === 'edit' && openPanel.id === activity.id) onClose()
+                      else onOpen({ kind: 'edit', id: activity.id }, button)
+                    }}
+                    onClose={onClose}
+                    write={write}
+                    announce={announce}
+                    onReload={onReload}
+                    focusDayHeading={() => document.getElementById(headingId)?.focus()}
+                    onReturn={(details) => onReturn(activity, details)}
+                    highlighted={activity.id === highlightedId}
+                  />
+                )
+              })
+            )}
+            {adding && (
+              <QuickAddForm
+                trip={trip}
+                day={day}
+                matches={matches}
+                write={write}
+                announce={announce}
+                onClose={onClose}
+                onReload={onReload}
+              />
+            )}
+            {activities.length > 0 && !adding && (
+              <div>
+                <button
+                  type="button"
+                  data-opener={opener}
+                  aria-disabled={pending || undefined}
+                  onClick={(event) => {
+                    openAdd(event.currentTarget)
+                  }}
+                  className={`${addButton} -ml-3`}
+                >
+                  <PlusIcon className="stroke-abismo" />
+                  {strings.activity.add}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
