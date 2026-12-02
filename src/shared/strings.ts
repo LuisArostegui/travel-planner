@@ -351,6 +351,11 @@ export const strings = {
     hidden: hiddenNote,
     withHidden: (text: string) => `${text}. ${hiddenNote}`,
   },
+  /** The summary of today's next timed activity at the top of today's day (TP-28). */
+  next: {
+    title: 'Siguiente',
+    none: 'No quedan actividades con hora hoy.',
+  },
   activity: {
     add: 'Añadir actividad',
     addFirst: 'Añadir la primera actividad',

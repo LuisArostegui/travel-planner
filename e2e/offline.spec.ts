@@ -27,10 +27,10 @@ test('offline: after one online visit, saved trips open from My trips and a deep
   // Plan the trip inside the same page load (client-side navigation only).
   const id = await createTrip(
     page,
-    { destination: 'Oporto', start: '2026-06-10', end: '2026-06-11' },
+    { destination: 'Oporto', start: '2026-06-01', end: '2026-06-02' },
     { fromCurrentPage: true },
   )
-  await addActivity(page, 'Día 1', { title: 'Librería Lello', time: '10:00' })
+  await addActivity(page, 'Día 1', { title: 'Librería Lello', time: '11:00' })
   expect(documents, 'exactly one online page load').toHaveLength(1)
 
   // Airplane mode, then open the app again in a new page, as from the home screen.
@@ -47,6 +47,10 @@ test('offline: after one online visit, saved trips open from My trips and a deep
   await expect(offline.getByRole('heading', { level: 1 })).toContainText('Oporto')
   await expect(offline.getByRole('heading', { level: 3, name: 'Librería Lello' })).toBeVisible()
   await expect(offline.getByRole('status').filter({ hasText: OFFLINE_COPY })).toBeVisible()
+  // The trip is in progress (TP-28): today's next activity is shown from the saved copy.
+  const next = offline.getByRole('region', { name: 'Siguiente' })
+  await expect(next).toContainText('11:00')
+  await expect(next).toContainText('Librería Lello')
 
   // Offline the trips are read-only: a task cannot be saved, and it is gone after a reload.
   const info = offline

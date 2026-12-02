@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import {
@@ -18,7 +18,6 @@ import {
   type Stay,
   type Activity,
   type ActivityDetails,
-  localIsoDate,
   tripDayCount,
   tripDays,
   tripDisplayName,
@@ -36,6 +35,8 @@ import { PageTitle } from '../../shared/PageTitle'
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
+import { useNow } from '../../shared/useNow'
+import { CLOCK_OWNED, focusedInClockOwned, lostFocus } from '../../shared/focusLoss'
 
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
@@ -164,7 +165,7 @@ export function TripItinerary({
   }
   const { attachBar, style: barClearance } = useFixedBarClearance()
 
-  const today = localIsoDate(new Date())
+  const today = useNow('day').date
   const days = tripDays(trip, ROUTE_DAY_LIMIT)
   const found = todayInTrip(trip, today)
   const todayDay = found && found.number <= ROUTE_DAY_LIMIT ? found : undefined
@@ -220,6 +221,21 @@ export function TripItinerary({
       heading.focus({ preventScroll: true })
     }
   }, [location.key, trip.id])
+
+  // At midnight the clock can remove the focused control (the "Hoy" button when the trip ends,
+  // or yesterday's summary): only then does focus land on today's heading, else the trip title,
+  // without scrolling. Otherwise the change of day leaves focus where it is.
+  // Read while rendering, before the commit, so the effect knows what this update removed.
+  // Only the "Hoy" button and the summaries count; other controls are not the clock's to rescue.
+  const focusedBefore = focusedInClockOwned()
+  const shownToday = useRef(todayDay?.number)
+  useLayoutEffect(() => {
+    if (shownToday.current === todayDay?.number) return
+    shownToday.current = todayDay?.number
+    if (!lostFocus(focusedBefore)) return
+    const target = todayRef.current ?? document.querySelector<HTMLElement>('main h1')
+    target?.focus({ preventScroll: true })
+  }, [todayDay?.number, focusedBefore])
 
   /** Polite status for a change; cleared first so a repeated message is read again. */
   function announce(text: string) {
@@ -506,6 +522,7 @@ export function TripItinerary({
           <button
             type="button"
             onClick={goToToday}
+            {...{ [CLOCK_OWNED]: '' }}
             className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-abismo bg-senal-clara px-4 font-bold md:order-4"
           >
             <span
