@@ -1,7 +1,8 @@
-import type { Trip } from '../../src/domain/index.ts'
+import { SCHEMA_VERSION, SCHEMA_VERSION_HEADER, type Trip } from '../../src/domain/index.ts'
 import type { TestApi } from './harness.ts'
 
-const JSON_HEADERS = { 'content-type': 'application/json' }
+export const VERSION_HEADERS = { [SCHEMA_VERSION_HEADER]: String(SCHEMA_VERSION) }
+const JSON_HEADERS = { ...VERSION_HEADERS, 'content-type': 'application/json' }
 
 /** Request helpers shared by the API test files. Bodies are sent as JSON, as the client does. */
 export function client(api: TestApi) {
@@ -26,7 +27,7 @@ export function client(api: TestApi) {
               headers: JSON_HEADERS,
               body: JSON.stringify({ expectedUpdatedAt: options.expectedUpdatedAt }),
             }
-          : {}),
+          : { headers: VERSION_HEADERS }),
       })
     },
     post(path: string, body: unknown, as: string) {

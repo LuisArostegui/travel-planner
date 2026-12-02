@@ -517,3 +517,26 @@ describe('refresh while reading the cached copy', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lisboa remota')
   })
 })
+
+describe('a save refused for an outdated app', () => {
+  it('a save refused for an outdated app explains it and keeps the form', async () => {
+    const api = createFakeTripApi()
+    const { repository, status } = createSyncSession({ fetch: api.fetch, store: memoryStore() })
+    await repository.saveTrip(lisbon)
+    window.history.pushState({}, '', `/trips/${lisbon.id}`)
+    render(<App repository={repository} sync={{ status, localImport: null }} />)
+    const user = userEvent.setup()
+    await expandStop(user, 'Oceanário')
+    const name = screen.getByRole('textbox', { name: 'Nombre' })
+    await user.clear(name)
+    await user.type(name, 'Castelo')
+    api.failNext(426)
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Esta versión de Travel Planner ya no puede guardar en tu cuenta. No hemos guardado nada',
+    )
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Castelo')
+    const saved = await repository.getTrip(lisbon.id)
+    expect(saved?.activities.some((a) => a.title === 'Castelo')).toBe(false)
+  })
+})

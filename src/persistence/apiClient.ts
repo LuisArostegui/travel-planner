@@ -1,5 +1,13 @@
 import { z } from 'zod'
-import { importWriteSchema, tripSchema, type Id, type ImportWrite, type Trip } from '../domain'
+import {
+  importWriteSchema,
+  SCHEMA_VERSION,
+  SCHEMA_VERSION_HEADER,
+  tripSchema,
+  type Id,
+  type ImportWrite,
+  type Trip,
+} from '../domain'
 import { RepositoryError } from './TripRepository'
 
 export interface ApiClient {
@@ -56,6 +64,11 @@ async function failure(response: Response, kind: Kind): Promise<RepositoryError>
     })
   }
   if (response.status === 400) return new RepositoryError('invalid-trip', 'The server refused it')
+  if (response.status === 426 && kind === 'write') {
+    return new RepositoryError('write-failed', 'This app version is older than the server', {
+      reason: 'outdated',
+    })
+  }
   return serverFailure(kind, `The server answered ${String(response.status)}`)
 }
 
@@ -74,9 +87,11 @@ export function createApiClient(fetchFn: typeof fetch): ApiClient {
     try {
       response = await fetchFn(path, {
         method: init.method ?? 'GET',
-        headers: hasBody
-          ? { accept: 'application/json', 'content-type': 'application/json' }
-          : { accept: 'application/json' },
+        headers: {
+          accept: 'application/json',
+          ...(hasBody ? { 'content-type': 'application/json' } : {}),
+          ...(kind === 'write' ? { [SCHEMA_VERSION_HEADER]: String(SCHEMA_VERSION) } : {}),
+        },
         ...(hasBody ? { body: JSON.stringify(init.body) } : {}),
         redirect: 'manual',
         credentials: 'same-origin',

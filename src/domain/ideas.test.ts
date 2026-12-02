@@ -73,6 +73,39 @@ describe('ideas (TP-21)', () => {
     expect(tripBudget(next)).toMatchObject({ ideas: 4500, total: null })
   })
 
+  it('returns an approximate-time activity to ideas and places it back with it', () => {
+    const trip = lisbonTrip()
+    const dinner = byTitle(trip, 'Cena de despedida')
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { time, ...untimed } = dinner
+    const approx = {
+      ...trip,
+      activities: trip.activities.map((a) =>
+        a.id === dinner.id ? { ...untimed, approxTime: '14:00' } : a,
+      ),
+    }
+    const idea = returnToIdeas(approx, dinner.id, testDeps(STAMP))
+    expect(byTitle(idea, 'Cena de despedida')).toMatchObject({ date: null, approxTime: '14:00' })
+    const back = placeActivity(idea, dinner.id, '2026-03-13', undefined, testDeps(STAMP))
+    const placed = byTitle(back, 'Cena de despedida')
+    expect(placed.approxTime).toBe('14:00')
+    expect(placed.time).toBeUndefined()
+  })
+
+  it('placing with a fixed time drops the approximate one', () => {
+    const trip = lisbonTrip()
+    const sintra = byTitle(trip, 'Sintra')
+    const approx = {
+      ...trip,
+      activities: trip.activities.map((a) =>
+        a.id === sintra.id ? { ...a, approxTime: '14:00' } : a,
+      ),
+    }
+    const next = placeActivity(approx, sintra.id, '2026-03-13', '10:00', testDeps(STAMP))
+    expect(byTitle(next, 'Sintra').time).toBe('10:00')
+    expect(byTitle(next, 'Sintra').approxTime).toBeUndefined()
+  })
+
   it('restores a stored copy of an activity (undo)', () => {
     const trip = lisbonTrip()
     const sintra = byTitle(trip, 'Sintra')

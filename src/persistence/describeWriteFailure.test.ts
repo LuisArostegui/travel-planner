@@ -27,6 +27,9 @@ describe('describeWriteFailure', () => {
     expect(
       describeWriteFailure(new RepositoryError('unavailable', 'x', { reason: 'server' })),
     ).toBe('server')
+    expect(
+      describeWriteFailure(new RepositoryError('write-failed', 'x', { reason: 'outdated' })),
+    ).toBe('outdated')
     expect(describeWriteFailure(new RepositoryError('invalid-trip', 'm'))).toBe('other')
     expect(describeWriteFailure(new Error('x'))).toBe('other')
     expect(describeWriteFailure('x')).toBe('other')

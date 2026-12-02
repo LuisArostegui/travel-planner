@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { testDeps } from '../test/fixtures'
 import { createTrip } from './trip'
-import { alreadyApplied, guardFailure, localFingerprint, pendingLocalTrips } from './sync'
+import {
+  acceptsClientVersion,
+  alreadyApplied,
+  guardFailure,
+  localFingerprint,
+  pendingLocalTrips,
+} from './sync'
 
 const deps = testDeps()
 const lisbon = createTrip({ destination: 'Lisboa' }, deps)
@@ -58,5 +64,15 @@ describe('trip sync rules', () => {
     expect(localFingerprint([lisbon])).not.toBe(
       localFingerprint([{ ...lisbon, updatedAt: '2026-04-01T00:00:00.000Z' }]),
     )
+  })
+})
+
+describe('acceptsClientVersion', () => {
+  it('refuses a missing, malformed or older version', () => {
+    for (const header of [null, '', '2', '3.0', ' 3', 'abc']) {
+      expect(acceptsClientVersion(header)).toBe(false)
+    }
+    expect(acceptsClientVersion('3')).toBe(true)
+    expect(acceptsClientVersion('4')).toBe(true)
   })
 })

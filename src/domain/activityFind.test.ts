@@ -110,6 +110,22 @@ describe('matchesFind', () => {
 })
 
 describe('compareActivities', () => {
+  it('sorts by time with approximate times among fixed ones', () => {
+    const pasteis = activity({ title: 'Pastéis' })
+    const museo = activity({ title: 'Museo', time: '16:00' })
+    const mercado = activity({ title: 'Mercado', approxTime: '14:00' })
+    const almuerzo = activity({ title: 'Almuerzo', time: '12:00' })
+    const sorted = [pasteis, museo, mercado, almuerzo].sort(compareActivities('time'))
+    expect(sorted.map((a) => a.title)).toEqual(['Almuerzo', 'Mercado', 'Museo', 'Pastéis'])
+
+    const late = activity({ title: 'late', category: 'visit', approxTime: '11:00' })
+    const early = activity({ title: 'early', category: 'visit', approxTime: '10:00' })
+    expect([late, early].sort(compareActivities('category')).map((a) => a.title)).toEqual([
+      'early',
+      'late',
+    ])
+  })
+
   it('sorts by category (transport, food, visit, none) then default order', () => {
     const none = activity({ title: 'none' })
     const visit = activity({ title: 'visit', category: 'visit' })

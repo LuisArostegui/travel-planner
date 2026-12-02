@@ -36,7 +36,7 @@ describe('local trip import', () => {
   }
 
   function seedLegacy(trips: Trip[]) {
-    store.setItem(DEFAULT_STORAGE_KEY, serializeStoredData({ schemaVersion: 2, trips }))
+    store.setItem(DEFAULT_STORAGE_KEY, serializeStoredData({ schemaVersion: 3, trips }))
   }
 
   beforeEach(() => {

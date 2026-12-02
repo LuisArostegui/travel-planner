@@ -21,6 +21,8 @@ import { costInputValue, parseCostInput, type CostInputError } from './costInput
 export interface ActivityFormValues {
   title: string
   time: string // '' or HH:mm, as <input type="time"> gives it
+  /** "Hacia las": '' or HH:mm, read like `time`; never together with a fixed time. */
+  approxTime: string
   /** As typed; read with `parseCostInput` in the trip currency. Empty means no cost. */
   cost: string
   category: '' | ActivityCategory
@@ -46,10 +48,11 @@ export interface SavedDetails {
   links?: readonly Link[]
 }
 
-export type ActivityField = 'title' | 'time' | 'cost' | 'location'
+export type ActivityField = 'title' | 'time' | 'approxTime' | 'cost' | 'location'
 export interface ActivityFormErrors {
   title?: 'titleRequired'
   time?: 'timeInvalid'
+  approxTime?: 'timeInvalid' | 'timeAndApprox'
   cost?: CostInputError
   location?: LocationInputError
   /** By link id; only rows with a problem appear. */
@@ -60,6 +63,7 @@ export type ActivityFormErrorCode = NonNullable<ActivityFormErrors[ActivityField
 export const emptyActivityValues: ActivityFormValues = {
   title: '',
   time: '',
+  approxTime: '',
   cost: '',
   category: '',
   location: '',
@@ -71,6 +75,7 @@ export function activityValues(activity: Activity, currency: string): ActivityFo
   return {
     title: activity.title,
     time: activity.time ?? '',
+    approxTime: activity.approxTime ?? '',
     cost: costInputValue(activity.cost, currencyFractionDigits(currency)),
     category: activity.category ?? '',
     location: locationInputValue(activity.location),
@@ -143,19 +148,35 @@ export function readTimeInput(value: string): string | null {
   return time === '' || (/^\d\d:\d\d$/.test(time) && isLocalTime(time)) ? time : null
 }
 
-const activityFormSchema = z.object({
-  title: z.string().trim().min(1, { error: 'titleRequired' }),
-  time: z
-    .string()
-    .transform(normalizeTime)
-    .refine((value) => value === '' || (/^\d\d:\d\d$/.test(value) && isLocalTime(value)), {
-      error: 'timeInvalid',
-    }),
-  cost: z.string(),
-  location: z.string(),
-  category: z.union([z.literal(''), z.enum(ACTIVITY_CATEGORIES)]),
-  bookingCode: z.string().trim(),
-})
+const timeField = z
+  .string()
+  .transform(normalizeTime)
+  .refine((value) => value === '' || (/^\d\d:\d\d$/.test(value) && isLocalTime(value)), {
+    error: 'timeInvalid',
+  })
+
+const activityFormSchema = z
+  .object({
+    title: z.string().trim().min(1, { error: 'titleRequired' }),
+    time: timeField,
+    approxTime: timeField,
+    cost: z.string(),
+    location: z.string(),
+    category: z.union([z.literal(''), z.enum(ACTIVITY_CATEGORIES)]),
+    bookingCode: z.string().trim(),
+  })
+  .check((ctx) => {
+    // Only once both are valid, so an invalid fixed time is reported alone.
+    const { time, approxTime } = ctx.value
+    if (readTimeInput(time) && readTimeInput(approxTime)) {
+      ctx.issues.push({
+        code: 'custom',
+        message: 'timeAndApprox',
+        path: ['approxTime'],
+        input: ctx.value,
+      })
+    }
+  })
 
 /**
  * Validates the form; `currency` (the trip's) sets how many decimals a cost may have. `saved`
@@ -189,6 +210,10 @@ export function validateActivityForm(
       const field = issue.path[0]
       if (field === 'title' && issue.message === 'titleRequired') errors.title ??= 'titleRequired'
       if (field === 'time' && issue.message === 'timeInvalid') errors.time ??= 'timeInvalid'
+      if (field === 'approxTime' && issue.message === 'timeInvalid')
+        errors.approxTime ??= 'timeInvalid'
+      if (field === 'approxTime' && issue.message === 'timeAndApprox')
+        errors.approxTime ??= 'timeAndApprox'
     }
     if (!cost.ok) errors.cost = cost.error
     if (!location.ok) errors.location = location.error
@@ -196,12 +221,13 @@ export function validateActivityForm(
     return { ok: false, errors }
   }
 
-  const { title, time, category, bookingCode } = parsed.data
+  const { title, time, approxTime, category, bookingCode } = parsed.data
   return {
     ok: true,
     details: {
       title,
       ...(time ? { time } : {}),
+      ...(approxTime ? { approxTime } : {}),
       ...(cost.cost !== undefined ? { cost: cost.cost } : {}),
       ...(category ? { category } : {}),
       ...(location.location ? { location: location.location } : {}),

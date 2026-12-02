@@ -9,6 +9,7 @@ export type WriteFailureKind =
   | 'offline'
   | 'session-expired'
   | 'server'
+  | 'outdated'
   | 'other'
 
 export function describeWriteFailure(error: unknown): WriteFailureKind {
@@ -16,6 +17,7 @@ export function describeWriteFailure(error: unknown): WriteFailureKind {
   switch (error.code) {
     case 'write-failed':
       if (error.reason === 'server') return 'server'
+      if (error.reason === 'outdated') return 'outdated'
       return error.reason === 'quota' ? 'full' : 'blocked'
     case 'unavailable':
       return error.reason === 'server' ? 'server' : 'blocked'

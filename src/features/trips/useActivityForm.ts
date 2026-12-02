@@ -12,7 +12,7 @@ import { useLinkRows, type LinkRows } from './linkRows'
 
 export type { LinkRows } from './linkRows'
 
-const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'location']
+const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'approxTime', 'location']
 
 type TextField = Exclude<keyof ActivityFormValues, 'links'>
 
@@ -53,9 +53,10 @@ export function useActivityForm(
   const linkInputs = useRef(new Map<string, HTMLInputElement>())
   const title = useRef<HTMLInputElement>(null)
   const time = useRef<HTMLInputElement>(null)
+  const approxTime = useRef<HTMLInputElement>(null)
   const cost = useRef<HTMLInputElement>(null)
   const location = useRef<HTMLInputElement>(null)
-  const refs = { title, time, cost, location }
+  const refs = { title, time, approxTime, cost, location }
 
   const validation = validateActivityForm(values, currency, saved)
   const errors: ActivityFormErrors = {}
@@ -63,11 +64,13 @@ export function useActivityForm(
     const {
       title: titleError,
       time: timeError,
+      approxTime: approxError,
       cost: costError,
       location: locationError,
     } = validation.errors
     if (titleError && shown.has('title')) errors.title = titleError
     if (timeError && shown.has('time')) errors.time = timeError
+    if (approxError && shown.has('approxTime')) errors.approxTime = approxError
     if (costError && shown.has('cost')) errors.cost = costError
     if (locationError && shown.has('location')) errors.location = locationError
     const shownLinks = Object.entries(validation.errors.links ?? {}).filter(([id]) =>
@@ -85,9 +88,14 @@ export function useActivityForm(
       setValues((current) => ({ ...current, [field]: value }))
     }
 
+  const conflict = !validation.ok && validation.errors.approxTime === 'timeAndApprox'
+
   const blur = (field: ActivityField) => () => {
     if (!changed.current.has(field)) return
-    setShown((current) => new Set([...current, field]))
+    // The time/"Hacia las" conflict is reported on "Hacia las", so leaving either field reveals it.
+    const reveal =
+      (field === 'time' || field === 'approxTime') && conflict ? [field, 'approxTime'] : [field]
+    setShown((current) => new Set([...current, ...reveal]))
   }
 
   function validateForSubmit() {

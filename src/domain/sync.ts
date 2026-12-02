@@ -62,3 +62,14 @@ export function pendingLocalTrips(
 export function localFingerprint(local: readonly Trip[]): string {
   return local.map(versionKey).sort().join('\n')
 }
+
+/** The stored schema version this build reads and writes. */
+export const SCHEMA_VERSION = 3
+
+/** The request header a client uses to say which schema version it writes. */
+export const SCHEMA_VERSION_HEADER = 'x-schema-version'
+
+/** A client may write only when it declares a plain positive integer at least the current version. */
+export function acceptsClientVersion(header: string | null): boolean {
+  return header !== null && /^[1-9]\d*$/.test(header) && Number(header) >= SCHEMA_VERSION
+}

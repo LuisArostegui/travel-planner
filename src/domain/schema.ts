@@ -51,21 +51,29 @@ export const locationSchema = z
 
 /**
  * An activity placed on a trip day, or an idea when `date` is `null`. Moving an activity back
- * to ideas only clears `date`; every other field, including `time`, is kept.
+ * to ideas only clears `date`; every other field, including `time` and `approxTime`, is kept.
+ * `approxTime` ("Hacia las") only places an untimed activity in the day's order; it is never
+ * set together with `time`.
  */
-export const activitySchema = z.object({
-  id,
-  date: isoDate.nullable(),
-  title: text,
-  time: localTime.exactOptional(),
-  category: z.enum(ACTIVITY_CATEGORIES).exactOptional(),
-  cost: cost.exactOptional(),
-  location: locationSchema.exactOptional(),
-  links: z.array(linkSchema),
-  bookingCode: text.exactOptional(),
-  note: text.exactOptional(),
-  createdAt: timestamp,
-})
+export const activitySchema = z
+  .object({
+    id,
+    date: isoDate.nullable(),
+    title: text,
+    time: localTime.exactOptional(),
+    approxTime: localTime.exactOptional(),
+    category: z.enum(ACTIVITY_CATEGORIES).exactOptional(),
+    cost: cost.exactOptional(),
+    location: locationSchema.exactOptional(),
+    links: z.array(linkSchema),
+    bookingCode: text.exactOptional(),
+    note: text.exactOptional(),
+    createdAt: timestamp,
+  })
+  .refine((a) => a.time === undefined || a.approxTime === undefined, {
+    error: 'An activity has a fixed or an approximate time, not both',
+    path: ['approxTime'],
+  })
 
 /** Accommodation spanning the nights from `checkIn` to the night before `checkOut`. */
 export const staySchema = z
