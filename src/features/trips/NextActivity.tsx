@@ -9,6 +9,7 @@ import {
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useNow } from '../../shared/useNow'
+import { useRemovedFocus } from '../../shared/useRemovedFocus'
 import { LinkList } from './LinkList'
 import { LocationActions } from './LocationActions'
 import { useCopyText } from './useCopyText'
@@ -29,7 +30,7 @@ export function NextActivity({
 }) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const focusInside = useRef(false)
+  const focusRemoved = useRemovedFocus()
   const now = useNow('minute')
   // The day clock and this minute clock can tick in either order around midnight: before this
   // day nothing has passed, after it nothing is left.
@@ -40,46 +41,23 @@ export function NextActivity({
   const activityId = activity?.id
 
   // When the clock replaces the activity under a focused control, focus would fall to the
-  // document; it lands on the summary's heading instead. Other updates leave focus alone.
+  // document; it lands on the summary's heading instead, which keeps the global focus style so
+  // keyboard users can see where they are. Other updates leave focus alone.
   const shownId = useRef(activityId)
   useLayoutEffect(() => {
     if (shownId.current === activityId) return
     shownId.current = activityId
-    const active = document.activeElement
-    if (focusInside.current && (!active || active === document.body)) {
-      heading.current?.focus({ preventScroll: true })
-    }
-  }, [activityId])
+    if (focusRemoved()) heading.current?.focus({ preventScroll: true })
+  }, [activityId, focusRemoved])
 
   if (activitiesOnDay(trip, date).length === 0) return null
 
   return (
     <section
       aria-labelledby={headingId}
-      onFocus={() => {
-        focusInside.current = true
-      }}
-      onBlur={(event) => {
-        const section = event.currentTarget
-        const next = event.relatedTarget
-        if (next) {
-          if (!section.contains(next)) focusInside.current = false
-          return
-        }
-        // Focus went nowhere: a tap outside, or the focused control was removed. A removal is
-        // followed by the layout effect above in the same task, so clear only afterwards.
-        setTimeout(() => {
-          if (!section.contains(document.activeElement)) focusInside.current = false
-        }, 0)
-      }}
       className="flex flex-col gap-3 rounded-2xl border-2 border-abismo bg-papel p-4"
     >
-      <h3
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className="focus-visible:shadow-none focus-visible:outline-none"
-      >
+      <h3 id={headingId} ref={heading} tabIndex={-1} className="self-start rounded-full">
         <span className="inline-block rounded-full bg-abismo px-3 py-px font-sans text-meta font-bold text-papel">
           {strings.next.title}
         </span>

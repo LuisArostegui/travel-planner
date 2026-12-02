@@ -218,6 +218,26 @@ describe('Next activity (today)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
   })
 
+  it('leaves focus alone at midnight when no focused control goes away', async () => {
+    setClock(2026, 5, 1, 23, 59)
+    const t = trip(onDay1('Librería Lello', '11:00'))
+    renderAt(`/trips/${t.id}`, await repositoryWith([t]))
+    await screen.findByRole('button', { name: 'Hoy' })
+    act(() => {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    })
+    expect(document.body).toHaveFocus()
+
+    setClock(2026, 5, 2, 0, 0)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(await screen.findByText(strings.trip.dayOfTrip(2, 2))).toBeVisible()
+    expect(document.body).toHaveFocus()
+  })
+
   it('moves to the next activity on the minute without keeping the copy note', async () => {
     setClock(2026, 5, 1, 10, 59, 30)
     const t = trip(
