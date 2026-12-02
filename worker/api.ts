@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { importWriteSchema, tripSchema, type Trip } from '../src/domain/index.ts'
+import {
+  acceptsClientVersion,
+  importWriteSchema,
+  SCHEMA_VERSION_HEADER,
+  tripSchema,
+  type Trip,
+} from '../src/domain/index.ts'
 import type { Env } from './env.ts'
 import { resolveAccount } from './auth.ts'
 import { CorruptRowError, createTripStore, type WriteOutcome } from './tripStore.ts'
@@ -21,6 +27,12 @@ const notFound = () => json(404, { error: 'not-found' })
 const invalid = () => json(400, { error: 'invalid-trip' })
 const tooLarge = () => json(413, { error: 'too-large' })
 const unsupportedMedia = () => json(415, { error: 'unsupported-media-type' })
+const outdatedClient = () => json(426, { error: 'outdated-client' })
+
+/** A write from a client that does not declare a current schema version could drop newer fields. */
+function outdated(request: Request): boolean {
+  return !acceptsClientVersion(request.headers.get(SCHEMA_VERSION_HEADER))
+}
 
 /**
  * Only a JSON body is accepted on writes. A cross-site HTML form can send text/plain or form
@@ -118,6 +130,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
       return trip ? json(200, { trip }) : notFound()
     }
     if (method === 'PUT') {
+      if (outdated(request)) return outdatedClient()
       if (!declaresJson(request)) return unsupportedMedia()
       const body = await readBody(request)
       if (!body.ok) return body.response
@@ -130,6 +143,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
       return outcome(await store.save(trip.data, envelope.data.expectedUpdatedAt))
     }
     if (method === 'DELETE') {
+      if (outdated(request)) return outdatedClient()
       const body = await readBody(request)
       if (!body.ok) return body.response
       let expected: string | null | undefined
@@ -147,6 +161,7 @@ async function route(request: Request, env: Env, accountId: string): Promise<Res
 
   if (pathname === '/api/import') {
     if (method !== 'POST') return json(405)
+    if (outdated(request)) return outdatedClient()
     if (!declaresJson(request)) return unsupportedMedia()
     const body = await readBody(request)
     if (!body.ok) return body.response

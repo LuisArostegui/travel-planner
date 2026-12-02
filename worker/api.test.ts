@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startApi, type TestApi } from './test/harness.ts'
-import { client, freshAccount } from './test/requests.ts'
+import { client, freshAccount, VERSION_HEADERS } from './test/requests.ts'
 import { lisbon, porto } from './test/trips.ts'
 
 let api: TestApi
@@ -104,7 +104,7 @@ describe('trips API', () => {
     const res = await api.fetch(`/api/trips/${porto.id}`, {
       method: 'PUT',
       as: a,
-      headers: { 'content-type': 'application/json' },
+      headers: { ...VERSION_HEADERS, 'content-type': 'application/json' },
       body: JSON.stringify({ trip: lisbon }),
     })
     expect(res.status).toBe(400)
@@ -117,7 +117,7 @@ describe('trips API', () => {
     const res = await api.fetch(`/api/trips/${lisbon.id}`, {
       method: 'PUT',
       as: a,
-      headers: { 'content-type': 'application/json' },
+      headers: { ...VERSION_HEADERS, 'content-type': 'application/json' },
       body: 'x'.repeat(20 * 1024 * 1024 + 1),
     })
     expect(res.status).toBe(413)
@@ -328,7 +328,10 @@ describe('trips API', () => {
     ] as const
     for (const [method, path, body] of writes) {
       for (const contentType of ['text/plain', 'application/x-www-form-urlencoded', undefined]) {
-        const headers: Record<string, string> = contentType ? { 'content-type': contentType } : {}
+        const headers: Record<string, string> = {
+          ...VERSION_HEADERS,
+          ...(contentType ? { 'content-type': contentType } : {}),
+        }
         // A string body defaults to text/plain, which is what a cross-site form can send.
         const res = await api.fetch(path, { method, as: a, headers, body })
         expect(res.status).toBe(415)
@@ -343,7 +346,7 @@ describe('trips API', () => {
     const res = await api.fetch(`/api/trips/${lisbon.id}`, {
       method: 'PUT',
       as: a,
-      headers: { 'content-type': 'application/json; charset=utf-8' },
+      headers: { ...VERSION_HEADERS, 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ trip: lisbon }),
     })
     expect(res.status).toBe(204)
@@ -352,9 +355,15 @@ describe('trips API', () => {
   it('a delete without a body needs no content type', async () => {
     const a = freshAccount('a')
     await c.put(lisbon, { as: a })
-    expect((await api.fetch(`/api/trips/${lisbon.id}`, { method: 'DELETE', as: a })).status).toBe(
-      204,
-    )
+    expect(
+      (
+        await api.fetch(`/api/trips/${lisbon.id}`, {
+          method: 'DELETE',
+          as: a,
+          headers: VERSION_HEADERS,
+        })
+      ).status,
+    ).toBe(204)
   })
 
   it('refuses a cross-site write with 403 and writes nothing', async () => {
@@ -363,7 +372,11 @@ describe('trips API', () => {
       const res = await api.fetch(`/api/trips/${lisbon.id}`, {
         method: 'PUT',
         as: a,
-        headers: { 'content-type': 'application/json', 'sec-fetch-site': site },
+        headers: {
+          ...VERSION_HEADERS,
+          'content-type': 'application/json',
+          'sec-fetch-site': site,
+        },
         body: JSON.stringify({ trip: lisbon }),
       })
       expect(res.status).toBe(403)
@@ -374,7 +387,11 @@ describe('trips API', () => {
       const res = await api.fetch(`/api/trips/${lisbon.id}`, {
         method: 'PUT',
         as: a,
-        headers: { 'content-type': 'application/json', 'sec-fetch-site': site },
+        headers: {
+          ...VERSION_HEADERS,
+          'content-type': 'application/json',
+          'sec-fetch-site': site,
+        },
         body: JSON.stringify({ trip: lisbon }),
       })
       expect(res.status).toBe(204)
@@ -392,5 +409,69 @@ describe('trips API', () => {
       await api.fetch('/api/me'),
     ]
     for (const res of responses) expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+})
+
+describe('schema version on writes', () => {
+  const putRaw = (as: string, headers: Record<string, string>) =>
+    api.fetch(`/api/trips/${lisbon.id}`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ trip: lisbon }),
+    })
+  const deleteRaw = (as: string, headers: Record<string, string>) =>
+    api.fetch(`/api/trips/${lisbon.id}`, { method: 'DELETE', as, headers })
+  const importRaw = (as: string, headers: Record<string, string>) =>
+    api.fetch('/api/import', {
+      method: 'POST',
+      as,
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ writes: [{ trip: porto, expectedUpdatedAt: null }] }),
+    })
+
+  it('refuses a PUT, DELETE or import without the version with 426 and writes nothing', async () => {
+    const a = freshAccount('a')
+    await c.put(lisbon, { as: a })
+    const before = await c.list(a)
+    for (const res of [await putRaw(a, {}), await deleteRaw(a, {}), await importRaw(a, {})]) {
+      expect(res.status).toBe(426)
+      expect(await res.json()).toEqual({ error: 'outdated-client' })
+      expect(res.headers.get('cache-control')).toBe('no-store')
+    }
+    expect(await c.list(a)).toEqual(before)
+  })
+
+  it('refuses an older or malformed version', async () => {
+    const a = freshAccount('a')
+    for (const version of ['2', 'abc']) {
+      const headers = { 'x-schema-version': version }
+      for (const res of [await putRaw(a, headers), await deleteRaw(a, headers)]) {
+        expect(res.status).toBe(426)
+      }
+    }
+    expect(await c.list(a)).toEqual([])
+  })
+
+  it('accepts the current and a newer version', async () => {
+    const a = freshAccount('a')
+    for (const version of ['3', '4']) {
+      expect((await putRaw(a, { 'x-schema-version': version })).status).toBe(204)
+    }
+  })
+
+  it('reads need no version', async () => {
+    const a = freshAccount('a')
+    await c.put(lisbon, { as: a })
+    expect((await api.fetch('/api/trips', { as: a })).status).toBe(200)
+    expect((await api.fetch(`/api/trips/${lisbon.id}`, { as: a })).status).toBe(200)
+  })
+
+  it('auth and method checks come first', async () => {
+    const a = freshAccount('a')
+    const anonymous = await api.fetch(`/api/trips/${lisbon.id}`, { method: 'PUT' })
+    expect(anonymous.status).toBe(401)
+    expect((await api.fetch('/api/me', { as: a, method: 'POST' })).status).toBe(405)
+    expect((await api.fetch('/api/import', { as: a })).status).toBe(405)
   })
 })
