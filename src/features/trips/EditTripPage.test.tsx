@@ -586,7 +586,7 @@ describe('Edit trip (/trips/:tripId/edit)', () => {
 
   it('a newer-version store loads its own message', async () => {
     const store = memoryStore({
-      [DEFAULT_STORAGE_KEY]: JSON.stringify({ schemaVersion: 3, trips: [] }),
+      [DEFAULT_STORAGE_KEY]: JSON.stringify({ schemaVersion: 4, trips: [] }),
     })
     const repository = createKeyValueTripRepository(store)
     renderEdit(repository, '/trips/00000000-0000-4000-8000-999999999999/edit')

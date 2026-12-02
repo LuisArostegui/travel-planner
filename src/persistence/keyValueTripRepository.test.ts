@@ -29,7 +29,7 @@ describe('Key-value adapter storage details', () => {
     await createKeyValueTripRepository(store).saveTrip(trip)
 
     const stored: unknown = JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')
-    expect(stored).toEqual({ schemaVersion: 2, trips: [trip] })
+    expect(stored).toEqual({ schemaVersion: 3, trips: [trip] })
   })
 
   it('keeps the stored data untouched when it is corrupt', async () => {
@@ -40,7 +40,7 @@ describe('Key-value adapter storage details', () => {
     expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(corrupt)
   })
 
-  it('reads a version 1 document without touching its bytes, and writes version 2 on save', async () => {
+  it('reads a version 1 document without touching its bytes, and writes version 3 on save', async () => {
     const v1 = JSON.stringify({ schemaVersion: 1, trips: [withoutChecklist(trip)] })
     const store = memoryStore({ [DEFAULT_STORAGE_KEY]: v1 })
     const repository = createKeyValueTripRepository(store)
@@ -50,11 +50,24 @@ describe('Key-value adapter storage details', () => {
 
     await repository.saveTrip({ ...trip, checklist: [] })
     const stored: unknown = JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')
-    expect(stored).toMatchObject({ schemaVersion: 2 })
+    expect(stored).toMatchObject({ schemaVersion: 3 })
+  })
+
+  it('reads a version 2 document without touching its bytes, and writes version 3 on save', async () => {
+    const v2 = JSON.stringify({ schemaVersion: 2, trips: [trip] })
+    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: v2 })
+    const repository = createKeyValueTripRepository(store)
+
+    expect(await repository.listTrips()).toEqual([trip])
+    expect(store.entries.get(DEFAULT_STORAGE_KEY)).toBe(v2)
+
+    await repository.saveTrip(trip)
+    const stored: unknown = JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')
+    expect(stored).toMatchObject({ schemaVersion: 3 })
   })
 
   it('reports data from a newer version separately from corruption', async () => {
-    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: '{"schemaVersion":3,"trips":[]}' })
+    const store = memoryStore({ [DEFAULT_STORAGE_KEY]: '{"schemaVersion":4,"trips":[]}' })
     await expect(createKeyValueTripRepository(store).listTrips()).rejects.toMatchObject({
       code: 'unsupported-version',
     })
@@ -190,7 +203,7 @@ describe('Key-value adapter storage details', () => {
     ).rejects.toMatchObject({ code: 'corrupt-data' })
     expect(corruptStore.entries.get(DEFAULT_STORAGE_KEY)).toBe(corrupt)
 
-    const newer = '{"schemaVersion":3,"trips":[]}'
+    const newer = '{"schemaVersion":4,"trips":[]}'
     const newerStore = memoryStore({ [DEFAULT_STORAGE_KEY]: newer })
     await expect(
       createKeyValueTripRepository(newerStore).deleteTrip(trip.id, { expectedUpdatedAt: 'x' }),
@@ -220,7 +233,7 @@ describe('Key-value adapter storage details', () => {
     })
 
     it('never sets aside data from a newer version', async () => {
-      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: '{"schemaVersion":3,"trips":[]}' })
+      const store = memoryStore({ [DEFAULT_STORAGE_KEY]: '{"schemaVersion":4,"trips":[]}' })
 
       await expect(createKeyValueTripRepository(store).setAsideDamagedData()).resolves.toBeNull()
       expect(store.entries.size).toBe(1)
@@ -303,7 +316,7 @@ describe('Key-value adapter storage details', () => {
       await repository.saveTrip(trip)
 
       const stored: unknown = JSON.parse(store.entries.get(DEFAULT_STORAGE_KEY) ?? 'null')
-      expect(stored).toEqual({ schemaVersion: 2, trips: [trip] })
+      expect(stored).toEqual({ schemaVersion: 3, trips: [trip] })
       expect(store.entries.get(result?.key ?? '')).toBe(raw)
       await expect(repository.listTrips()).resolves.toEqual([trip])
     })
@@ -337,7 +350,7 @@ describe('Key-value adapter storage details', () => {
     })
 
     it('newer-version data with a matching marker still rejects unsupported-version', async () => {
-      const newer = '{"schemaVersion":3,"trips":[]}'
+      const newer = '{"schemaVersion":4,"trips":[]}'
       const copyKey = `${DEFAULT_STORAGE_KEY}:damaged-x`
       const store = memoryStore({
         [DEFAULT_STORAGE_KEY]: newer,

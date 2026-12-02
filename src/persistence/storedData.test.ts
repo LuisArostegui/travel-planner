@@ -59,8 +59,8 @@ describe('parseStoredData', () => {
       'invalid-data',
     ],
     [
-      'a version 3 envelope from a newer app version',
-      '{"schemaVersion": 3, "trips": []}',
+      'a version 4 envelope from a newer app version',
+      '{"schemaVersion": 4, "trips": []}',
       'unsupported-version',
     ],
   ])('reports %s as corrupt instead of using it', (_label, raw, reason) => {
@@ -74,7 +74,7 @@ describe('parseStoredData', () => {
     const raw = JSON.stringify({ schemaVersion: 1, trips: [withoutChecklist(trip)] })
     expect(parseStoredData(raw)).toEqual({
       ok: true,
-      data: { schemaVersion: 2, trips: [{ ...trip, checklist: [] }] },
+      data: { schemaVersion: 3, trips: [{ ...trip, checklist: [] }] },
     })
   })
 
@@ -83,7 +83,7 @@ describe('parseStoredData', () => {
     const raw = JSON.stringify({ schemaVersion: 1, trips: [{ ...trip, checklist: null }] })
     expect(parseStoredData(raw)).toEqual({
       ok: true,
-      data: { schemaVersion: 2, trips: [{ ...trip, checklist: [] }] },
+      data: { schemaVersion: 3, trips: [{ ...trip, checklist: [] }] },
     })
   })
 
@@ -96,8 +96,14 @@ describe('parseStoredData', () => {
     })
     expect(parseStoredData(raw)).toEqual({
       ok: true,
-      data: { schemaVersion: 2, trips: [{ ...trip, checklist: [] }] },
+      data: { schemaVersion: 3, trips: [{ ...trip, checklist: [] }] },
     })
+  })
+
+  it('reads a version 2 document as version 3 without changing its trips', () => {
+    const trip = validTrip()
+    const raw = JSON.stringify({ schemaVersion: 2, trips: [trip] })
+    expect(parseStoredData(raw)).toEqual({ ok: true, data: { schemaVersion: 3, trips: [trip] } })
   })
 
   it('round-trips a checked and an unchecked task in version 2', () => {

@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { tripSchema, type Trip } from '../domain'
+import { SCHEMA_VERSION, tripSchema, type Trip } from '../domain'
 
 /**
  * Versioned envelope for persisted trips. The same shape will serve JSON backups (TP-15).
  * Bump `CURRENT_SCHEMA_VERSION` and add a migration whenever the stored shape changes.
  */
-export const CURRENT_SCHEMA_VERSION = 2
+export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION
 
 export interface StoredData {
   schemaVersion: typeof CURRENT_SCHEMA_VERSION
@@ -34,9 +34,8 @@ function withEmptyChecklist(raw: unknown): unknown {
 
 /**
  * Migrations from version N to N + 1, keyed by N. Each one receives unvalidated data and
- * returns the next version's shape, including its `schemaVersion`. A future version 2 → 3
- * migration (for example an explicit activity position, see docs/domain-model.md) is added
- * here the same way.
+ * returns the next version's shape, including its `schemaVersion`. Version 3 only adds the
+ * optional `approxTime` to activities (TP-29), so the 2 → 3 migration changes no trip.
  */
 const migrations: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {
   1: (data) => ({
@@ -46,6 +45,7 @@ const migrations: Record<number, (data: Record<string, unknown>) => Record<strin
       ? (data.trips as unknown[]).map(withEmptyChecklist)
       : data.trips,
   }),
+  2: (data) => ({ ...data, schemaVersion: 3 }),
 }
 
 export type ParseResult =

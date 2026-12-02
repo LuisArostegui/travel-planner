@@ -54,6 +54,12 @@ describe('parseBackup', () => {
     expect(rejection(text)).toEqual({ kind: 'invalid', tripName: 'Oporto' })
   })
 
+  it('imports a version 2 backup with its trips unchanged', () => {
+    const lisbon = lisbonTrip()
+    const text = JSON.stringify({ schemaVersion: 2, trips: [lisbon] })
+    expect(parseBackup(text)).toEqual({ ok: true, trips: [lisbon] })
+  })
+
   it('rejects a version 2 trip without a checklist, naming it', () => {
     const text = JSON.stringify({ schemaVersion: 2, trips: [withoutChecklist(lisbonTrip())] })
     expect(rejection(text)).toEqual({ kind: 'invalid', tripName: 'Lisboa' })
