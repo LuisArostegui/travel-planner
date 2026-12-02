@@ -9,7 +9,7 @@ import {
 import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useNow } from '../../shared/useNow'
-import { useRemovedFocus } from '../../shared/useRemovedFocus'
+import { focusedElement, lostFocus } from '../../shared/focusLoss'
 import { LinkList } from './LinkList'
 import { LocationActions } from './LocationActions'
 import { useCopyText } from './useCopyText'
@@ -30,7 +30,8 @@ export function NextActivity({
 }) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const focusRemoved = useRemovedFocus()
+  // Read while rendering, before the commit, so the effect knows what this update removed.
+  const focusedBefore = focusedElement()
   const now = useNow('minute')
   // The day clock and this minute clock can tick in either order around midnight: before this
   // day nothing has passed, after it nothing is left.
@@ -47,8 +48,8 @@ export function NextActivity({
   useLayoutEffect(() => {
     if (shownId.current === activityId) return
     shownId.current = activityId
-    if (focusRemoved()) heading.current?.focus({ preventScroll: true })
-  }, [activityId, focusRemoved])
+    if (lostFocus(focusedBefore)) heading.current?.focus({ preventScroll: true })
+  }, [activityId, focusedBefore])
 
   if (activitiesOnDay(trip, date).length === 0) return null
 

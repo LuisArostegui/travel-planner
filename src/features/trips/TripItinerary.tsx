@@ -36,7 +36,7 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useNow } from '../../shared/useNow'
-import { useRemovedFocus } from '../../shared/useRemovedFocus'
+import { focusedElement, lostFocus } from '../../shared/focusLoss'
 
 import { ActivityFindBar } from './ActivityFindBar'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
@@ -225,15 +225,16 @@ export function TripItinerary({
   // At midnight the clock can remove the focused control (the "Hoy" button when the trip ends,
   // or yesterday's summary): only then does focus land on today's heading, else the trip title,
   // without scrolling. Otherwise the change of day leaves focus where it is.
-  const focusRemoved = useRemovedFocus()
+  // Read while rendering, before the commit, so the effect knows what this update removed.
+  const focusedBefore = focusedElement()
   const shownToday = useRef(todayDay?.number)
   useLayoutEffect(() => {
     if (shownToday.current === todayDay?.number) return
     shownToday.current = todayDay?.number
-    if (!focusRemoved()) return
+    if (!lostFocus(focusedBefore)) return
     const target = todayRef.current ?? document.querySelector<HTMLElement>('main h1')
     target?.focus({ preventScroll: true })
-  }, [todayDay?.number, focusRemoved])
+  }, [todayDay?.number, focusedBefore])
 
   /** Polite status for a change; cleared first so a repeated message is read again. */
   function announce(text: string) {

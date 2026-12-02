@@ -1,6 +1,6 @@
-import { act, fireEvent, cleanup, screen, within } from '@testing-library/react'
+import { act, fireEvent, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createActivity, createTrip, type Activity, type Trip } from '../../domain'
+import { addStay, createActivity, createTrip, type Activity, type Trip } from '../../domain'
 import { testDeps } from '../../test/fixtures'
 import { strings } from '../../shared/strings'
 import { renderAt, repositoryWith } from '../../test/tripScreen'
@@ -235,6 +235,61 @@ describe('Next activity (today)', () => {
     })
 
     expect(await screen.findByText(strings.trip.dayOfTrip(2, 2))).toBeVisible()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('comes before the night stay in reading and Tab order', async () => {
+    const t = addStay(
+      trip(onDay1('Librería Lello', '11:00', { bookingCode: 'LL42' })),
+      { name: 'Apartamento Ribeira', checkIn: '2026-06-01', checkOut: '2026-06-02', links: [] },
+      deps,
+    )
+    renderAt(`/trips/${t.id}`, await repositoryWith([t]))
+    const region = await summary()
+    const day1 = await screen.findByRole('region', { name: /^Día 1 / })
+    const stay = within(day1).getByText(strings.stays.sleepingAt('Apartamento Ribeira'))
+
+    expect(region.compareDocumentPosition(stay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('does not take focus on the minute for a control another update removed', async () => {
+    setClock(2026, 5, 1, 10, 59, 30)
+    const museum = onDay1('Museo', '15:00')
+    const t = trip(onDay1('Primera', '10:59'), onDay1('Segunda', '11:00'), museum)
+    const repository = await repositoryWith([t])
+    renderAt(`/trips/${t.id}`, repository)
+    const region = await summary()
+    act(() => {
+      screen.getByRole('button', { name: /Museo/ }).focus()
+    })
+
+    // Another device deletes the focused stop; the refresh on return removes it.
+    await repository.saveTrip({
+      ...t,
+      activities: t.activities.filter((a) => a.id !== museum.id),
+      updatedAt: '2026-06-01T09:00:00.000Z',
+    })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Museo/ })).not.toBeInTheDocument()
+    })
+    expect(document.body).toHaveFocus()
+
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    setClock(2026, 5, 1, 10, 59, 30)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000)
+    })
+
+    expect(within(region).getByText('Segunda')).toBeVisible()
     expect(document.body).toHaveFocus()
   })
 

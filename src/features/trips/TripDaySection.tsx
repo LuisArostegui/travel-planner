@@ -130,6 +130,8 @@ export function TripDaySection({
     ? activities.map((activity) => ({ kind: 'activity' as const, activity }))
     : dayStops(trip, day.date, activities, { byTime: find.sort === 'time' })
   const stayStops = stops.flatMap((stop) => (stop.kind === 'activity' ? [] : [stop]))
+  // Today's "Siguiente" (TP-28); `NextActivity` renders nothing on a day without activities.
+  const hasSummary = isToday && !filtering && allActivities.length > 0
   const openStay = (stay: { id: string }) => (opener: HTMLElement) => {
     onOpenStay({ kind: 'view', id: stay.id }, opener)
   }
@@ -185,10 +187,18 @@ export function TripDaySection({
           </h2>
         </div>
 
-        <div className="mt-3 flex min-w-0 flex-col gap-2 md:order-3 md:mt-0 md:flex-1 stay:flex-row stay:gap-4">
+        {/* From 900 px a grid: summary and stops on the left, the stay band on the right across
+            both, so the band runs beside the summary without a gap (D-41). The DOM order (summary,
+            stays, stops) is the reading and Tab order on phones. */}
+        <div className="mt-3 flex min-w-0 flex-col gap-2 md:order-3 md:mt-0 md:flex-1 stay:grid stay:grid-cols-[minmax(0,1fr)_auto] stay:gap-x-4 stay:gap-y-0">
+          {hasSummary && (
+            <div className="max-stay:mb-2 stay:col-start-1 stay:row-start-1 stay:mb-4">
+              <NextActivity trip={trip} date={day.date} announce={announce} />
+            </div>
+          )}
           {/* Stays of the night: rows at the top below 900 px, a band column from it (D-47). */}
           <div
-            className={`flex flex-col gap-2 max-stay:empty:hidden stay:order-last stay:shrink-0 stay:flex-row stay:gap-1 ${lanes.count > 1 ? 'stay:w-72' : 'stay:w-44'}`}
+            className={`flex flex-col gap-2 max-stay:empty:hidden stay:col-start-2 stay:row-start-1 stay:flex-row stay:gap-1 ${hasSummary ? 'stay:row-span-2' : ''} ${lanes.count > 1 ? 'stay:w-72' : 'stay:w-44'}`}
           >
             {nightStays.length > 0 &&
               Array.from({ length: lanes.count }, (_, lane) => {
@@ -223,15 +233,9 @@ export function TripDaySection({
               />
             )}
           </div>
-          {/* Below 900 px this column dissolves into the one above (display: contents), so today's
-              summary can sit first, above the stay rows; from 900 px it heads the stops column and
-              the stay band runs beside it without a gap (D-41, TP-28). */}
-          <div className="flex min-w-0 flex-1 flex-col gap-2 max-stay:contents">
-            {isToday && !filtering && (
-              <div className="empty:hidden max-stay:order-first max-stay:mb-2 stay:mb-2">
-                <NextActivity trip={trip} date={day.date} announce={announce} />
-              </div>
-            )}
+          <div
+            className={`flex min-w-0 flex-1 flex-col gap-2 stay:col-start-1 ${hasSummary ? 'stay:row-start-2' : 'stay:row-start-1'}`}
+          >
             {activities.length === 0 &&
               !filtering &&
               stayStops.map((stop) => (
