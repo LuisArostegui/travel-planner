@@ -74,3 +74,16 @@ describe('import counts', () => {
     expect(done(2)).toBe('2 viajes añadidos a tu cuenta')
   })
 })
+
+describe('approximate time copy', () => {
+  const end = 'Sin hora ni «hacia las» va al final del día.'
+  it('words the time on the route and the help texts', () => {
+    expect(strings.trip.approxAt('14:00')).toBe('hacia las 14:00')
+    expect(strings.activity.timeHelp.endsWith(end)).toBe(true)
+    expect(strings.ideas.timeHelp.endsWith(end)).toBe(true)
+    expect(strings.activity.approxTimeLabel).toBe('Hacia las')
+    expect(strings.activity.errors.timeAndApprox).toBe(
+      'Elige una hora fija o «hacia las», no las dos.',
+    )
+  })
+})

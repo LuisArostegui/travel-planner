@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RepositoryError } from '../../persistence'
+import { strings } from '../../shared/strings'
 import { storageProblemCopy, writeFailureText } from './storageCopy'
 
 describe('storageProblemCopy', () => {
@@ -50,6 +51,9 @@ describe('writeFailureText', () => {
     expect(writeFailureText(new RepositoryError('session-expired', 'x'), '', 'F')).toMatch(
       /^Tu sesión ha caducado/,
     )
+    expect(
+      writeFailureText(new RepositoryError('write-failed', 'x', { reason: 'outdated' }), kept, 'F'),
+    ).toBe(`${kept} ${strings.sync.writeFailure.outdated}`)
     expect(writeFailureText(new RepositoryError('conflict', 'x'), kept, 'otro')).toBe('otro')
     expect(writeFailureText(new RepositoryError('invalid-trip', 'x'), kept, 'otro')).toBe('otro')
     expect(

@@ -39,7 +39,12 @@ export function writeFailureText(error: unknown, kept: string, fallback: string)
   if (kind === 'full' || kind === 'blocked' || kind === 'unreadable') {
     return `${kept} ${strings.storage.writeFailure[kind]}`.trim()
   }
-  if (kind === 'offline' || kind === 'session-expired' || kind === 'server') {
+  if (
+    kind === 'offline' ||
+    kind === 'session-expired' ||
+    kind === 'server' ||
+    kind === 'outdated'
+  ) {
     return `${kept} ${strings.sync.writeFailure[kind]}`.trim()
   }
   return fallback

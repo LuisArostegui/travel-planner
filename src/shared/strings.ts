@@ -105,6 +105,7 @@ export const strings = {
     noRouteBody: 'La ruta organiza el viaje por días. Necesita fechas de ida y vuelta.',
     addDates: 'Añadir fechas',
     untimed: 'Sin hora',
+    approxAt: (time: string) => `hacia las ${time}`,
     routeLimited: (total: number, shown: number) =>
       `Este viaje dura ${String(total)} días; la ruta muestra los primeros ${String(shown)}.`,
   },
@@ -133,7 +134,7 @@ export const strings = {
         : count === 1
           ? '1 actividad'
           : `${String(count)} actividades`,
-    timeHelp: 'Formato hh:mm, por ejemplo 16:00. Sin hora va al final del día.',
+    timeHelp: 'Formato hh:mm, por ejemplo 16:00. Sin hora ni «hacia las» va al final del día.',
     dayRequired: 'Elige un día.',
     placeSubmit: 'Colocar',
     placing: 'Colocando…',
@@ -365,7 +366,9 @@ export const strings = {
     timeLabel: 'Hora',
     timePlaceholder: 'hh:mm',
     optional: '(opcional)',
-    timeHelp: 'Formato hh:mm, por ejemplo 09:30. Sin hora va al final del día.',
+    timeHelp: 'Formato hh:mm, por ejemplo 09:30. Sin hora ni «hacia las» va al final del día.',
+    approxTimeLabel: 'Hacia las',
+    approxTimeHelp: 'Solo coloca la actividad en el día; no es una hora fija.',
     timeFormat: 'Formato hh:mm, por ejemplo 09:30.',
     submitAdd: 'Añadir',
     adding: 'Añadiendo…',
@@ -396,6 +399,7 @@ export const strings = {
     errors: {
       titleRequired: 'Escribe un nombre para la actividad.',
       timeInvalid: 'Esta hora no es válida. Corrígela o bórrala.',
+      timeAndApprox: 'Elige una hora fija o «hacia las», no las dos.',
       costInvalid: 'Escribe solo el importe, por ejemplo 12,50.',
       costNegative: 'El coste no puede ser negativo.',
       costDecimals: 'Este importe tiene más decimales de los que admite la moneda del viaje.',
@@ -634,6 +638,8 @@ export const strings = {
       'session-expired':
         'Tu sesión ha caducado y no hemos guardado nada. Copia lo que quieras conservar y vuelve a iniciar sesión.',
       server: 'Tu cuenta no ha podido guardarlo. Vuelve a intentarlo en un momento.',
+      outdated:
+        'Esta versión de Travel Planner ya no puede guardar en tu cuenta. No hemos guardado nada: copia lo que quieras conservar y actualiza la app con «Actualizar» o recargando la página.',
     },
     import: {
       notice: (n: number) =>
