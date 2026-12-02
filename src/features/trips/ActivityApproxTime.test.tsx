@@ -161,4 +161,28 @@ describe('"Hacia las" (TP-29)', () => {
       expect(sintra).not.toHaveProperty('time')
     })
   })
+
+  it('focuses the first invalid field in screen order: "Coste" before "Hacia las"', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await expandStop(user, /^Mercado/)
+    const cost = screen.getByRole('textbox', { name: /^Coste/ })
+    await user.type(cost, 'abc')
+    await user.type(approxField(), '25:00')
+    await save(user)
+
+    await waitFor(() => {
+      expect(cost).toHaveFocus()
+    })
+  })
+
+  it('shows the time conflict when "Hora" loses focus, without moving focus', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await expandStop(user, /^Puesto/)
+    await user.type(timeField(), '12:00')
+    await user.tab()
+
+    expect(await screen.findByText('Elige una hora fija o «hacia las», no las dos.')).toBeVisible()
+    expect(approxField()).toHaveAttribute('aria-invalid', 'true')
+    expect(approxField()).not.toHaveFocus()
+  })
 })

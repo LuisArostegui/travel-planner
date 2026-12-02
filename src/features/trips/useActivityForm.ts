@@ -12,7 +12,7 @@ import { useLinkRows, type LinkRows } from './linkRows'
 
 export type { LinkRows } from './linkRows'
 
-const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'approxTime', 'cost', 'location']
+const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'approxTime', 'location']
 
 type TextField = Exclude<keyof ActivityFormValues, 'links'>
 
@@ -88,9 +88,14 @@ export function useActivityForm(
       setValues((current) => ({ ...current, [field]: value }))
     }
 
+  const conflict = !validation.ok && validation.errors.approxTime === 'timeAndApprox'
+
   const blur = (field: ActivityField) => () => {
     if (!changed.current.has(field)) return
-    setShown((current) => new Set([...current, field]))
+    // The time/"Hacia las" conflict is reported on "Hacia las", so leaving either field reveals it.
+    const reveal =
+      (field === 'time' || field === 'approxTime') && conflict ? [field, 'approxTime'] : [field]
+    setShown((current) => new Set([...current, ...reveal]))
   }
 
   function validateForSubmit() {

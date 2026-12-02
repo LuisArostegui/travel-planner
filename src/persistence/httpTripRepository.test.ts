@@ -488,6 +488,15 @@ describe('HTTP adapter', () => {
     await expect(repo.listTrips()).rejects.toMatchObject({ code: 'unavailable', reason: 'server' })
   })
 
+  it('a read answered 426 is a generic server failure, not an outdated write', async () => {
+    const repo = build()
+    await repo.accountId()
+    api.failNext(426)
+    await expect(repo.getTrip(lisbon.id)).rejects.toMatchObject({ code: 'unavailable' })
+    api.failNext(426)
+    await expect(repo.listTrips()).rejects.toMatchObject({ code: 'unavailable', reason: 'server' })
+  })
+
   it('a response that fails the schema rejects unavailable server, not corrupt-data', async () => {
     const repo = createHttpTripRepository({
       api: createApiClient(() =>

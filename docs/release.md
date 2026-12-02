@@ -153,6 +153,7 @@ Trips live in your account (TP-27), so Safari and the home-screen app should sho
 ## TP-29 deploy note
 
 - After the deploy, an installed app that has not pressed "Actualizar" cannot save: the Worker answers 426 `outdated-client` (D-110), and the old app shows the generic "Tu cuenta no ha podido guardarlo…" until it updates. Reads keep working. No D1 migration is needed.
+- Known limitation: if an old tab or not-yet-updated app and an updated one share the same browser storage, the old one can overwrite the offline copy without approximate times. The server data is intact (old writes are refused) and the updated app shows the right order again on its next online load.
 - The owner updates the iPhone app right after the deploy (open it online, tap "Actualizar") and checks the "Hacia las" field with the numeric keypad.
 
 ## Deployments

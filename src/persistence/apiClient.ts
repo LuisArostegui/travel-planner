@@ -64,7 +64,7 @@ async function failure(response: Response, kind: Kind): Promise<RepositoryError>
     })
   }
   if (response.status === 400) return new RepositoryError('invalid-trip', 'The server refused it')
-  if (response.status === 426) {
+  if (response.status === 426 && kind === 'write') {
     return new RepositoryError('write-failed', 'This app version is older than the server', {
       reason: 'outdated',
     })
