@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import {
   activitiesOnDay,
   nextTimedActivity,
@@ -28,19 +28,58 @@ export function NextActivity({
   announce: (text: string) => void
 }) {
   const headingId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focusInside = useRef(false)
   const now = useNow('minute')
-  if (activitiesOnDay(trip, date).length === 0) return null
   // The day clock and this minute clock can tick in either order around midnight: before this
   // day nothing has passed, after it nothing is left.
   const time = now.date === date ? now.time : now.date < date ? '00:00' : '24:00'
-  const activity = nextTimedActivity(trip, date, time)
+  const activity = activitiesOnDay(trip, date).length
+    ? nextTimedActivity(trip, date, time)
+    : undefined
+  const activityId = activity?.id
+
+  // When the clock replaces the activity under a focused control, focus would fall to the
+  // document; it lands on the summary's heading instead. Other updates leave focus alone.
+  const shownId = useRef(activityId)
+  useLayoutEffect(() => {
+    if (shownId.current === activityId) return
+    shownId.current = activityId
+    const active = document.activeElement
+    if (focusInside.current && (!active || active === document.body)) {
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [activityId])
+
+  if (activitiesOnDay(trip, date).length === 0) return null
 
   return (
     <section
       aria-labelledby={headingId}
+      onFocus={() => {
+        focusInside.current = true
+      }}
+      onBlur={(event) => {
+        const section = event.currentTarget
+        const next = event.relatedTarget
+        if (next) {
+          if (!section.contains(next)) focusInside.current = false
+          return
+        }
+        // Focus went nowhere: a tap outside, or the focused control was removed. A removal is
+        // followed by the layout effect above in the same task, so clear only afterwards.
+        setTimeout(() => {
+          if (!section.contains(document.activeElement)) focusInside.current = false
+        }, 0)
+      }}
       className="flex flex-col gap-3 rounded-2xl border-2 border-abismo bg-papel p-4"
     >
-      <h3 id={headingId}>
+      <h3
+        id={headingId}
+        ref={heading}
+        tabIndex={-1}
+        className="focus-visible:shadow-none focus-visible:outline-none"
+      >
         <span className="inline-block rounded-full bg-abismo px-3 py-px font-sans text-meta font-bold text-papel">
           {strings.next.title}
         </span>

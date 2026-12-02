@@ -27,43 +27,30 @@ export function useNow(granularity: ClockGranularity): Now {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
 
-    function refresh() {
-      const next = readNow(new Date())
+    // One clock reading both updates the state and aims the next tick, so a minute boundary
+    // between two readings cannot leave the state a minute behind until the following tick.
+    function tick() {
+      clearTimeout(timer)
+      const current = new Date()
+      const next = readNow(current)
       setNow((prev) =>
         prev.date === next.date && (granularity === 'day' || prev.time === next.time) ? prev : next,
       )
-    }
-
-    function schedule() {
-      const current = new Date()
       const untilNextMinute = 60_000 - (current.getSeconds() * 1000 + current.getMilliseconds())
-      timer = setTimeout(() => {
-        refresh()
-        schedule()
-      }, untilNextMinute)
+      timer = setTimeout(tick, untilNextMinute)
     }
 
     function onReturn() {
-      if (document.visibilityState !== 'visible') return
-      clearTimeout(timer)
-      refresh()
-      schedule()
+      if (document.visibilityState === 'visible') tick()
     }
 
-    function onOnline() {
-      clearTimeout(timer)
-      refresh()
-      schedule()
-    }
-
-    refresh()
-    schedule()
+    tick()
     document.addEventListener('visibilitychange', onReturn)
-    window.addEventListener('online', onOnline)
+    window.addEventListener('online', tick)
     return () => {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onReturn)
-      window.removeEventListener('online', onOnline)
+      window.removeEventListener('online', tick)
     }
   }, [granularity])
 

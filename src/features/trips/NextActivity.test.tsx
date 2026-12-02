@@ -199,6 +199,25 @@ describe('Next activity (today)', () => {
     expect(within(day2).getByRole('region', { name: 'Siguiente' })).toBe(region)
   })
 
+  it('moves focus to the trip title when the trip ends under a focused "Hoy" button', async () => {
+    setClock(2026, 5, 2, 10, 0)
+    const t = trip(onDay1('Librería Lello', '11:00'))
+    renderAt(`/trips/${t.id}`, await repositoryWith([t]))
+    const button = await screen.findByRole('button', { name: 'Hoy' })
+    act(() => {
+      button.focus()
+    })
+
+    setClock(2026, 5, 3, 9, 0)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(screen.queryByRole('button', { name: 'Hoy' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
   it('moves to the next activity on the minute without keeping the copy note', async () => {
     setClock(2026, 5, 1, 10, 59, 30)
     const t = trip(
@@ -236,5 +255,35 @@ describe('Next activity (today)', () => {
     expect(within(next).getByText('XY9')).toBeVisible()
     expect(within(next).queryByText(/LL42/)).not.toBeInTheDocument()
     expect(within(next).queryByText(/No se ha podido copiar/)).not.toBeInTheDocument()
+  })
+
+  it('keeps focus in the summary when the minute replaces the focused control', async () => {
+    setClock(2026, 5, 1, 10, 59, 30)
+    const t = trip(
+      onDay1('Primera', '10:59', { bookingCode: 'LL42' }),
+      onDay1('Segunda', '11:00', { bookingCode: 'XY9' }),
+    )
+    renderAt(`/trips/${t.id}`, await repositoryWith([t]))
+    const region = await summary()
+
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    setClock(2026, 5, 1, 10, 59, 30)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    act(() => {
+      within(region)
+        .getByRole('button', { name: /Copiar código/ })
+        .focus()
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000)
+    })
+
+    expect(within(region).getByText('XY9')).toBeVisible()
+    expect(within(region).getByRole('heading', { name: 'Siguiente' })).toHaveFocus()
   })
 })

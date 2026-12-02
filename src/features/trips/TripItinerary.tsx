@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
 import {
@@ -220,6 +220,18 @@ export function TripItinerary({
       heading.focus({ preventScroll: true })
     }
   }, [location.key, trip.id])
+
+  // At midnight the clock can remove the focused control (the "Hoy" button when the trip ends,
+  // or yesterday's summary): focus lands on today's heading, else the trip title, without scrolling.
+  const shownToday = useRef(todayDay?.number)
+  useLayoutEffect(() => {
+    if (shownToday.current === todayDay?.number) return
+    shownToday.current = todayDay?.number
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    const target = todayRef.current ?? document.querySelector<HTMLElement>('main h1')
+    target?.focus({ preventScroll: true })
+  }, [todayDay?.number])
 
   /** Polite status for a change; cleared first so a repeated message is read again. */
   function announce(text: string) {
