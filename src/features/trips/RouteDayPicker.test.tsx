@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTrip } from '../../domain'
 import { lisbonTrip, testDeps } from '../../test/fixtures'
@@ -130,6 +130,40 @@ describe('Jump to a day', () => {
     await screen.findByRole('heading', { name: /Oporto/ })
     expect(screen.queryByRole('navigation', { name: 'Saltar a un día' })).toBeNull()
   })
+
+  it.each([
+    { end: '2026-03-14', target: /^Día 3 sáb 14 mar/, role: 'button' },
+    { end: '2026-03-12', target: /^Día 1/, role: 'heading' },
+    { end: undefined, target: /Lisboa/, role: 'heading' },
+  ])(
+    'keeps focus on the page when another device removes the focused day (end $end)',
+    async ({ end, target, role }) => {
+      const long = createTrip(
+        { destination: 'Lisboa', dates: { start: '2026-03-12', end: '2026-03-16' } },
+        testDeps(),
+      )
+      const repository = await repositoryWith([long])
+      renderAt(`/trips/${long.id}`, repository)
+      ;(await buttonsOf())[4]?.focus()
+
+      await repository.saveTrip({
+        ...createTrip(
+          { destination: 'Lisboa', ...(end && { dates: { start: '2026-03-12', end } }) },
+          testDeps(),
+        ),
+        id: long.id,
+        updatedAt: '2026-12-01T10:00:00.000Z',
+      })
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /^Día 5/ })).toBeNull()
+      })
+      expect(screen.getByRole(role, { name: target })).toHaveFocus()
+    },
+  )
 
   it('moves only the row so today sits in its middle', async () => {
     vi.setSystemTime(new Date(2026, 2, 14, 10, 0))

@@ -204,6 +204,27 @@ describe('Pending nights (counter and list)', () => {
       expect(screen.getByRole('button', { name: 'Añadir estancia' })).toHaveFocus()
     })
 
+    it('moves focus to the trip title when the dates are gone', async () => {
+      const repository = await repositoryWith([fourLeft])
+      const { user } = renderAt(`/trips/${fourLeft.id}`, repository)
+      await user.click(await counter(/^Faltan 4 noches por cubrir/))
+      within(list())
+        .getByRole('button', { name: /^sáb 14 mar/ })
+        .focus()
+
+      await repository.saveTrip({
+        ...createTrip({ destination: 'Lisboa' }, testDeps()),
+        id: fourLeft.id,
+        updatedAt: '2026-12-01T10:00:00.000Z',
+      })
+      fireVisible()
+
+      await waitFor(() => {
+        expect(screen.queryByText(/por cubrir/)).toBeNull()
+      })
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    })
+
     it('leaves focus alone when the focused night stays', async () => {
       const repository = await repositoryWith([fourLeft])
       const { user } = renderAt(`/trips/${fourLeft.id}`, repository)

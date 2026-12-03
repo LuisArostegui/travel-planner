@@ -26,6 +26,8 @@ The other proposals of the planning note (tonight and tomorrow, placing several 
 
 **After saving.** The counter and the list come from the saved trip. A refused save changes neither. When the dialog closes, focus returns to the night chosen; if it is covered now, to the counter, and if no night is left, to "Añadir estancia".
 
+**Changes from another device.** If a refresh removes the focused night, focus moves the same way, and to the trip title when the dates are gone too. If it removes the focused day of the selector, focus moves to the last day left, else to the first day of the route, else to the trip title. The page scrolls so the new focus is on screen.
+
 ## Acceptance criteria
 
 - [x] Choosing a day with mouse or keyboard scrolls the route and focuses that day's heading.

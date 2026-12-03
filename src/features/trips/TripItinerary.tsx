@@ -244,15 +244,15 @@ export function TripItinerary({
     target?.focus({ preventScroll: true })
   }, [todayDay?.number, focusedBefore])
 
-  // A refresh can cover or dismiss the focused night. Read before the commit, like the midnight
-  // rescue above; only focus inside the pending nights counts, so the stay dialog is never touched.
-  const focusedPending = focusedWithin(
-    typeof document === 'undefined'
-      ? null
-      : document.activeElement?.closest('[data-pending-nights]'),
-  )
+  // A refresh can remove the focused night or the focused day of the selector. Read before the
+  // commit, like the midnight rescue above; only focus inside those two counts, so the stay dialog
+  // is never touched. Unlike at midnight, the page scrolls if the new target is off screen.
+  const active = typeof document === 'undefined' ? null : document.activeElement
+  const focusedPending = focusedWithin(active?.closest('[data-pending-nights]'))
+  const focusedDay = focusedWithin(active?.closest('[data-day-picker]'))
   useLayoutEffect(() => {
-    if (lostFocus(focusedPending)) pendingFallback()?.focus({ preventScroll: true })
+    if (lostFocus(focusedPending)) pendingFallback()?.focus()
+    if (lostFocus(focusedDay)) dayPickerFallback()?.focus()
   })
 
   /** Polite status for a change; cleared first so a repeated message is read again. */
@@ -451,7 +451,17 @@ export function TripItinerary({
   function pendingFallback() {
     return (
       document.querySelector<HTMLElement>('[data-opener="pending-nights"]') ??
-      document.querySelector<HTMLElement>('[data-opener="add-stay"]')
+      document.querySelector<HTMLElement>('[data-opener="add-stay"]') ??
+      document.querySelector<HTMLElement>('main h1')
+    )
+  }
+
+  /** The selector's last day (its buttons are keyed by number, so only the end goes), else the route. */
+  function dayPickerFallback() {
+    return (
+      [...document.querySelectorAll<HTMLElement>('[data-day-picker] button')].at(-1) ??
+      document.getElementById('day-1') ??
+      document.querySelector<HTMLElement>('main h1')
     )
   }
 

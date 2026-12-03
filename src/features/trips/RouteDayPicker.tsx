@@ -35,6 +35,7 @@ export function RouteDayPicker({ days, today, todayNumber, onPick }: RouteDayPic
   return (
     <nav
       ref={row}
+      data-day-picker
       aria-label={strings.trip.dayPickerLabel}
       className="relative -mx-4 mb-6 scroll-px-4 overflow-x-auto"
     >
@@ -50,7 +51,7 @@ export function RouteDayPicker({ days, today, todayNumber, onPick }: RouteDayPic
             index === 0 ? 'left-1/2' : 'left-0'
           } ${index === days.length - 1 ? 'right-1/2' : 'right-0'}`
           return (
-            <li key={day.date} className="relative">
+            <li key={day.number} className="relative">
               <span aria-hidden="true" className={line} />
               <button
                 ref={isToday ? todayButton : undefined}
