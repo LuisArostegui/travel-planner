@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatCoordinates,
+  locationCoordinates,
   locationInputValue,
   mapsLinks,
   parseLocationInput,
@@ -267,5 +268,29 @@ describe('mapsLinks', () => {
 
   it('has nothing to open for a bare maps link', () => {
     expect(mapsLinks({ mapsUrl: 'https://www.google.com/maps' })).toBeNull()
+  })
+})
+
+describe('locationCoordinates', () => {
+  it('prefers the stored coordinates over the ones the link names', () => {
+    const location = {
+      coordinates: { latitude: 1, longitude: 2 },
+      mapsUrl: 'https://www.google.com/maps/place/X/@1,1,17z/data=!3d38.7139!4d-9.1334',
+    }
+    expect(locationCoordinates(location)).toEqual({ latitude: 1, longitude: 2 })
+  })
+
+  it('reads the coordinates of a Google Maps link', () => {
+    const location = {
+      address: 'Rua da Rosa 1, Lisboa',
+      mapsUrl: 'https://www.google.com/maps/place/X/@1,1,17z/data=!3d38.7139!4d-9.1334',
+    }
+    expect(locationCoordinates(location)).toEqual({ latitude: 38.7139, longitude: -9.1334 })
+  })
+
+  it('has no coordinates for an address only, an unreadable link or no location', () => {
+    expect(locationCoordinates({ address: 'Rua da Rosa 1, Lisboa' })).toBeUndefined()
+    expect(locationCoordinates({ mapsUrl: 'https://maps.app.goo.gl/x' })).toBeUndefined()
+    expect(locationCoordinates(undefined)).toBeUndefined()
   })
 })

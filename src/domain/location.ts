@@ -142,6 +142,18 @@ export function readableLocation(location: Location): Location {
   return parsed.ok && parsed.location ? { ...parsed.location, mapsUrl: location.mapsUrl } : location
 }
 
+/**
+ * The coordinates a location holds: the stored ones, else those its Google Maps link names
+ * (read with the same parser as the field). `undefined` when neither gives a point.
+ */
+export function locationCoordinates(location: Location | undefined): Coordinates | undefined {
+  if (!location) return undefined
+  if (location.coordinates) return location.coordinates
+  if (!location.mapsUrl) return undefined
+  const parsed = parseLocationInput(location.mapsUrl)
+  return parsed.ok ? parsed.location?.coordinates : undefined
+}
+
 /** "38.7139, -9.1334": what "Copiar coordenadas" copies and the field shows. */
 export function formatCoordinates({ latitude, longitude }: Coordinates): string {
   return `${String(latitude)}, ${String(longitude)}`

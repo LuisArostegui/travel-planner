@@ -15,6 +15,7 @@ import {
   stayLanes,
   returnToIdeas,
   updateActivity,
+  type DayStop,
   type Stay,
   type Activity,
   type ActivityDetails,
@@ -26,6 +27,7 @@ import {
   type Id,
   type IsoDate,
   type Trip,
+  type TripDay,
 } from '../../domain'
 import { useFixedBarClearance } from '../../shared/useFixedBarClearance'
 import { BackLink } from '../../shared/BackLink'
@@ -39,6 +41,7 @@ import { useNow } from '../../shared/useNow'
 import { CLOCK_OWNED, focusedInClockOwned, lostFocus } from '../../shared/focusLoss'
 
 import { ActivityFindBar } from './ActivityFindBar'
+import { DayMapDialog } from './DayMapDialog'
 import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { StayDialog, type StayDialogMode } from './StayDialog'
 import { stayRangeEnds } from './stayForm'
@@ -116,6 +119,7 @@ export function TripItinerary({
     mode: StayDialogMode
     opener: HTMLElement
   } | null>(null)
+  const [mapDialog, setMapDialog] = useState<{ day: TripDay; opener: HTMLElement } | null>(null)
   const refresh = useRefreshOnReturn()
   // A newer version is adopted only when nothing is being edited: no form or dialog is open and no
   // text field in the page has focus (D-94). Read when the refresh starts and when it arrives.
@@ -125,6 +129,7 @@ export function TripItinerary({
       panel !== null ||
       placing !== null ||
       stayDialog !== null ||
+      mapDialog !== null ||
       // Any open dialog (delete confirmations included), an open edit form (notes, contacts),
       // focus inside any form (its save button included) or a focused text field. Quick-add forms
       // are always on the page, so they hold only while focused.
@@ -477,6 +482,37 @@ export function TripItinerary({
     announce(strings.stays.nightDismissed)
   }
 
+  function openMap(day: TripDay, opener: HTMLElement) {
+    if (!pending) setMapDialog({ day, opener })
+  }
+
+  /** A row of the day map: the dialog is already closed, so focus lands on the route. */
+  function showMapStop(stop: DayStop) {
+    if (stop.kind === 'activity') {
+      showOnRoute(stop.activity.id)
+      return
+    }
+    flushSync(() => {
+      selectTab('route')
+    })
+    const opener = document.querySelector<HTMLElement>(
+      `[data-opener="stay-${stop.kind}-${stop.stay.id}"]`,
+    )
+    if (opener) {
+      opener.scrollIntoView({
+        block: 'center',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      })
+      opener.focus({ preventScroll: true })
+      return
+    }
+    // Hidden by a search or filter: the day heading, with the note.
+    const date = stop.kind === 'checkIn' ? stop.stay.checkIn : stop.stay.checkOut
+    const day = days.find((d) => d.date === date)
+    if (day) document.getElementById(`day-${String(day.number)}`)?.focus()
+    announce(strings.find.hidden)
+  }
+
   function showOnRoute(id: Id) {
     flushSync(() => {
       selectTab('route')
@@ -485,7 +521,6 @@ export function TripItinerary({
     // A fresh highlight, so the animation runs again.
     flushSync(() => {
       setHighlightedId(id)
-      setNotice(null)
     })
     const activity = trip.activities.find((a) => a.id === id)
     if (activity) focusActivityOrDay(activity)
@@ -676,6 +711,7 @@ export function TripItinerary({
                     highlightedId={highlightedId}
                     toCover={isNightToCover(trip, day.date)}
                     onOpenStay={openStay}
+                    onOpenMap={openMap}
                     lanes={lanes}
                     onDismissNight={(date) => void dismissNightSlot(date)}
                   />
@@ -769,12 +805,29 @@ export function TripItinerary({
         />
       )}
 
+      {mapDialog && (
+        <DayMapDialog
+          trip={trip}
+          day={mapDialog.day}
+          filtered={isFindActive(find) || find.sort !== 'time'}
+          onShowStop={showMapStop}
+          onClosed={() => {
+            const { opener } = mapDialog
+            setMapDialog(null)
+            if (opener.isConnected) opener.focus()
+          }}
+        />
+      )}
+
       <div ref={attachBar} className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
         <TripNotice
           notice={notice}
           pending={pending}
           onUndo={(action) => void undo(action)}
-          onShowOnRoute={showOnRoute}
+          onShowOnRoute={(id) => {
+            setNotice(null)
+            showOnRoute(id)
+          }}
           onClose={closeNotice}
         />
         <nav

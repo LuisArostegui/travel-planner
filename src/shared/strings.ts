@@ -352,6 +352,27 @@ export const strings = {
     hidden: hiddenNote,
     withHidden: (text: string) => `${text}. ${hiddenNote}`,
   },
+  /** The day map: a dialog with a map and the day's numbered stops (TP-30). */
+  dayMap: {
+    open: 'Mapa',
+    /** Visually hidden after "Mapa". */
+    openDay: (n: number) => `del día ${String(n)}`,
+    title: (n: number) => `Mapa del día ${String(n)}`,
+    close: 'Cerrar',
+    missing: (n: number) =>
+      n === 1 ? 'Falta 1 parada por ubicar.' : `Faltan ${String(n)} paradas por ubicar.`,
+    missingHelp: 'Para verlas en el mapa, añade sus coordenadas o un enlace de Google Maps.',
+    fullDay:
+      'El mapa muestra el día completo por hora, sin la búsqueda, los filtros ni el orden elegido.',
+    addressOnly: 'Solo dirección',
+    noLocation: 'Sin ubicación',
+    listLabel: (n: number) => `Paradas del día ${String(n)}`,
+    mapLabel: (n: number) => `Mapa del día ${String(n)}, con las paradas numeradas`,
+    zoomIn: 'Acercar',
+    zoomOut: 'Alejar',
+    failed: 'No se ha podido cargar el mapa. La lista de paradas sigue disponible.',
+    attribution: '© Colaboradores de OpenStreetMap',
+  },
   /** The summary of today's next timed activity at the top of today's day (TP-28). */
   next: {
     title: 'Siguiente',

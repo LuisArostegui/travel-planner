@@ -12,8 +12,11 @@ import { WriteFailureMessage } from './WriteFailureMessage'
 const copy = strings.ideas
 
 /** Native modal dialog shared by the trip page: bottom sheet on phones, centred from `md`. */
-export const sheetDialog =
-  'fixed mt-auto mb-0 max-h-full w-full max-w-none overflow-y-auto rounded-t-3xl bg-papel p-6 text-abismo backdrop:bg-abismo/60 motion-safe:transition-all motion-safe:duration-200 starting:open:translate-y-full md:m-auto md:max-w-prose md:rounded-3xl md:p-8 md:starting:open:translate-y-0 md:starting:open:opacity-0'
+export const sheetDialogBase =
+  'fixed mt-auto mb-0 max-h-full w-full max-w-none overflow-y-auto rounded-t-3xl bg-papel p-6 text-abismo backdrop:bg-abismo/60 motion-safe:transition-all motion-safe:duration-200 starting:open:translate-y-full md:m-auto md:rounded-3xl md:p-8 md:starting:open:translate-y-0 md:starting:open:opacity-0'
+
+/** The sheet at reading width (forms and details); the day map uses the base at page width. */
+export const sheetDialog = `${sheetDialogBase} md:max-w-prose`
 
 /**
  * "Colocar en un día…" (TP-21): the trip days (date and number of activities) as radio buttons
