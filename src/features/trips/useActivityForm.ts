@@ -14,6 +14,11 @@ export type { LinkRows } from './linkRows'
 
 const ALL_FIELDS: readonly ActivityField[] = ['title', 'time', 'cost', 'approxTime', 'location']
 
+/** The first invalid field in screen order: the one an invalid submit focuses. */
+export function firstInvalidField(errors: ActivityFormErrors): ActivityField | undefined {
+  return ALL_FIELDS.find((field) => errors[field])
+}
+
 type TextField = Exclude<keyof ActivityFormValues, 'links'>
 
 export interface ActivityForm {
@@ -101,7 +106,7 @@ export function useActivityForm(
   function validateForSubmit() {
     const result = validateActivityForm(values, currency, saved)
     if (!result.ok) {
-      const first = ALL_FIELDS.find((field) => result.errors[field])
+      const first = firstInvalidField(result.errors)
       const firstLink = values.links.find((row) => result.errors.links?.[row.id])
       // Commit the errors first, so the field already has aria-invalid when it gets focus.
       flushSync(() => {

@@ -185,4 +185,22 @@ describe('"Hacia las" (TP-29)', () => {
     expect(approxField()).toHaveAttribute('aria-invalid', 'true')
     expect(approxField()).not.toHaveFocus()
   })
+
+  it('announces the conflict when Enter in "Hacia las" leaves focus there', async () => {
+    const { user } = renderAt(`/trips/${trip.id}`, await repositoryWith([trip]))
+    await expandStop(user, /^Almuerzo/)
+    await user.type(approxField(), '14:00{Enter}')
+
+    const conflict = 'Elige una hora fija o «hacia las», no las dos.'
+    expect(approxField()).toHaveFocus()
+    const announced = () =>
+      screen.getAllByRole('status').filter((status) => status.textContent === conflict)
+    await waitFor(() => {
+      expect(announced()).toHaveLength(1)
+    })
+
+    // Any edit settles the announcement; the field and its error are then read as usual.
+    await user.type(approxField(), '{Backspace}')
+    expect(announced()).toHaveLength(0)
+  })
 })
