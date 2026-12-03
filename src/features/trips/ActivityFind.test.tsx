@@ -226,7 +226,7 @@ describe('Keyboard', () => {
   it('reaches search, toggles with Space, sorts with the keyboard and clears', async () => {
     const { user } = await open()
 
-    for (let i = 0; i < 20 && document.activeElement !== searchBox(); i++) await user.tab()
+    for (let i = 0; i < 30 && document.activeElement !== searchBox(); i++) await user.tab()
     expect(searchBox()).toHaveFocus()
 
     await user.tab()

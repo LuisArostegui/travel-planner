@@ -61,6 +61,34 @@ test('computer → phone: an edit on the computer shows on the phone when it bec
   await expect(phonePage.getByRole('heading', { level: 1 })).toContainText('Oporto y Braga')
 })
 
+test('computer → phone: focus stays on screen when the focused pending night is dismissed', async () => {
+  const id = await createTrip(phonePage, {
+    destination: 'Japón',
+    start: '2026-06-01',
+    end: '2026-07-31',
+  })
+  await phonePage.getByRole('button', { name: /^Faltan 60 noches por cubrir/ }).click()
+  const night = phonePage
+    .getByRole('list', { name: 'Noches por cubrir' })
+    .getByRole('button', { name: /Día 50$/ })
+  await night.focus()
+  await expect(night).toBeInViewport()
+
+  await desktopPage.goto(`/trips/${id}`)
+  await desktopPage
+    .getByRole('region', { name: /^Día 50\b/ })
+    .getByRole('button', { name: /^No hace falta/ })
+    .click()
+  await expect(
+    desktopPage.getByRole('button', { name: /^Faltan 59 noches por cubrir/ }),
+  ).toBeVisible()
+
+  await phonePage.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  const counter = phonePage.getByRole('button', { name: /^Faltan 59 noches por cubrir/ })
+  await expect(counter).toBeFocused()
+  await expect(counter).toBeInViewport()
+})
+
 test('computer → phone with the service worker active: /api is never served from its cache', async ({
   browser,
   account,

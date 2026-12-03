@@ -38,7 +38,7 @@ import { strings } from '../../shared/strings'
 import { ui } from '../../shared/ui'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
 import { useNow } from '../../shared/useNow'
-import { CLOCK_OWNED, focusedInClockOwned, lostFocus } from '../../shared/focusLoss'
+import { CLOCK_OWNED, focusedInClockOwned, focusedWithin, lostFocus } from '../../shared/focusLoss'
 
 import { ActivityFindBar } from './ActivityFindBar'
 import { DayMapDialog } from './DayMapDialog'
@@ -46,6 +46,8 @@ import { PlaceIdeaDialog } from './PlaceIdeaDialog'
 import { StayDialog, type StayDialogMode } from './StayDialog'
 import { stayRangeEnds } from './stayForm'
 import { writeFailureNotice } from './storageCopy'
+import { PendingNights } from './PendingNights'
+import { RouteDayPicker } from './RouteDayPicker'
 import { TripDaySection } from './TripDaySection'
 import { IDEAS_HEADING_ID, TripIdeas } from './TripIdeas'
 import { TripChecklist } from './TripChecklist'
@@ -242,6 +244,17 @@ export function TripItinerary({
     target?.focus({ preventScroll: true })
   }, [todayDay?.number, focusedBefore])
 
+  // A refresh can remove the focused night or the focused day of the selector. Read before the
+  // commit, like the midnight rescue above; only focus inside those two counts, so the stay dialog
+  // is never touched. Unlike at midnight, the page scrolls if the new target is off screen.
+  const active = typeof document === 'undefined' ? null : document.activeElement
+  const focusedPending = focusedWithin(active?.closest('[data-pending-nights]'))
+  const focusedDay = focusedWithin(active?.closest('[data-day-picker]'))
+  useLayoutEffect(() => {
+    if (lostFocus(focusedPending)) pendingFallback()?.focus()
+    if (lostFocus(focusedDay)) dayPickerFallback()?.focus()
+  })
+
   /** Polite status for a change; cleared first so a repeated message is read again. */
   function announce(text: string) {
     flushSync(() => {
@@ -434,10 +447,37 @@ export function TripItinerary({
     if (!pending) setStayDialog({ mode, opener })
   }
 
+  /** Where focus goes when a pending night is gone: the counter, or "Añadir estancia" without it. */
+  function pendingFallback() {
+    return (
+      document.querySelector<HTMLElement>('[data-opener="pending-nights"]') ??
+      document.querySelector<HTMLElement>('[data-opener="add-stay"]') ??
+      document.querySelector<HTMLElement>('main h1')
+    )
+  }
+
+  /** The selector's last day (its buttons are keyed by number, so only the end goes), else the route. */
+  function dayPickerFallback() {
+    return (
+      [...document.querySelectorAll<HTMLElement>('[data-day-picker] button')].at(-1) ??
+      document.getElementById('day-1') ??
+      document.querySelector<HTMLElement>('main h1')
+    )
+  }
+
   /** Focus after the stay dialog goes: its opener, else the stay's first day, else the route. */
   function focusAfterStay(opener: HTMLElement | undefined, stay?: Stay) {
     if (opener?.isConnected) {
       opener.focus()
+      return
+    }
+    // A covered night leaves the pending list: the counter is next, or "Añadir estancia" if it went too.
+    if (opener?.dataset.opener?.startsWith('pending-night-')) {
+      // Deleting the stay brings the night back with a new button; else the counter, else the add button.
+      const next =
+        document.querySelector<HTMLElement>(`[data-opener="${opener.dataset.opener}"]`) ??
+        pendingFallback()
+      next?.focus()
       return
     }
     const day = stay && days.find((d) => d.date === stay.checkIn)
@@ -538,7 +578,15 @@ export function TripItinerary({
     flushSync(() => {
       selectTab('route')
     })
-    const heading = todayRef.current
+    scrollToHeading(todayRef.current)
+  }
+
+  function goToDay(day: TripDay) {
+    scrollToHeading(document.getElementById(`day-${String(day.number)}`))
+  }
+
+  /** Brings a day's heading to the top of the page and moves focus to it. */
+  function scrollToHeading(heading: HTMLElement | null) {
     if (!heading) return
     heading.scrollIntoView({
       block: 'start',
@@ -591,9 +639,14 @@ export function TripItinerary({
       <div className="md:order-5 md:basis-full">
         <TripBudgetSummary budget={tripBudget(trip)} currency={trip.currency} />
         {uncoveredCount > 0 && (
-          <p className="mt-2 font-bold text-estancia-oscura">
-            {strings.stays.nightsToCover(uncoveredCount)}
-          </p>
+          <PendingNights
+            count={uncoveredCount}
+            nights={days.filter((d) => isNightToCover(trip, d.date))}
+            pending={pending}
+            onPick={(checkIn, opener) => {
+              openStay({ kind: 'new', checkIn }, opener)
+            }}
+          />
         )}
         {/* Phones: two equal columns with the stay action on its own full row, never a ragged wrap. */}
         <div className="mt-4 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
@@ -663,7 +716,7 @@ export function TripItinerary({
 
       {/* Ideas come first: above the route below 1200 px, a column beside it from there, where
           the route still has room for its stops and stay band. */}
-      <div className="mt-8 md:order-7 md:mt-12 md:flex md:basis-full md:flex-col md:gap-12 ideas:flex-row-reverse ideas:items-start">
+      <div className="mt-8 md:order-7 md:mt-12 md:min-w-0 md:flex md:basis-full md:flex-col md:gap-12 ideas:flex-row-reverse ideas:items-start">
         <div className={`ideas:w-80 ideas:shrink-0 ${tab === 'ideas' ? '' : 'max-md:hidden'}`}>
           <TripIdeas
             trip={trip}
@@ -690,6 +743,14 @@ export function TripItinerary({
         >
           {trip.dates ? (
             <>
+              {days.length > 1 && (
+                <RouteDayPicker
+                  days={days}
+                  today={today}
+                  todayNumber={todayDay?.number}
+                  onPick={goToDay}
+                />
+              )}
               <ol role="list" aria-label={strings.trip.routeLabel}>
                 {days.map((day) => (
                   <TripDaySection
