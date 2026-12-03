@@ -141,7 +141,8 @@ test.describe('initial framing at 390 px', () => {
     const controls = {
       Acercar: await box(dialog.getByRole('button', { name: 'Acercar' })),
       Alejar: await box(dialog.getByRole('button', { name: 'Alejar' })),
-      credit: await box(dialog.getByRole('link', { name: /OpenStreetMap/ }).locator('span')),
+      // The whole link, not only its text: its touch area is taller.
+      credit: await box(dialog.getByRole('link', { name: /OpenStreetMap/ })),
     }
     for (const marker of await markers.all()) {
       const m = await box(marker)
@@ -171,6 +172,12 @@ test.describe('initial framing at 390 px', () => {
     await serveTiles(context)
     // Stops 1, 3 and 4 share the west point, so that marker is wide.
     const dialog = await planAt(page, ['0.0046, 0', '0, 0.00575', '0.0046, 0', '0.0046, 0'])
+    await expectMarkersClear(dialog, 2)
+  })
+
+  test("no marker starts under the credit's touch area", async ({ page, context }) => {
+    await serveTiles(context)
+    const dialog = await planAt(page, ['0.004, 0', '0, 0.003'])
     await expectMarkersClear(dialog, 2)
   })
 

@@ -39,7 +39,7 @@ export function DayMapCanvas({
 }) {
   const container = useRef<HTMLDivElement>(null)
   const zoomControls = useRef<HTMLDivElement>(null)
-  const credit = useRef<HTMLSpanElement>(null)
+  const credit = useRef<HTMLAnchorElement>(null)
   const map = useRef<DayMapHandle>(undefined)
   const wasOnline = useRef(online)
   const [failed, setFailed] = useState(false)
@@ -127,15 +127,13 @@ export function DayMapCanvas({
             </div>
             {/* The hit area is 44 px; the visible credit stays small in the corner. */}
             <a
+              ref={credit}
               href="https://www.openstreetmap.org/copyright"
               target="_blank"
               rel="noopener noreferrer"
               className="absolute right-0 bottom-0 z-10 flex min-h-11 min-w-11 items-end justify-end rounded-br-xl"
             >
-              <span
-                ref={credit}
-                className="flex min-h-6 items-center rounded-tl-xl rounded-br-xl bg-papel px-2 text-label underline"
-              >
+              <span className="flex min-h-6 items-center rounded-tl-xl rounded-br-xl bg-papel px-2 text-label underline">
                 {copy.attribution}
               </span>
             </a>
