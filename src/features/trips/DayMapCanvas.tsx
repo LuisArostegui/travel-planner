@@ -53,6 +53,7 @@ export function DayMapCanvas({
         const element = container.current
         if (cancelled || !element) return
         map.current = createDayMap(element, { pins, line }, setFailed)
+        setFailed(false)
         setReady(true)
       })
       .catch(() => {
@@ -78,7 +79,7 @@ export function DayMapCanvas({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative h-72 rounded-2xl border-2 border-grava bg-niebla md:h-96">
+      <div className="relative h-72 max-h-[60dvh] rounded-2xl border-2 border-grava bg-niebla md:h-96">
         {/* Leaflet owns this element; `isolate` keeps the map's inner z-indexes inside it. Its
             stylesheet clips the tiles to the corners and this box does not clip, so the focus
             outline stays visible. */}
@@ -113,17 +114,25 @@ export function DayMapCanvas({
                 <ZoomIcon plus={false} />
               </button>
             </div>
+            {/* The hit area is 44 px; the visible credit stays small in the corner. */}
             <a
               href="https://www.openstreetmap.org/copyright"
               target="_blank"
               rel="noopener noreferrer"
-              className="absolute right-0 bottom-0 z-10 flex min-h-6 items-center rounded-tl-xl rounded-br-xl bg-papel px-2 text-label underline"
+              className="absolute right-0 bottom-0 z-10 flex min-h-11 min-w-11 items-end justify-end rounded-br-xl"
             >
-              {copy.attribution}
+              <span className="flex min-h-6 items-center rounded-tl-xl rounded-br-xl bg-papel px-2 text-label underline">
+                {copy.attribution}
+              </span>
             </a>
           </>
         )}
       </div>
+      {!online && ready && (
+        <p role="status" className="text-meta text-pizarra">
+          {strings.offline.mapsNeedConnection}
+        </p>
+      )}
       {failed && online && (
         <p
           role="alert"

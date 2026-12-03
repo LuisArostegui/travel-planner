@@ -248,9 +248,12 @@ describe('Day map (TP-30)', () => {
     })
     setOnline(false)
     expect(handle.destroy).not.toHaveBeenCalled()
-    expect(within(dialog).queryByText(strings.offline.mapsNeedConnection)).toBeNull()
+    // One note, below the map, which stays with its buttons.
+    expect(within(dialog).getByText(strings.offline.mapsNeedConnection)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Acercar' })).toBeInTheDocument()
     expect(handle.refresh).not.toHaveBeenCalled()
     setOnline(true)
+    expect(within(dialog).queryByText(strings.offline.mapsNeedConnection)).toBeNull()
     expect(handle.refresh).toHaveBeenCalledTimes(1)
     expect(createDayMap).toHaveBeenCalledTimes(1)
   })
@@ -263,6 +266,23 @@ describe('Day map (TP-30)', () => {
     const { dialog } = await openMap(user, 1)
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(strings.dayMap.failed)
     expect(rows(dialog)).toHaveLength(4)
+  })
+
+  it('clears the error when a retry after coming back online creates the map', async () => {
+    vi.mocked(createDayMap).mockImplementationOnce(() => {
+      throw new Error('boom')
+    })
+    const { user } = await setup()
+    const { dialog } = await openMap(user, 1)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(strings.dayMap.failed)
+    setOnline(false)
+    setOnline(true)
+    await waitFor(() => {
+      expect(createDayMap).toHaveBeenCalledTimes(2)
+    })
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('alert')).toBeNull()
+    })
   })
 
   it('shows the error when the tiles fail while online, not while offline', async () => {

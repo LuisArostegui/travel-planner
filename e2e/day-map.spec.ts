@@ -7,7 +7,7 @@ import { addActivity, createTrip, expect, fixClock, test } from './helpers.ts'
 
 const TILE_HOST = 'https://tile.openstreetmap.org/**'
 const PIXEL = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN48OABAAVEAqEuYekCAAAAAElFTkSuQmCC',
   'base64',
 )
 
@@ -87,6 +87,18 @@ test('the map shows markers 1 and 3, requests tiles, credits OpenStreetMap and l
   await expect(markers.nth(0)).toHaveText('1')
   await expect(markers.nth(1)).toHaveText('3')
   await expect.poll(tiles.count).toBeGreaterThan(0)
+  // The served tile is a valid image: at least one really decodes.
+  await expect
+    .poll(() =>
+      map
+        .locator('img.leaflet-tile')
+        .evaluateAll((images) =>
+          images.some((image) => (image as HTMLImageElement).naturalWidth > 0),
+        ),
+    )
+    .toBe(true)
+  // One line, from marker 1 to marker 3 (the stop with only an address has no marker).
+  await expect(map.locator('path.stroke-abismo')).toHaveCount(1)
   await expect(dialog.getByRole('link', { name: '© Colaboradores de OpenStreetMap' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })

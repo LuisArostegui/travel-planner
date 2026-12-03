@@ -46,7 +46,9 @@ function distinctPoints(line: readonly Coordinates[]): number {
 
 /**
  * Draws the pins and the line in `container`, which must already have its size (the dialog is
- * open). Tile failures are reported per round, so one bad tile does not raise the alert.
+ * open). Tile failures are reported per round, so one bad tile does not raise the alert. If
+ * anything throws after Leaflet took the container, the map is removed first so a retry can
+ * start from a clean container.
  */
 export function createDayMap(
   container: HTMLElement,
@@ -64,63 +66,88 @@ export function createDayMap(
     inertia: !calm,
   })
 
-  const tiles = L.tileLayer(TILES, {
-    maxZoom: 19,
-    referrerPolicy: 'strict-origin-when-cross-origin',
-  }).addTo(map)
+  try {
+    if (calm) {
+      // Leaflet's own pans (the arrow keys, the recentre below) animate unless told otherwise.
+      const panBy = map.panBy.bind(map)
+      map.panBy = (offset, options) => panBy(offset, { ...options, animate: false })
+    }
 
-  // A round starts at `loading` and ends at `load`: failed means errors and not one tile loaded.
-  let loaded = 0
-  let errored = 0
-  tiles.on('loading', () => {
-    loaded = 0
-    errored = 0
-  })
-  tiles.on('tileload', () => {
-    loaded += 1
-  })
-  tiles.on('tileerror', () => {
-    errored += 1
-  })
-  tiles.on('load', () => {
-    onTilesFailed(errored > 0 && loaded === 0)
-  })
-
-  if (distinctPoints(data.line) >= 2) {
-    L.polyline(
-      data.line.map((c): L.LatLngTuple => [c.latitude, c.longitude]),
-      { className: 'stroke-abismo', weight: 4, opacity: 1, interactive: false },
-    ).addTo(map)
-  }
-
-  const points = data.pins.map((pin): L.LatLngTuple => [
-    pin.coordinates.latitude,
-    pin.coordinates.longitude,
-  ])
-  data.pins.forEach((pin, index) => {
-    const point = points[index]
-    if (!point) return
-    L.marker(point, {
-      icon: markerIcon(pin),
-      interactive: false,
-      keyboard: false,
+    const tiles = L.tileLayer(TILES, {
+      maxZoom: 19,
+      referrerPolicy: 'strict-origin-when-cross-origin',
     }).addTo(map)
-  })
-  map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16, animate: false })
 
-  let destroyed = false
-  return {
-    zoomIn: () => map.zoomIn(),
-    zoomOut: () => map.zoomOut(),
-    refresh: () => {
-      map.invalidateSize()
-      tiles.redraw()
-    },
-    destroy: () => {
-      if (destroyed) return
-      destroyed = true
-      map.remove()
-      container.replaceChildren()
-    },
+    // A round starts at `loading` and ends at `load`: failed means errors and not one tile loaded.
+    let loaded = 0
+    let errored = 0
+    tiles.on('loading', () => {
+      loaded = 0
+      errored = 0
+    })
+    tiles.on('tileload', () => {
+      loaded += 1
+    })
+    tiles.on('tileerror', () => {
+      errored += 1
+    })
+    tiles.on('load', () => {
+      onTilesFailed(errored > 0 && loaded === 0)
+    })
+
+    // Longitudes are unwrapped to the world copy nearest the first pin, so a day across the
+    // antimeridian (179.99 and -179.99) fits 0.02 degrees, not the whole globe.
+    const origin = data.pins[0]?.coordinates.longitude ?? data.line[0]?.longitude ?? 0
+    const unwrap = (c: Coordinates): L.LatLngTuple => [
+      c.latitude,
+      c.longitude + 360 * Math.round((origin - c.longitude) / 360),
+    ]
+
+    if (distinctPoints(data.line) >= 2) {
+      L.polyline(data.line.map(unwrap), {
+        className: 'stroke-abismo',
+        weight: 4,
+        opacity: 1,
+        interactive: false,
+      }).addTo(map)
+    }
+
+    const points = data.pins.map((pin) => unwrap(pin.coordinates))
+    data.pins.forEach((pin, index) => {
+      const point = points[index]
+      if (!point) return
+      L.marker(point, {
+        icon: markerIcon(pin),
+        interactive: false,
+        keyboard: false,
+      }).addTo(map)
+    })
+    map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16, animate: false })
+
+    // Panning without dragging (WCAG 2.5.7): a tap or click recentres the map there. Leaflet
+    // does not fire a click at the end of a drag.
+    map.on('click', (event: L.LeafletMouseEvent) => {
+      map.panTo(event.latlng, { animate: !calm })
+    })
+
+    let destroyed = false
+    return {
+      zoomIn: () => map.zoomIn(),
+      zoomOut: () => map.zoomOut(),
+      refresh: () => {
+        map.invalidateSize()
+        tiles.redraw()
+      },
+      destroy: () => {
+        if (destroyed) return
+        destroyed = true
+        map.remove()
+        container.replaceChildren()
+      },
+    }
+  } catch (error) {
+    map.remove()
+    container.replaceChildren()
+    throw error
   }
 }

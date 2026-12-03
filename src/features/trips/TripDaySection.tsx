@@ -181,7 +181,7 @@ export function TripDaySection({
             ref={headingRef}
             tabIndex={-1}
             data-today={isToday || undefined}
-            className="min-w-0 flex-1 font-display text-day focus-visible:shadow-none focus-visible:outline-none md:flex-none md:scroll-mt-6"
+            className="min-w-32 flex-1 font-display text-day focus-visible:shadow-none focus-visible:outline-none md:min-w-0 md:flex-none md:scroll-mt-6"
           >
             {strings.trip.dayTitle(day.number)}{' '}
             <span className="font-sans text-body font-normal text-pizarra md:block">

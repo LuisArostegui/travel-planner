@@ -115,7 +115,7 @@ export function DayMapDialog({
         onClosed()
         if (stop) onShowStop(stop)
       }}
-      className={`${sheetDialogBase} md:max-w-page`}
+      className={`${sheetDialogBase} overscroll-contain md:max-w-page`}
     >
       <div className="flex items-start justify-between gap-3">
         <h2 id={titleId} tabIndex={-1} className="font-display text-card wrap-anywhere">

@@ -102,3 +102,78 @@ describe('createDayMap', () => {
     expect(container.childElementCount).toBe(0)
   })
 })
+
+describe('createDayMap hardening (TP-30 review)', () => {
+  const one = [{ coordinates: castle, numbers: [1], stay: false }]
+
+  it('removes the map when creating it throws, so a retry on the same container works', () => {
+    expect(() =>
+      create([{ coordinates: { latitude: Number.NaN, longitude: 0 }, numbers: [1], stay: false }]),
+    ).toThrow()
+    expect(container.childElementCount).toBe(0)
+    expect(() => create(one)).not.toThrow()
+    expect(markers()).toEqual(['1'])
+  })
+
+  it('fits stops either side of the antimeridian as one close area, not the globe', () => {
+    create([
+      { coordinates: { latitude: 10, longitude: 179.99 }, numbers: [1], stay: false },
+      { coordinates: { latitude: 10, longitude: -179.99 }, numbers: [2], stay: false },
+    ])
+    const zooms = tiles().map((tile) => Number(new URL(tile.src).pathname.split('/')[1]))
+    expect(zooms.length).toBeGreaterThan(0)
+    expect(Math.min(...zooms)).toBeGreaterThanOrEqual(10)
+  })
+
+  const panePosition = () => {
+    const pane = container.querySelector<HTMLElement>('.leaflet-map-pane')
+    return `${pane?.style.transform ?? ''}|${pane?.style.left ?? ''}`
+  }
+  const click = (x: number, y: number) =>
+    container.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: x, clientY: y, button: 0 }),
+    )
+  const panning = () =>
+    container.querySelector('.leaflet-map-pane')?.classList.contains('leaflet-pan-anim')
+  function arrowRight() {
+    container.dispatchEvent(new FocusEvent('focus'))
+    // Leaflet's keyboard handler reads the deprecated `keyCode`, so the test must set it.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    container.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, bubbles: true }))
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function reduceMotion() {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }))
+  }
+
+  it('recentres on a click, so the map can be moved without dragging', () => {
+    reduceMotion()
+    create(one)
+    const before = panePosition()
+    click(380, 150)
+    expect(panePosition()).not.toBe(before)
+  })
+
+  it('animates the recentre and the arrow keys by default', () => {
+    create(one)
+    arrowRight()
+    expect(panning()).toBe(true)
+    handle?.destroy()
+    create(one)
+    click(380, 150)
+    expect(panning()).toBe(true)
+  })
+
+  it('pans instantly with reduced motion, arrow keys and recentre alike', () => {
+    reduceMotion()
+    create(one)
+    arrowRight()
+    expect(panning()).toBe(false)
+    click(380, 150)
+    expect(panning()).toBe(false)
+  })
+})

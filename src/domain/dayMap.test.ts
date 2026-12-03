@@ -87,6 +87,18 @@ describe('dayMapStops', () => {
     expect(Object.keys(found ?? {})).not.toContain('coordinates')
   })
 
+  it('takes the coordinates of a stop with only a Google Maps link, and pins it', () => {
+    const deps = testDeps()
+    const museo = {
+      ...createActivity({ title: 'Museo', date: DAY, time: '10:00' }, deps),
+      location: { mapsUrl: 'https://www.google.com/maps/search/?api=1&query=38.7139,-9.1334' },
+    }
+    const stops = dayMapStops(tripWith([museo]), DAY)
+
+    expect(stops[0]?.coordinates).toEqual(P)
+    expect(dayMapPins(stops)).toEqual([{ coordinates: P, numbers: [1], stay: false }])
+  })
+
   it('gives a stop without a location neither an address nor coordinates', () => {
     const deps = testDeps()
     const compras = createActivity({ title: 'Compras', date: DAY }, deps)

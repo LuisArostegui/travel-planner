@@ -159,6 +159,7 @@ Not covered by automated tests; the owner checks them in Safari and in the home-
 - [ ] Scroll the sheet by touching the list (and the area outside the map): it scrolls, and the map does not move.
 - [ ] Markers show their numbers, stays are dashed, and "© Colaboradores de OpenStreetMap" stays visible.
 - [ ] A row closes the sheet and focuses that stop on the route.
+- [ ] Landscape: rotate the phone with the sheet open; the map does not fill the sheet, and the list can still be reached by touch scrolling.
 - [ ] Airplane mode: the sheet shows the whole list and "Sin conexión: los mapas necesitan conexión para abrirse."; back online, the map appears without reopening.
 
 ## TP-29 deploy note
