@@ -150,6 +150,17 @@ A release is ready only when every line has evidence:
 
 Trips live in your account (TP-27), so Safari and the home-screen app should show the same trips once signed in (to confirm on the device). The phone keeps a read-only copy for offline viewing. Saves wait for the account to confirm them: a checklist tick or a new activity appears as saved only after the save returns, by design, so nothing is shown as saved before the account stores it. Offline or with an expired session, saves are refused with a message. Trips saved only on this device before sync can be moved into the account from the notice that appears.
 
+## TP-30 day map: checks on a real iPhone
+
+Not covered by automated tests; the owner checks them in Safari and in the home-screen app after the deploy (the map loads tiles from `tile.openstreetmap.org`):
+
+- [ ] Tap **Mapa** on a day with located stops: the sheet opens with the map first, then the numbered list, and "Cerrar" returns focus to **Mapa**.
+- [ ] Pan with one finger and zoom with a pinch and with the + and − buttons; the map moves without the page behind it scrolling.
+- [ ] Scroll the sheet by touching the list (and the area outside the map): it scrolls, and the map does not move.
+- [ ] Markers show their numbers, stays are dashed, and "© Colaboradores de OpenStreetMap" stays visible.
+- [ ] A row closes the sheet and focuses that stop on the route.
+- [ ] Airplane mode: the sheet shows the whole list and "Sin conexión: los mapas necesitan conexión para abrirse."; back online, the map appears without reopening.
+
 ## TP-29 deploy note
 
 - After the deploy, an installed app that has not pressed "Actualizar" cannot save: the Worker answers 426 `outdated-client` (D-110), and the old app shows the generic "Tu cuenta no ha podido guardarlo…" until it updates. Reads keep working. No D1 migration is needed.
