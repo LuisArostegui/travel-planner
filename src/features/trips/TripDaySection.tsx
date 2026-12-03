@@ -50,6 +50,8 @@ interface TripDaySectionProps {
   toCover: boolean
   /** Opens the stay dialog: a stay's sheet, or a new stay from this night (TP-23). */
   onOpenStay: (mode: StayDialogMode, opener: HTMLElement) => void
+  /** Opens the day's map dialog (TP-30). */
+  onOpenMap: (day: TripDay, opener: HTMLElement) => void
   /** "No hace falta" on this night's slot. */
   onDismissNight: (date: IsoDate) => void
   /** Lane of every stay of the trip for the band column (D-41). */
@@ -68,6 +70,21 @@ function PlusIcon({ className }: { className: string }) {
       strokeLinecap="round"
     >
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+function MapPinIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-5 shrink-0 fill-none stroke-abismo stroke-2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
     </svg>
   )
 }
@@ -94,6 +111,7 @@ export function TripDaySection({
   highlightedId,
   toCover,
   onOpenStay,
+  onOpenMap,
   onDismissNight,
   lanes,
 }: TripDaySectionProps) {
@@ -135,6 +153,8 @@ export function TripDaySection({
   const openStay = (stay: { id: string }) => (opener: HTMLElement) => {
     onOpenStay({ kind: 'view', id: stay.id }, opener)
   }
+  // The map shows the whole day, so the button does not depend on the search or filters.
+  const hasMap = dayStops(trip, day.date, allActivities).length > 0
 
   return (
     <li>
@@ -161,7 +181,7 @@ export function TripDaySection({
             ref={headingRef}
             tabIndex={-1}
             data-today={isToday || undefined}
-            className="font-display text-day focus-visible:shadow-none focus-visible:outline-none md:scroll-mt-6"
+            className="min-w-0 flex-1 font-display text-day focus-visible:shadow-none focus-visible:outline-none md:flex-none md:scroll-mt-6"
           >
             {strings.trip.dayTitle(day.number)}{' '}
             <span className="font-sans text-body font-normal text-pizarra md:block">
@@ -185,6 +205,23 @@ export function TripDaySection({
               </>
             )}
           </h2>
+          {hasMap && (
+            <button
+              type="button"
+              data-opener={`map-${day.date}`}
+              aria-disabled={pending || undefined}
+              onClick={(event) => {
+                if (!pending) onOpenMap(day, event.currentTarget)
+              }}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border-2 border-grava bg-papel px-3 font-bold aria-disabled:cursor-not-allowed aria-disabled:text-pizarra md:-ml-1"
+            >
+              <MapPinIcon />
+              <span>
+                {strings.dayMap.open}
+                <span className="sr-only"> {strings.dayMap.openDay(day.number)}</span>
+              </span>
+            </button>
+          )}
         </div>
 
         {/* From 900 px a grid: summary and stops on the left, the stay band on the right across
