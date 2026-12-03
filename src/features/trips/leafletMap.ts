@@ -1,6 +1,6 @@
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import type { Coordinates, MapPin } from '../../domain'
+import { pointKey, type Coordinates, type MapPin } from '../../domain'
 
 /**
  * The only module that knows Leaflet (TP-30): the day map is loaded on demand from here, so
@@ -41,7 +41,45 @@ function prefersReducedMotion(): boolean {
 }
 
 function distinctPoints(line: readonly Coordinates[]): number {
-  return new Set(line.map((c) => `${String(c.latitude)},${String(c.longitude)}`)).size
+  return new Set(line.map(pointKey)).size
+}
+
+/**
+ * Room over the map for `DayMapCanvas`'s controls, in rem so it grows with the text size: the
+ * zoom buttons on the right (`right-2` + `size-11`) and the credit at the bottom (`min-h-6`).
+ */
+const CONTROLS_RIGHT = 3.25
+const CONTROLS_BOTTOM = 1.5
+const MARGIN = 8
+
+/**
+ * Frames every marker whole and clear of the controls. Markers have no size until the map has a
+ * view, so it starts on the centre, which is also the final view of a single marker.
+ */
+function frameMarkers(map: L.Map, points: L.LatLngTuple[]): void {
+  const bounds = L.latLngBounds(points)
+  map.setView(bounds.getCenter(), 16, { animate: false })
+  if (points.length < 2) return
+
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  const markers = [
+    ...map.getContainer().querySelectorAll<HTMLElement>('.leaflet-marker-icon > span'),
+  ]
+  const halfWidth = Math.max(rem, ...markers.map((marker) => marker.offsetWidth / 2))
+  const halfHeight = Math.max(rem, ...markers.map((marker) => marker.offsetHeight / 2))
+  const size = map.getSize()
+  // Capped so that very large text on a small map still leaves an area to fit the points in.
+  const side = Math.min(halfWidth + MARGIN, size.x * 0.3)
+  const top = Math.min(halfHeight + MARGIN, size.y * 0.3)
+  map.fitBounds(bounds, {
+    paddingTopLeft: [side, top],
+    paddingBottomRight: [
+      Math.min(side + CONTROLS_RIGHT * rem, size.x * 0.6),
+      Math.min(top + CONTROLS_BOTTOM * rem, size.y * 0.6),
+    ],
+    maxZoom: 16,
+    animate: false,
+  })
 }
 
 /**
@@ -76,7 +114,7 @@ export function createDayMap(
     const tiles = L.tileLayer(TILES, {
       maxZoom: 19,
       referrerPolicy: 'strict-origin-when-cross-origin',
-    }).addTo(map)
+    })
 
     // A round starts at `loading` and ends at `load`: failed means errors and not one tile loaded.
     let loaded = 0
@@ -122,7 +160,9 @@ export function createDayMap(
         keyboard: false,
       }).addTo(map)
     })
-    map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16, animate: false })
+    frameMarkers(map, points)
+    // After framing, so only the final view asks for tiles.
+    tiles.addTo(map)
 
     // Panning without dragging (WCAG 2.5.7): a tap or click recentres the map there. Leaflet
     // does not fire a click at the end of a drag.

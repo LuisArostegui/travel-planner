@@ -173,6 +173,19 @@ describe('dayMapPins', () => {
     expect(pins).toEqual([{ coordinates: P, numbers: [1, 2, 3], stay: false }])
   })
 
+  it('groups stops on the antimeridian, where 180 and -180 are the same point', () => {
+    const deps = testDeps()
+    const at = (longitude: number) => ({ coordinates: { latitude: 0, longitude } })
+    const east = createActivity({ title: 'Este', date: DAY, time: '10:00' }, deps)
+    const west = createActivity({ title: 'Oeste', date: DAY, time: '12:00' }, deps)
+    const trip = tripWith([
+      { ...east, location: at(180) },
+      { ...west, location: at(-180) },
+    ])
+
+    expect(dayMapPins(dayMapStops(trip, DAY)).map((pin) => pin.numbers)).toEqual([[1, 2]])
+  })
+
   it('has no pins without coordinates', () => {
     const deps = testDeps()
     const compras = createActivity({ title: 'Compras', date: DAY }, deps)

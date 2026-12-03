@@ -205,6 +205,24 @@ describe('Day map (TP-30)', () => {
     expect(screen.getByRole('button', { name: /Castillo de San Jorge/ })).toHaveFocus()
   })
 
+  it('keeps "Deshacer" from an earlier change when a stop is chosen on the map', async () => {
+    const { user } = await setup()
+    await dayRegion(1)
+    await user.click(screen.getByRole('button', { name: /Tranvía 28/ }))
+    await user.click(screen.getByRole('button', { name: 'Devolver a ideas' }))
+    await screen.findByRole('button', { name: 'Deshacer' })
+
+    const { dialog } = await openMap(user, 1)
+    await user.click(within(dialog).getByRole('button', { name: /Castillo de San Jorge/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: /Castillo de San Jorge/ })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Deshacer' }))
+    expect(
+      await within(await dayRegion(1)).findByRole('button', { name: /Tranvía 28/ }),
+    ).toBeInTheDocument()
+  })
+
   it('closes and focuses the stay stop on the route from its row', async () => {
     const { user } = await setup()
     const { dialog } = await openMap(user, 1)

@@ -103,6 +103,88 @@ test('the map shows markers 1 and 3, requests tiles, credits OpenStreetMap and l
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })
 
+test.describe('initial framing at 390 px', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  async function planAt(page: Page, locations: string[]): Promise<Locator> {
+    await createTrip(page, { destination: 'Oporto', start: '2026-06-10', end: '2026-06-12' })
+    const day = page.getByRole('region', { name: /^Día 1\b/ })
+    for (const [index, location] of locations.entries()) {
+      const title = `Parada ${'ABCDEFGH'.charAt(index)}`
+      await addActivity(page, 'Día 1', { title, time: `1${String(index)}:00` })
+      await setLocation(page, day, title, location)
+    }
+    return openDayMap(page, day)
+  }
+
+  async function box(locator: Locator) {
+    const found = await locator.boundingBox()
+    if (!found) throw new Error('not visible')
+    return {
+      left: found.x,
+      top: found.y,
+      right: found.x + found.width,
+      bottom: found.y + found.height,
+    }
+  }
+
+  /** Every marker is whole inside the map, and no control over the map touches it. */
+  async function expectMarkersClear(dialog: Locator, count: number) {
+    const map = dialog.getByRole('group', { name: /^Mapa del día 1/ })
+    const markers = map.locator('.leaflet-marker-icon > span')
+    await expect(markers).toHaveCount(count)
+    // The dialog slides in: measure once it has stopped.
+    await dialog.page().evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().map((a) => a.finished))
+    })
+    const frame = await box(map)
+    const controls = {
+      Acercar: await box(dialog.getByRole('button', { name: 'Acercar' })),
+      Alejar: await box(dialog.getByRole('button', { name: 'Alejar' })),
+      credit: await box(dialog.getByRole('link', { name: /OpenStreetMap/ }).locator('span')),
+    }
+    for (const marker of await markers.all()) {
+      const m = await box(marker)
+      const label = `marker ${(await marker.textContent()) ?? ''}`
+      expect(m.left, label).toBeGreaterThanOrEqual(frame.left)
+      expect(m.top, label).toBeGreaterThanOrEqual(frame.top)
+      expect(m.right, label).toBeLessThanOrEqual(frame.right)
+      expect(m.bottom, label).toBeLessThanOrEqual(frame.bottom)
+      for (const [name, c] of Object.entries(controls)) {
+        const overlaps =
+          m.left < c.right && m.right > c.left && m.top < c.bottom && m.bottom > c.top
+        expect(overlaps, `${label} under ${name}`).toBe(false)
+      }
+    }
+  }
+
+  test('no marker starts under the zoom buttons', async ({ page, context }) => {
+    await serveTiles(context)
+    const dialog = await planAt(page, ['0, 0', '0.00455, 0.00575'])
+    await expectMarkersClear(dialog, 2)
+  })
+
+  test('no marker starts under the credit, nor a wide one outside the map', async ({
+    page,
+    context,
+  }) => {
+    await serveTiles(context)
+    // Stops 1, 3 and 4 share the west point, so that marker is wide.
+    const dialog = await planAt(page, ['0.0046, 0', '0, 0.00575', '0.0046, 0', '0.0046, 0'])
+    await expectMarkersClear(dialog, 2)
+  })
+
+  test('a single marker stays centred', async ({ page, context }) => {
+    await serveTiles(context)
+    const dialog = await planAt(page, ['0, 0'])
+    await expectMarkersClear(dialog, 1)
+    const map = await box(dialog.getByRole('group', { name: /^Mapa del día 1/ }))
+    const marker = await box(dialog.locator('.leaflet-marker-icon > span'))
+    expect((marker.left + marker.right) / 2).toBeCloseTo((map.left + map.right) / 2, -1)
+    expect((marker.top + marker.bottom) / 2).toBeCloseTo((map.top + map.bottom) / 2, -1)
+  })
+})
+
 test('pressing a row closes the map and focuses that stop on the route', async ({
   page,
   context,

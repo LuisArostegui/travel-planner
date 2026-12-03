@@ -521,7 +521,6 @@ export function TripItinerary({
     // A fresh highlight, so the animation runs again.
     flushSync(() => {
       setHighlightedId(id)
-      setNotice(null)
     })
     const activity = trip.activities.find((a) => a.id === id)
     if (activity) focusActivityOrDay(activity)
@@ -825,7 +824,10 @@ export function TripItinerary({
           notice={notice}
           pending={pending}
           onUndo={(action) => void undo(action)}
-          onShowOnRoute={showOnRoute}
+          onShowOnRoute={(id) => {
+            setNotice(null)
+            showOnRoute(id)
+          }}
           onClose={closeNotice}
         />
         <nav

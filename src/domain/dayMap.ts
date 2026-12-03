@@ -41,13 +41,18 @@ export function dayMapStops(trip: Pick<Trip, 'activities' | 'stays'>, date: IsoD
   })
 }
 
+/** Identifies an exact point: longitudes 180 and -180 are the same meridian. */
+export function pointKey({ latitude, longitude }: Coordinates): string {
+  return `${String(latitude)},${String(longitude === -180 ? 180 : longitude)}`
+}
+
 /** Groups the located stops by their exact point, in order of first appearance. */
 export function dayMapPins(stops: readonly MapStop[]): MapPin[] {
   const byPoint = new Map<string, MapPin>()
   for (const { number, stop, coordinates } of stops) {
     if (!coordinates) continue
     const isStay = stop.kind !== 'activity'
-    const key = `${String(coordinates.latitude)},${String(coordinates.longitude)}`
+    const key = pointKey(coordinates)
     const pin = byPoint.get(key)
     if (pin) {
       pin.numbers.push(number)

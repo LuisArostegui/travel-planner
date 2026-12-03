@@ -60,6 +60,15 @@ describe('createDayMap', () => {
     expect(container.querySelector('path')).not.toBeNull()
   })
 
+  it('draws no line between 180 and -180, which are the same point', () => {
+    const east = { latitude: 0, longitude: 180 }
+    create(
+      [{ coordinates: east, numbers: [1, 2], stay: false }],
+      [east, { latitude: 0, longitude: -180 }],
+    )
+    expect(container.querySelector('path')).toBeNull()
+  })
+
   it('does not make the markers focusable or clickable', () => {
     create([{ coordinates: castle, numbers: [1], stay: false }])
     const marker = container.querySelector('.leaflet-marker-icon')
