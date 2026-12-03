@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { dayMapLine, dayMapPins, type MapStop } from '../../domain'
 import { AlertIcon } from '../../shared/StatusMessage'
 import { strings } from '../../shared/strings'
@@ -37,6 +38,8 @@ export function DayMapCanvas({
   online: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
+  const zoomControls = useRef<HTMLDivElement>(null)
+  const credit = useRef<HTMLSpanElement>(null)
   const map = useRef<DayMapHandle>(undefined)
   const wasOnline = useRef(online)
   const [failed, setFailed] = useState(false)
@@ -52,12 +55,20 @@ export function DayMapCanvas({
       .then(({ createDayMap }) => {
         const element = container.current
         if (cancelled || !element) return
-        map.current = createDayMap(element, { pins, line }, setFailed)
+        // The controls go on screen first: the map measures them to keep its markers clear.
+        flushSync(() => {
+          setReady(true)
+        })
+        const controls = [zoomControls.current, credit.current].filter(
+          (control) => control !== null,
+        )
+        map.current = createDayMap(element, { pins, line }, setFailed, controls)
         setFailed(false)
-        setReady(true)
       })
       .catch(() => {
-        if (!cancelled) setFailed(true)
+        if (cancelled) return
+        setReady(false)
+        setFailed(true)
       })
     return () => {
       cancelled = true
@@ -96,7 +107,7 @@ export function DayMapCanvas({
         )}
         {ready && (
           <>
-            <div className="absolute top-2 right-2 z-10 flex flex-col gap-2">
+            <div ref={zoomControls} className="absolute top-2 right-2 z-10 flex flex-col gap-2">
               <button
                 type="button"
                 aria-label={copy.zoomIn}
@@ -121,7 +132,10 @@ export function DayMapCanvas({
               rel="noopener noreferrer"
               className="absolute right-0 bottom-0 z-10 flex min-h-11 min-w-11 items-end justify-end rounded-br-xl"
             >
-              <span className="flex min-h-6 items-center rounded-tl-xl rounded-br-xl bg-papel px-2 text-label underline">
+              <span
+                ref={credit}
+                className="flex min-h-6 items-center rounded-tl-xl rounded-br-xl bg-papel px-2 text-label underline"
+              >
                 {copy.attribution}
               </span>
             </a>

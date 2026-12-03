@@ -44,42 +44,87 @@ function distinctPoints(line: readonly Coordinates[]): number {
   return new Set(line.map(pointKey)).size
 }
 
-/**
- * Room over the map for `DayMapCanvas`'s controls, in rem so it grows with the text size: the
- * zoom buttons on the right (`right-2` + `size-11`) and the credit at the bottom (`min-h-6`).
- */
-const CONTROLS_RIGHT = 3.25
-const CONTROLS_BOTTOM = 1.5
-const MARGIN = 8
+const MAX_ZOOM = 16
+/** Pixels kept free between a marker and the controls or the edge of the map. */
+const GAP = 4
+/** Absorbs floating-point error when a marker sits exactly at the gap. */
+const EPSILON = 0.01
 
 /**
- * Frames every marker whole and clear of the controls. Markers have no size until the map has a
- * view, so it starts on the centre, which is also the final view of a single marker.
+ * Opens the map at the closest zoom where every marker is whole and clear of the controls drawn
+ * over it, moved from the centre only as far as that needs.
  */
-function frameMarkers(map: L.Map, points: L.LatLngTuple[]): void {
-  const bounds = L.latLngBounds(points)
-  map.setView(bounds.getCenter(), 16, { animate: false })
-  if (points.length < 2) return
+function frameMarkers(map: L.Map, markers: readonly L.Marker[], controls: readonly Element[]) {
+  const bounds = L.latLngBounds(markers.map((marker) => marker.getLatLng()))
+  // Markers have no element, so no size, until the map has a view.
+  map.setView(bounds.getCenter(), MAX_ZOOM, { animate: false })
 
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-  const markers = [
-    ...map.getContainer().querySelectorAll<HTMLElement>('.leaflet-marker-icon > span'),
-  ]
-  const halfWidth = Math.max(rem, ...markers.map((marker) => marker.offsetWidth / 2))
-  const halfHeight = Math.max(rem, ...markers.map((marker) => marker.offsetHeight / 2))
   const size = map.getSize()
-  // Capped so that very large text on a small map still leaves an area to fit the points in.
-  const side = Math.min(halfWidth + MARGIN, size.x * 0.3)
-  const top = Math.min(halfHeight + MARGIN, size.y * 0.3)
-  map.fitBounds(bounds, {
-    paddingTopLeft: [side, top],
-    paddingBottomRight: [
-      Math.min(side + CONTROLS_RIGHT * rem, size.x * 0.6),
-      Math.min(top + CONTROLS_BOTTOM * rem, size.y * 0.6),
-    ],
-    maxZoom: 16,
-    animate: false,
+  const frame = map.getContainer().getBoundingClientRect()
+  const blocked = controls.map((control) => {
+    const { left, top, right, bottom } = control.getBoundingClientRect()
+    return {
+      left: left - frame.left - GAP,
+      top: top - frame.top - GAP,
+      right: right - frame.left + GAP,
+      bottom: bottom - frame.top + GAP,
+    }
   })
+  const sizes = markers.map((marker) => {
+    const element = marker.getElement()?.querySelector('span')
+    return { x: (element?.offsetWidth ?? 0) / 2, y: (element?.offsetHeight ?? 0) / 2 }
+  })
+
+  for (let zoom = MAX_ZOOM; zoom >= 0; zoom -= 1) {
+    const projected = markers.map((marker) => map.project(marker.getLatLng(), zoom))
+    const centre = L.bounds(projected).getCenter()
+    const boxes = projected.map((point, index) => {
+      const half = sizes[index] ?? { x: 0, y: 0 }
+      const x = point.x - centre.x + size.x / 2
+      const y = point.y - centre.y + size.y / 2
+      return { left: x - half.x, top: y - half.y, right: x + half.x, bottom: y + half.y }
+    })
+    const isClear = (dx: number, dy: number) =>
+      boxes.every((box) =>
+        blocked.every(
+          (control) =>
+            box.right + dx <= control.left + EPSILON ||
+            box.left + dx >= control.right - EPSILON ||
+            box.bottom + dy <= control.top + EPSILON ||
+            box.top + dy >= control.bottom - EPSILON,
+        ),
+      )
+    // The nearest clear position is always the centre, the edge of the map or a marker touching
+    // a control, on each axis: those are the only shifts worth trying.
+    const left = GAP - Math.min(...boxes.map((box) => box.left))
+    const right = size.x - GAP - Math.max(...boxes.map((box) => box.right))
+    const up = GAP - Math.min(...boxes.map((box) => box.top))
+    const bottom = size.y - GAP - Math.max(...boxes.map((box) => box.bottom))
+    const pairs = boxes.flatMap((box) => blocked.map((control) => ({ box, control })))
+    const across = [
+      0,
+      left,
+      right,
+      ...pairs.flatMap(({ box, control }) => [control.left - box.right, control.right - box.left]),
+    ].filter((dx) => dx >= left && dx <= right)
+    const down = [
+      0,
+      up,
+      bottom,
+      ...pairs.flatMap(({ box, control }) => [control.top - box.bottom, control.bottom - box.top]),
+    ].filter((dy) => dy >= up && dy <= bottom)
+    const nearest = across
+      .flatMap((dx) => down.map((dy) => ({ dx, dy, distance: Math.hypot(dx, dy) })))
+      .sort((one, other) => one.distance - other.distance)
+      .find(({ dx, dy }) => isClear(dx, dy))
+    if (nearest) {
+      const view = centre.subtract([nearest.dx, nearest.dy])
+      map.setView(map.unproject(view, zoom), zoom, { animate: false })
+      return
+    }
+  }
+  // No room at any zoom (very large text on a tiny map): at least show the whole area.
+  map.fitBounds(bounds, { maxZoom: MAX_ZOOM, animate: false })
 }
 
 /**
@@ -92,6 +137,8 @@ export function createDayMap(
   container: HTMLElement,
   data: { pins: readonly MapPin[]; line: readonly Coordinates[] },
   onTilesFailed: (failed: boolean) => void,
+  /** Elements drawn over the map, already on screen, that must not cover a marker. */
+  controls: readonly Element[] = [],
 ): DayMapHandle {
   const calm = prefersReducedMotion()
   const map = L.map(container, {
@@ -150,17 +197,14 @@ export function createDayMap(
       }).addTo(map)
     }
 
-    const points = data.pins.map((pin) => unwrap(pin.coordinates))
-    data.pins.forEach((pin, index) => {
-      const point = points[index]
-      if (!point) return
-      L.marker(point, {
+    const markers = data.pins.map((pin) =>
+      L.marker(unwrap(pin.coordinates), {
         icon: markerIcon(pin),
         interactive: false,
         keyboard: false,
-      }).addTo(map)
-    })
-    frameMarkers(map, points)
+      }).addTo(map),
+    )
+    frameMarkers(map, markers, controls)
     // After framing, so only the final view asks for tiles.
     tiles.addTo(map)
 

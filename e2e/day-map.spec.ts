@@ -174,6 +174,17 @@ test.describe('initial framing at 390 px', () => {
     await expectMarkersClear(dialog, 2)
   })
 
+  test('close stops stay apart when no marker is near a control', async ({ page, context }) => {
+    await serveTiles(context)
+    const dialog = await planAt(page, ['0, 0', '0, 0.0007', '0, 0.00575'])
+    await expectMarkersClear(dialog, 3)
+    const markers = dialog.locator('.leaflet-marker-icon > span')
+    const first = await box(markers.nth(0))
+    const second = await box(markers.nth(1))
+    // Half a pixel of tolerance for rounding.
+    expect(second.left).toBeGreaterThan(first.right - 0.5)
+  })
+
   test('a single marker stays centred', async ({ page, context }) => {
     await serveTiles(context)
     const dialog = await planAt(page, ['0, 0'])
