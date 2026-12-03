@@ -10,10 +10,10 @@ The itinerary is a transit-style line. Each day is a **station** and each activi
 
 | Element | Representation |
 | --- | --- |
-| Day | Station on the line. Past days: filled navy. Today: larger, yellow, with a "Hoy" tag. Future days: white. A day without activities gets a grey line segment. |
+| Day | Station on the line. Past days: filled navy. Today: larger, yellow, with a "Hoy" tag. Future days: white. A day without activities gets a grey line segment. The day selector above the route repeats each day as a mini-station. |
 | Activity | Stop card: time and title in bold; category, cost and note on a secondary line. Untimed: "Sin hora", smaller and grey, at the end of the day. |
 | Idea | Loose stop (dashed circle), not attached to the line. A column beside the route on desktop, a tab on mobile. |
-| Stay | Desktop: a mauve band beside the stops spanning its nights. Mobile and below 900 px: one "Duermes en…" row per night. |
+| Stay | Desktop: a mauve band beside the stops spanning its nights. Mobile and below 900 px: one "Duermes en…" row per night. The count of nights to cover is a mauve button that expands the list of those nights. |
 | Check-in and check-out | Automatic stops with a dashed mauve border, in time order among the activities, in both sizes. They open the stay sheet. |
 | Trip info | Collapsible block above the route on desktop, "Info" tab on mobile. |
 

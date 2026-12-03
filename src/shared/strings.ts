@@ -100,6 +100,7 @@ export const strings = {
     dayOfTrip: (x: number, n: number) => `día ${String(x)} de ${String(n)}`,
     dayTitle: (n: number) => `Día ${String(n)}`,
     routeLabel: 'Ruta por días',
+    dayPickerLabel: 'Saltar a un día',
     emptyDay: 'Aún no hay actividades este día.',
     noRouteTitle: 'Aún no hay ruta',
     noRouteBody: 'La ruta organiza el viaje por días. Necesita fechas de ida y vuelta.',
@@ -158,6 +159,15 @@ export const strings = {
     nightsToCover: (n: number) =>
       n === 1 ? 'Falta 1 noche por cubrir' : `Faltan ${String(n)} noches por cubrir`,
     nightSlot: '¿Dónde duermes esta noche?',
+    pendingNightsLabel: 'Noches por cubrir',
+    /** After the count when three nights or fewer are left: "Faltan 2 noches por cubrir (13 mar y 14 mar)". */
+    pendingDates: (list: string) => `(${list})`,
+    /** Second line of a night in the pending list, under its date. */
+    pendingDay: (day: number) => `Día ${String(day)}`,
+    pendingBeyond: (n: number) =>
+      n === 1
+        ? '1 noche más después del último día mostrado.'
+        : `${String(n)} noches más después del último día mostrado.`,
     beyondRoute: 'Estancias después del último día mostrado:',
     notNeeded: 'No hace falta',
     /** Visually hidden after "No hace falta" and "Añadir estancia" in a night slot. */

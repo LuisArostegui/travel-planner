@@ -47,14 +47,14 @@ Search and filters include ideas, marked as such. After placing an idea, focus m
 
 | Step | Screen | The person | The app |
 | --- | --- | --- | --- |
-| 1 | Trip | Selects "Add stay" (trip actions, or the empty slot on a night without a stay) | Opens the stay form; from a night slot, check-in is prefilled. Undated trips must get dates first. |
+| 1 | Trip | Selects "Add stay" (trip actions, the empty slot on a night without a stay, or a night in the "N nights to cover" list) | Opens the stay form; from a night slot, check-in is prefilled. Undated trips must get dates first. |
 | 2 | Stay form | Enters name, check-in and check-out; optionally times, address, phone, booking code, links, cost and notes | Name and both dates are required. Dates must be within the trip and check-out after check-in. |
 | 3 | Trip | Saves | A band appears next to the route from the 12th to the 15th, named at its start. Its cost adds to the trip total only. |
 | 4 | Trip | Adds the second stay, 15 → 16 | The 15th is a changeover day: one band ends and the next starts. |
 | 5 | Trip, day 15 | Reads the changeover day | "Check-out · Hotel Alfama" and "Check-in · Apartment Belém" appear as automatic stops among the activities, in time order. Untimed check-out goes first in the day and untimed check-in last. They are not editable as activities, have no cost and open the stay. |
 | 6 | Trip | Selects a band | The stay sheet opens: address with "Open in…", call, WhatsApp, copy booking code, links and notes; edit or delete from there. |
 
-**Alternative paths:** overlapping nights show a warning but do not block saving. Deleting a stay offers "Undo" and does not affect activities. Nights without a stay (except the last) show a "Where are you sleeping tonight?" slot, and the trip shows "N nights to cover"; each slot can be dismissed with "Not needed". With search or filters active, check-in and check-out stops are hidden. On mobile, the band becomes a thin "Sleeping at Hotel Alfama" line at the top of each day; tapping it opens that stay's sheet.
+**Alternative paths:** overlapping nights show a warning but do not block saving. Deleting a stay offers "Undo" and does not affect activities. Nights without a stay (except the last) show a "Where are you sleeping tonight?" slot, and the trip shows "N nights to cover", a button that opens the list of those nights (with the dates in the button when there are three or fewer); choosing a night opens the stay form with that night as check-in. Each slot can be dismissed with "Not needed". With search or filters active, check-in and check-out stops are hidden. On mobile, the band becomes a thin "Sleeping at Hotel Alfama" line at the top of each day; tapping it opens that stay's sheet.
 
 **Overlapping stays:** when two stays share a night, that night shows both. On desktop the bands stack, one above the other. On mobile the "Sleeping at" line becomes one row per stay, each with its own name and an overlap warning, and each row opens its own sheet with its own booking code. The check-in and check-out stops of both stays also appear in the day list.
 
@@ -65,7 +65,7 @@ Search and filters include ideas, marked as such. After placing an idea, focus m
 | Step | Screen | The person | The app |
 | --- | --- | --- | --- |
 | 1 | My trips | Opens the app (installed or in the browser) | My trips, with the trip in progress first and a "Show today" button. The app opens without a connection after a first visit online. |
-| 2 | Trip | Opens the trip in progress (card or "Show today") | The trip opens on today, marked "Today". A "Today" button in the header brings it back after scrolling. |
+| 2 | Trip | Opens the trip in progress (card or "Show today") | The trip opens on today, marked "Today". A "Today" button in the header brings it back after scrolling. On a long trip, the day selector above the route jumps to any other day. |
 | 3a | Trip, today | Taps "Check-in · Apartment Belém" or the "Sleeping at…" line | The stay sheet opens: address with "Open in…" (Google Maps, Apple Maps, Waze), copy coordinates, call and WhatsApp the host, copy booking code, notes (e.g. key-box code). |
 | 3b | Trip, today | Taps "Alfama free tour" | The activity expands: "Open booking (civitatis.com)", location, note and booking code to copy. |
 | 3c | Trip, Info | Opens "Trip info" | Pinned contacts (insurance, host) with call, WhatsApp, email and copy. |
